@@ -6,9 +6,11 @@ engineering rules for the entire repository, including the
 
 ## Git workflow
 
-- Commit each completed, verified change in a focused local commit before
-  reporting the task complete. Keep unrelated work and credentials out of the
-  commit. Report the commit hash, or the specific blocker if Git cannot commit.
+- Make a focused local commit after every completed, verified increment,
+  including small fixes, revisions, and documentation changes. Commit before
+  starting the next increment or reporting the task complete.
+- Keep unrelated work and credentials out of commits. Report the commit hashes,
+  or the specific blocker if Git cannot commit.
 - Push only when explicitly requested.
 
 ## UI and visual experience
