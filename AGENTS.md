@@ -4,6 +4,13 @@ Read [docs/AGENTS.md](docs/AGENTS.md) before making changes. It contains the
 engineering rules for the entire repository, including the
 [secrets and security rules](docs/AGENTS.md#secrets-and-security).
 
+## Git workflow
+
+- Commit each completed, verified change in a focused local commit before
+  reporting the task complete. Keep unrelated work and credentials out of the
+  commit. Report the commit hash, or the specific blocker if Git cannot commit.
+- Push only when explicitly requested.
+
 ## UI and visual experience
 
 - Audit rendered pages and read the PRD before changing the UI. Preserve research
