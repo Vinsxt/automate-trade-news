@@ -31,12 +31,56 @@ test("the landing page exposes the full catalog and keyboard navigation", async 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByText("Indonesia highlighted")).toBeVisible();
   await expect(page.getByTestId("globe-scene").locator("canvas")).toHaveCount(0);
+  await expect(page.getByTestId("scroll-ocean")).not.toHaveAttribute("src");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await expect(page.locator("#products li a")).toHaveCount(12);
   await checkPageWidth(page);
   await checkAccessibility(page);
   await testInfo.attach("landing", { body: await page.screenshot(), contentType: "image/png" });
+});
+
+test("the ocean holds its frame and scrubs in both scroll directions", async ({ page }, testInfo) => {
+  await page.goto("/");
+  const ocean = page.getByTestId("scroll-ocean");
+  await expect(page.locator(".landing-field")).toHaveCSS("position", "fixed");
+  const time = () => ocean.evaluate((video: HTMLVideoElement) => video.currentTime);
+  await expect.poll(() => ocean.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(1);
+  await expect(page.getByText("Illustrative shipping routes from Indonesia")).toBeVisible();
+  await checkAccessibility(page);
+  await testInfo.attach("shipping-routes", { body: await page.screenshot(), contentType: "image/png" });
+  await expect.poll(time).toBe(0);
+  await page.evaluate(() => window.scrollTo(0, 220));
+  await expect.poll(time).toBeGreaterThan(0.5);
+  await expect.poll(() => ocean.evaluate((video: HTMLVideoElement) => video.seeking)).toBe(false);
+  const atScroll = await time();
+  await expect.poll(() => ocean.evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
+  await page.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 220)));
+  expect(await time()).toBe(atScroll);
+  const pause = page.getByRole("button", { name: "Pause scene motion" });
+  await pause.focus();
+  await page.keyboard.press("Enter");
+  const resume = page.getByRole("button", { name: "Resume scene motion" });
+  await expect(resume).toBeFocused();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await time()).toBe(atScroll);
+  await page.keyboard.press("Enter");
+  await expect.poll(time).toBe(0);
+});
+
+test("the static globe remains visible when WebGL is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof getContext>) {
+      if (args[0] === "webgl2") return null;
+      return getContext.apply(this, args);
+    } as typeof getContext;
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Pause scene motion" })).toBeVisible();
+  await expect(page.getByText("Indonesia highlighted")).toBeVisible();
+  await expect(page.locator(".landing-poster")).toHaveCSS("opacity", "1");
+  await expect(page.getByTestId("globe-scene").locator("canvas")).toHaveCount(0);
 });
 
 test("the coffee view presents the same loading treatment and dated analysis", async ({ page }, testInfo) => {
