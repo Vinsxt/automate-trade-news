@@ -1,7 +1,7 @@
 import { setTimeout } from "node:timers/promises";
 import { fallbackCoffeeOutlook, traceCoffeeOutlook, type coffeeOutlookEvidence } from "../trade/coffee-outlook";
 
-type Evidence = ReturnType<typeof coffeeOutlookEvidence>;
+type Evidence = ReturnType<typeof coffeeOutlookEvidence> & { start?: number };
 
 export type CoffeeAnalysisInput = { evidence: Evidence; snapshot: string; allowGenerate: boolean };
 export type CoffeeAnalysisResponse = { ids: string[]; sections: string[] };

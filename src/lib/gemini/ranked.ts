@@ -20,7 +20,7 @@ export async function selectRankedFindings(ai: GoogleGenAI, misses: ReturnType<t
       abortSignal: AbortSignal.timeout(mode === "coffee" ? 30_000 : 55_000),
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       systemInstruction: mode === "coffee"
-        ? "Build a cautious one-year green coffee import outlook. For each slot choose exactly one direction-, one potential-, then one risk- ID. Prioritize a large importer with a positive latest signal, a market with both positive growth and Indonesian share gains if supported, and a caveat that materially qualifies the outlook. Use only supplied evidence identifiers."
+        ? "Build a cautious outlook for Indonesian green coffee exports. For each slot choose exactly one direction-, one potential-, then one risk- ID. Prioritize a destination with large Indonesian shipments, a destination with a positive latest export trend if supported, and a caveat that materially qualifies the outlook. Use only supplied evidence identifiers."
         : mode === "beginner"
         ? "For each anonymous slot return IDs in this order: lead fact, qualifying fact, research question. Use only IDs in that slot. A fact cannot start with check-, and weight-gap cannot lead. If another fact has the opposite direction from the lead, use one as the qualifier. If the lead is neutral and a signal fell, qualify with a falling signal. Avoid pairing size with annual. Pick a check- question that helps a first-time exporter act on the evidence."
         : "For every slot choose the two findings most useful to an exporter comparing markets, most useful first. Return only slot numbers and evidence IDs.",

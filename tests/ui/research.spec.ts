@@ -89,7 +89,7 @@ test("the coffee view presents the same loading treatment and dated analysis", a
     attempts++;
     if (attempts > 1) return route.fulfill({ json: {
       state: "data", generatedAt: null, coverage: "2022–2025",
-      sections: ["Observed import values", "Potential research", "Compare trade quantities"],
+      sections: ["Observed export values", "Potential research", "Compare trade quantities"],
     } });
     return route.fulfill({ json: {
       state: "outdated",
@@ -97,21 +97,21 @@ test("the coffee view presents the same loading treatment and dated analysis", a
       coverage: "2022–2025",
       sections: [
         "If recent trade patterns persist, the United States could remain one of the largest covered markets in 2026.",
-        "China’s import value grew 45.93% per year over 2022–2025.",
-        "Rising import value can reflect higher prices, larger orders, or both.",
+        "China’s export value grew 45.93% per year over 2022–2025.",
+        "Rising export value can reflect higher prices, larger orders, or both.",
       ],
     } });
   });
   await page.goto("/mulai/090111");
-  await expect(page.locator('[aria-labelledby="coffee-leaders"] li')).toHaveCount(3);
-  await expect(page.locator('[aria-labelledby="destinations"] a')).toHaveCount(10);
+  const rankings = page.getByRole("table", { name: /^Destination rankings for / });
+  await expect(rankings.getByRole("link", { name: "United States" })).toBeVisible();
   const button = page.getByRole("button", { name: /Predict with AI/ });
   await button.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Preparing AI insights…")).toBeVisible();
   expect(await page.locator(".ai-spinner").evaluate(element => getComputedStyle(element).animationName)).toBe("ai-spin");
   await expect(page.getByText("Outdated analysis")).toBeVisible();
-  await expect(page.locator("time")).toContainText("2026-11-26 UTC");
+  await expect(page.locator(".analysis-reveal time")).toContainText("2026-11-26 UTC");
 
   await checkPageWidth(page);
   await checkAccessibility(page);
@@ -123,24 +123,21 @@ test("the coffee view presents the same loading treatment and dated analysis", a
   expect(await page.locator(".analysis-reveal").evaluate(element => getComputedStyle(element).animationName)).toBe("none");
 });
 
-test("market research displays a chart and accessible annual values", async ({ page }, testInfo) => {
-  await page.goto("/mulai/090111?market=276&compare=156");
-  await expect(page.getByRole("heading", { name: "Import history" })).toBeVisible();
+test("BPS research displays a monthly chart, accessible data, and the unavailable year", async ({ page }, testInfo) => {
+  await page.goto("/mulai/090111?market=DE&compare=CN");
+  await expect(page.getByRole("heading", { name: "Monthly export history" })).toBeVisible();
   await expect(page.getByTestId("import-chart").locator("svg.recharts-surface").first()).toBeVisible();
   await expect(page.locator(".recharts-line-curve")).toHaveCount(2);
-  if (testInfo.project.name === "desktop") {
-    await page.getByTestId("import-chart").locator(".recharts-wrapper").hover({ position: { x: 130, y: 100 } });
-    await expect(page.getByText(/^Trade year 202[2-5]$/)).toBeVisible();
-  }
+  await page.getByText("View monthly data table").click();
+  await expect(page.getByRole("table", { name: "Monthly exports for Germany and China" })).toBeVisible();
   await checkPageWidth(page);
-  await page.getByText("View Germany history and suppliers").click();
-  await expect(page.getByRole("table", { name: "Germany import history" })).toBeVisible();
   await checkAccessibility(page);
-  await testInfo.attach("market-comparison", { body: await page.screenshot(), contentType: "image/png" });
-  await page.getByRole("link", { name: "Open Germany data and score breakdown" }).click();
-  await expect(page.getByRole("heading", { name: "Import value by year" })).toBeVisible();
-  await page.getByText("View chart data table").click();
-  await expect(page.getByRole("table", { name: "Annual imports in United States dollars" })).toBeVisible();
-  await checkPageWidth(page);
-  await testInfo.attach("ranked-market", { body: await page.screenshot(), contentType: "image/png" });
+  await testInfo.attach("bps-monthly-comparison", { body: await page.screenshot(), contentType: "image/png" });
+
+  await page.goto("/rankings/090111/276");
+  await expect(page).toHaveURL(/\/mulai\/090111\?market=276$/);
+  await expect(page.getByRole("heading", { name: "Monthly export history" })).toBeVisible();
+  await page.getByLabel("Trade year").selectOption("2022");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("BPS has no monthly export data available for 2022.")).toBeVisible();
 });

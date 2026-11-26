@@ -10,18 +10,19 @@ const compact = new Intl.NumberFormat("en-US", {
 export type ImportValueChartProps = {
   data: { period: string; values: (number | null)[] }[];
   series: string[];
+  exportMonths?: boolean;
 };
 
-export function ImportValueChart({ data, series }: ImportValueChartProps) {
+export function ImportValueChart({ data, series, exportMonths = false }: ImportValueChartProps) {
   return <div className="h-56 w-full min-w-0 sm:h-64" data-testid="import-chart">
     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-      <LineChart data={data} accessibilityLayer aria-label="Annual import values in US dollars" margin={{ top: 10, right: 14, left: 2, bottom: 4 }}>
+      <LineChart data={data} accessibilityLayer aria-label={exportMonths ? "Monthly export values in US dollars" : "Annual import values in US dollars"} margin={{ top: 10, right: 14, left: 2, bottom: 4 }}>
         <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
         <XAxis dataKey="period" tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} />
         <YAxis tickFormatter={(value: number) => compact.format(value)} tickLine={false} axisLine={false}
           width={63} tick={{ fill: "var(--muted)", fontSize: 11 }} />
         <Tooltip cursor={{ stroke: "var(--border)", strokeDasharray: "4 4" }}
-          labelFormatter={label => `Trade year ${label}`}
+          labelFormatter={label => `${exportMonths ? "Trade month" : "Trade year"} ${label}`}
           formatter={value => value == null ? "Unavailable" : usd(Number(value))}
           contentStyle={{ border: "1px solid var(--border)", borderRadius: "10px", backgroundColor: "var(--surface)", color: "var(--ink)", boxShadow: "var(--shadow-panel)" }}
           labelStyle={{ fontWeight: 650 }} />

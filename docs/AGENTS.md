@@ -12,7 +12,7 @@ product scope, schema semantics, or calculation definitions.
   `supabase/migrations/`. Use `@supabase/ssr` for cookie-aware auth when introduced.
 - The public Next.js app reads published snapshots through a least-privilege reader.
   Validate selectors and keep ranking, detail, quality and explanations on one snapshot.
-- Restrict Comtrade, privileged database writes and Gemini to the operator-run batch.
+- Restrict BPS access, privileged database writes and Gemini to the operator-run batch.
   Precompute in TypeScript using the existing analytics and validation modules.
   The green coffee outlook is an exception. Its dedicated Next.js POST route
   may generate on an exact cache miss using the shared operator quota. The
@@ -27,7 +27,7 @@ product scope, schema semantics, or calculation definitions.
   Preserve those dimensions, flags, units, source attribution, retrieval time, and
   ingestion-run ID. Design uniqueness around the full observation key.
 - Keep missing values as `null` and distinguish absent data, failed retrieval, and
-  reported zero. Keep mirror exports separate from destination-reported imports.
+  reported zero. Keep BPS export observations separate from historical destination-reported imports.
   Apply the PRD’s matching, denominator, and year-comparison rules in the backend.
   Keep numeric precision appropriate for the calculation.
 - Checkpoint imports by candidate and period. Keep retries idempotent. Bound upstream work, handle rate limits,

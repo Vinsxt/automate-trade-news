@@ -65,15 +65,15 @@ export function AiAnalysisPanel({ endpoint, periodLabel, fallback, minimumLoadin
           {analysis.state === "outdated" && <strong>Outdated analysis · </strong>}
           {analysis.state === "data" && <strong>AI unavailable · Data-based outlook · </strong>}
           {analysis.generatedAt && <>Generated <time dateTime={analysis.generatedAt}>{new Date(analysis.generatedAt).toISOString().slice(0, 10)} UTC</time> · </>}
-          UN Comtrade data {analysis.coverage}
+          BPS export data {analysis.coverage}
         </p>
         <dl className="grid gap-4 sm:grid-cols-3">
-          {["Where imports could stay strong", "Market potential", "What could change the outlook"].map((label, index) => <div key={label} className="border-t border-line pt-3">
+          {["Where exports could stay strong", "Market potential", "What could change the outlook"].map((label, index) => <div key={label} className="border-t border-line pt-3">
             <dt className="font-semibold text-ink">{label}</dt>
             <dd className="mt-1">{analysis.sections[index]}</dd>
           </div>)}
         </dl>
-        <p className="text-muted">This one-year outlook uses historical USD trade values. Import trends can guide market research; estimating sales requires buyer and supplier information.</p>
+        <p className="text-muted">This outlook uses historical Indonesian shipment values. Estimating sales requires buyer and supplier information.</p>
       </div>}
     </div>
   </div>;

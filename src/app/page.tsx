@@ -1,12 +1,16 @@
 import Image from "next/image";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { ExportGlobe } from "@/components/export-globe";
 import { ProductLinkFeedback } from "@/components/product-link-feedback";
 import { Button } from "@/components/ui/button";
 import { TradeHeader } from "@/components/trade-header";
-import { PRODUCT_GROUPS, TRADE_SOURCES } from "@/lib/trade/beginner-catalog";
-import { MARKETS, PRODUCTS, COHORT_PERIODS } from "@/lib/trade/cohort";
+import { PRODUCT_GROUPS } from "@/lib/trade/beginner-catalog";
+import { PRODUCTS } from "@/lib/trade/cohort";
+import { BPS_URL, formatBpsMonth } from "@/lib/bps/exports";
+import { readBpsRelease } from "@/lib/bps/reader";
 
 const productLabels: Record<string, string> = {
   "090111": "Green coffee",
@@ -22,6 +26,12 @@ const productLabels: Record<string, string> = {
   "940360": "Other wooden furniture",
 };
 
+async function LatestTradeMonth() {
+  await connection();
+  const release = await readBpsRelease().catch(() => null);
+  return <dd>{release ? formatBpsMonth(release.last_period) : "Unavailable"}</dd>;
+}
+
 export default function Home() {
   return <div className="landing-page relative isolate min-h-screen w-full">
     <TradeHeader />
@@ -29,7 +39,7 @@ export default function Home() {
       <ExportGlobe>
         <div className="landing-intro">
           <h1>Find your next export market.</h1>
-          <p>Find where Indonesian products are imported, track changes in import value, and see which countries supply each market.</p>
+          <p>See where Indonesia ships its products. Compare monthly export value, weight, and growth by destination.</p>
           <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Button asChild size="lg" className="gap-4">
               <a href="#products">Browse products <ArrowDown size={17} aria-hidden="true" /></a>
@@ -50,8 +60,8 @@ export default function Home() {
             </div>
             <dl className="catalog-coverage">
               <div><dt>Products</dt><dd>{Object.keys(PRODUCTS).length}</dd></div>
-              <div><dt>Markets</dt><dd>{Object.keys(MARKETS).length}</dd></div>
-              <div><dt>Trade years</dt><dd>{COHORT_PERIODS[0]}–{COHORT_PERIODS.at(-1)}</dd></div>
+              <div><dt>Source</dt><dd>BPS</dd></div>
+              <div><dt>Latest trade month</dt><Suspense fallback={<dd>Loading…</dd>}><LatestTradeMonth /></Suspense></div>
             </dl>
           </div>
           <div className="grid items-start gap-8 lg:grid-cols-3">
@@ -78,7 +88,7 @@ export default function Home() {
     </main>
     <footer className="landing-footer relative z-10">
       <div className="mx-auto flex w-full max-w-[1320px] flex-wrap justify-between gap-2 px-5 py-6 text-sm sm:px-8 lg:px-12">
-        <p>Annual import data from <a className="underline underline-offset-4" href={TRADE_SOURCES.comtrade.href}>UN Comtrade</a>.</p>
+        <p lang="id">Layanan ini menggunakan API <a className="underline underline-offset-4" href={BPS_URL}>Badan Pusat Statistik (BPS)</a>.</p>
         <Link className="underline underline-offset-4" href="/methodology">How the data is calculated</Link>
       </div>
     </footer>

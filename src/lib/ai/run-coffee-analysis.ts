@@ -1,7 +1,8 @@
 import { createRankedGemini, selectRankedFindings } from "../gemini/ranked";
-import { COFFEE_HS6, coffeeOutlookEvidence, coffeeOverview, fallbackCoffeeOutlook } from "../trade/coffee-outlook";
+import { COFFEE_HS6, fallbackCoffeeOutlook } from "../trade/coffee-outlook";
 import { EXPLANATION_MODEL, EXPLANATION_MODELS, traceBatch } from "../trade/ranked-explanation";
-import { readRankedImportSeries, readRankedRelease } from "../trade/ranked-reader";
+import { readBpsProduct, readBpsRelease } from "../bps/reader";
+import { bpsCoffeeEvidence } from "../bps/coffee";
 import { resolveCoffeeAnalysis, type CoffeeAnalysisView } from "./coffee-analysis";
 import { coffeeAnalysisStore } from "./coffee-analysis-store";
 
@@ -9,11 +10,12 @@ export async function runCoffeeAnalysis(snapshotId?: string, dailyCap = Number(p
   Promise<{ result: CoffeeAnalysisView } | { status: 404 | 422; message: string }> {
   const model = EXPLANATION_MODELS.find(name => name === (process.env.TRADE_EXPLANATION_MODEL || EXPLANATION_MODEL));
   if (!model || !Number.isInteger(dailyCap) || dailyCap < 1 || dailyCap > 20) throw new Error("Invalid coffee analysis configuration");
-  const latest = await readRankedRelease(COFFEE_HS6);
-  const release = !snapshotId || snapshotId === latest?.id ? latest : await readRankedRelease(COFFEE_HS6, snapshotId);
+  const latest = await readBpsRelease();
+  const release = !snapshotId || snapshotId === latest?.id ? latest : await readBpsRelease(snapshotId);
   if (!release) return { status: 404, message: "This green coffee release is unavailable." };
-  const overview = coffeeOverview(release.ranking, await readRankedImportSeries(release.id));
-  const evidence = coffeeOutlookEvidence(overview, model);
+  const product = await readBpsProduct(release.id, COFFEE_HS6);
+  if (!product) return { status: 404, message: "This green coffee release is unavailable." };
+  const evidence = bpsCoffeeEvidence(product, model);
   if (!evidence.findings.length) return { status: 422, message: "This release does not have enough data for an outlook." };
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
