@@ -88,7 +88,7 @@ export default function Home() {
     </main>
     <footer className="landing-footer relative z-10">
       <div className="mx-auto flex w-full max-w-[1320px] flex-wrap justify-between gap-2 px-5 py-6 text-sm sm:px-8 lg:px-12">
-        <p lang="id">Layanan ini menggunakan API <a className="underline underline-offset-4" href={BPS_URL}>Badan Pusat Statistik (BPS).</a></p>
+        <p>Data source: <a className="underline underline-offset-4" href={BPS_URL}>BPS Statistics Indonesia</a>.</p>
         <Link className="underline underline-offset-4" href="/methodology">How the data is calculated</Link>
       </div>
     </footer>

@@ -6,7 +6,7 @@ export default function MethodologyPage() {
   return <RankingShell beginner>
     <header className="space-y-2">
       <h1 className="page-title">How the export data is calculated</h1>
-      <p className="text-secondary">Monthly Indonesian goods exports reported by <a href={BPS_URL} className="underline">BPS Statistics Indonesia.</a></p>
+      <p className="text-secondary">Monthly Indonesian goods exports reported by <a href={BPS_URL} className="underline">BPS Statistics Indonesia</a>.</p>
     </header>
     <section className="surface space-y-3 p-5">
       <h2 className="section-title">What the figures measure</h2>
