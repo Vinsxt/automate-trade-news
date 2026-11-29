@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { AiAnalysisPanel } from "@/components/ai-analysis-panel";
 import { LazyImportValueChart } from "@/components/lazy-import-value-chart";
 import { RankingShell, SnapshotDate, formatNumber } from "@/components/ranking-shell";
@@ -31,7 +32,7 @@ function History({ product, markets }: { product: BpsProduct; markets: string[] 
     observations: markets.map(id => rows.get(JSON.stringify([period, id]))),
   }));
   return <section className="surface min-w-0 space-y-4 p-4 sm:p-6" aria-labelledby="export-history">
-    <h2 id="export-history" className="section-title">Monthly export history</h2>
+    <h2 id="export-history" className="section-title scroll-mt-5">Monthly export history</h2>
     <p className="text-sm text-secondary">FOB value in US dollars</p>
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
       {names.map((name, index) => <li key={markets[index]} className="flex items-center gap-2">
@@ -70,9 +71,10 @@ async function Research({ params, searchParams }: Props) {
   const [{ hs6 }, query] = await Promise.all([params, searchParams]);
   if (!Object.hasOwn(PRODUCTS, hs6)) notFound();
   const href = `/mulai/${hs6}`;
+  const isCoffee = hs6 === "090111";
   const header = <header className="research-arrival space-y-2">
     <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">Choose another product</Link>
-    <h1 className="page-title">{hs6 === "090111" ? "Green coffee" : PRODUCTS[hs6]}</h1>
+    <h1 className="page-title">{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
     <p className="text-sm text-secondary">HS {hs6} · HS 2022 · Indonesian exports · <a className="underline" href={BPS_URL}>BPS–Statistics Indonesia</a></p>
   </header>;
   const validSorts = new Set(["value", "weight", "growth"]);
@@ -101,15 +103,11 @@ async function Research({ params, searchParams }: Props) {
   const earlierRelease = Boolean(snapshot && snapshot !== release.id);
   const newParams = (market: string) => new URLSearchParams({ snapshot: release.id, year, sort, market });
   const displayedCountries = Object.entries(product.countries).sort(([, a], [, b]) => a.localeCompare(b, "en"));
-  const evidence = hs6 === "090111" ? bpsCoffeeEvidence(product, EXPLANATION_MODEL) : null;
-  return <>
-    {header}
-    <p className="text-sm text-secondary">
-      Coverage {formatBpsMonth(release.first_period)}–{formatBpsMonth(release.last_period)} · <SnapshotDate publishedAt={release.published_at} stale={false} />
-      {release.stale && " · Latest trade month is more than four months old"}
-    </p>
-    {earlierRelease && <p role="status" className="text-sm">This link referred to a different data source. The latest BPS release is shown.</p>}
-    <form action={href} className="surface grid grid-cols-2 items-end gap-3 p-4 sm:flex sm:flex-wrap">
+  const leaders = isCoffee ? (sort === "value" ? destinations : compareExportPeriods(product, year).destinations)
+    .filter(row => row.rank !== null && row.rank <= 3) : [];
+  const evidence = isCoffee ? bpsCoffeeEvidence(product, EXPLANATION_MODEL) : null;
+  const filters = <form action={isCoffee ? `${href}#research-results` : href}
+    className={`grid grid-cols-2 items-end gap-3 p-4 sm:flex sm:flex-wrap ${isCoffee ? "" : "surface"}`}>
       <input type="hidden" name="snapshot" value={release.id} />
       <label className="text-sm font-medium">Trade year
         <select name="year" defaultValue={year} className="field-control mt-1 block w-full">
@@ -129,37 +127,74 @@ async function Research({ params, searchParams }: Props) {
         </select>
       </label>)}
       <button type="submit" className="action-primary">Apply filters</button>
-    </form>
-    {markets.length !== validMarkets.length && <p role="status">A selected destination is unavailable in this release.</p>}
-    {validMarkets.length > 0 && <History product={product} markets={validMarkets} />}
+    </form>;
+  return <>
+    {header}
+    <p className="text-sm text-secondary">
+      Coverage {formatBpsMonth(release.first_period)}–{formatBpsMonth(release.last_period)} · <SnapshotDate publishedAt={release.published_at} stale={false} />
+      {release.stale && " · Latest trade month is more than four months old"}
+    </p>
+    {earlierRelease && <p role="status" className="text-sm">This link referred to a different data source. The latest BPS release is shown.</p>}
+    {last && leaders.length > 0 && <section aria-labelledby="coffee-leaders" className="space-y-4">
+      <div className="space-y-1">
+        <h2 id="coffee-leaders" className="section-title">Top 3 green coffee destinations</h2>
+        <p className="text-sm text-secondary">Ranked by the value Indonesia shipped · {formatBpsMonth(periods[0])}–{formatBpsMonth(last)}{periods.length < 12 && " · Year to date"}</p>
+      </div>
+      <ol className="grid gap-3 sm:grid-cols-3">
+        {leaders.map(row => <li key={row.id} className="surface min-w-0">
+          <Link href={`${href}?${newParams(row.id)}#export-history`} prefetch={false}
+            className="interactive-row grid h-full gap-2 rounded-[var(--radius-panel)] p-4 sm:p-5">
+            <span className="flex items-center gap-2 font-semibold text-ink">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-light text-sm text-brand-strong">{row.rank}</span>
+              {row.name}
+              <ArrowUpRight size={16} className="ml-auto shrink-0 text-brand-strong" aria-hidden="true" />
+            </span>
+            <span className="metric-value">{display(row.value, dollars)} <span className="text-xs font-medium text-muted">USD</span></span>
+            <span className="text-sm text-secondary">View monthly history</span>
+          </Link>
+        </li>)}
+      </ol>
+      <a className="inline-flex min-h-11 items-center text-sm font-semibold underline" href="#destinations">See all destinations</a>
+    </section>}
     {!validMarkets.length && evidence?.findings.length ? <section id="coffee-outlook" className="scroll-mt-5" aria-label="Green coffee outlook"><AiAnalysisPanel key={release.id}
       endpoint={`/api/ai/coffee-outlook/${release.id}`} periodLabel="Green coffee exports"
       fallback={{ state: "data", sections: fallbackCoffeeOutlook(evidence), coverage: evidence.period, generatedAt: null }} /></section> : null}
-    <section className="space-y-3" aria-labelledby="destinations">
-      <h2 id="destinations" className="section-title">Destination rankings</h2>
-      {last ? <p className="text-sm text-secondary">
-        {formatBpsMonth(periods[0])}–{formatBpsMonth(last)}{periods.length < 12 && " · Year to date"}
-        {comparable && ` · Value change compares the same months in ${Number(year) - 1}`}
-        {" · — indicates unavailable data"}
-      </p> : <p role="status">BPS has no monthly export data available for {year}.</p>}
-      {destinations.length > 0 && <div role="region" aria-labelledby="destinations" tabIndex={0} className="surface max-h-[34rem] overflow-auto">
-        <table className="w-full text-left text-sm tabular-nums">
-          <caption className="sr-only">Destination rankings for {year}</caption>
-          <thead className="sticky top-0 bg-surface">
-            <tr>{columns.map(label => <th scope="col" className={cell} key={label}>{label}</th>)}</tr>
-          </thead>
-          <tbody>{destinations.map(row => <tr className="border-t border-line" key={row.id}>
-            <th scope="row" className={`${cell} font-medium`}>
-              {row.rank !== null && <span className="mr-2 text-muted">{row.rank}.</span>}
-              <Link href={`${href}?${newParams(row.id)}`} prefetch={false} className="text-brand-strong underline">{row.name}</Link>
-            </th>
-            <td className={cell}>{display(row.value, dollars)}</td>
-            <td className={cell}>{display(row.weight, formatNumber)}</td>
-            <td className={cell}>{row.growth === null ? "—" : `${formatNumber.format(row.growth)}%`}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-    </section>
+    {isCoffee ? <details className="surface group">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-panel)] px-4 py-3 text-sm font-semibold text-brand-strong [&::-webkit-details-marker]:hidden">
+        <ChevronDown size={16} className="shrink-0 group-open:rotate-180 motion-safe:transition-transform" aria-hidden="true" />
+        Change year or compare destinations
+      </summary>
+      {filters}
+    </details> : filters}
+    <div id="research-results" className="scroll-mt-5 space-y-6">
+      {markets.length !== validMarkets.length && <p role="status">A selected destination is unavailable in this release.</p>}
+      {validMarkets.length > 0 && <History product={product} markets={validMarkets} />}
+      <section className="scroll-mt-5 space-y-3" aria-labelledby="destinations">
+        <h2 id="destinations" className="section-title">Destination rankings</h2>
+        {last ? <p className="text-sm text-secondary">
+          {formatBpsMonth(periods[0])}–{formatBpsMonth(last)}{periods.length < 12 && " · Year to date"}
+          {comparable && ` · Value change compares the same months in ${Number(year) - 1}`}
+          {" · — indicates unavailable data"}
+        </p> : <p role="status">BPS has no monthly export data available for {year}.</p>}
+        {destinations.length > 0 && <div role="region" aria-labelledby="destinations" tabIndex={0} className="surface max-h-[34rem] overflow-auto">
+          <table className="w-full text-left text-sm tabular-nums">
+            <caption className="sr-only">Destination rankings for {year}</caption>
+            <thead className="sticky top-0 bg-surface">
+              <tr>{columns.map(label => <th scope="col" className={cell} key={label}>{label}</th>)}</tr>
+            </thead>
+            <tbody>{destinations.map(row => <tr className="border-t border-line" key={row.id}>
+              <th scope="row" className={`${cell} font-medium`}>
+                {row.rank !== null && <span className="mr-2 text-muted">{row.rank}.</span>}
+                <Link href={`${href}?${newParams(row.id)}`} prefetch={false} className="text-brand-strong underline">{row.name}</Link>
+              </th>
+              <td className={cell}>{display(row.value, dollars)}</td>
+              <td className={cell}>{display(row.weight, formatNumber)}</td>
+              <td className={cell}>{row.growth === null ? "—" : `${formatNumber.format(row.growth)}%`}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      </section>
+    </div>
   </>;
 }
 

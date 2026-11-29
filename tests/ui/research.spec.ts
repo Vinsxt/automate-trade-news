@@ -103,7 +103,15 @@ test("the coffee view presents the same loading treatment and dated analysis", a
     } });
   });
   await page.goto("/mulai/090111");
+  const leaders = page.getByRole("region", { name: "Top 3 green coffee destinations" });
+  await expect(leaders.getByRole("listitem")).toHaveCount(3);
+  await expect(leaders.getByRole("link", { name: /View monthly history/ }).first()).toHaveAttribute("href", /snapshot=.*#export-history$/);
+  await expect(page.getByLabel("Trade year")).toBeHidden();
   const rankings = page.getByRole("table", { name: /^Destination rankings for / });
+  const rankedNames = await rankings.getByRole("link").allTextContents();
+  for (const [index, name] of rankedNames.slice(0, 3).entries()) {
+    await expect(leaders.getByRole("listitem").nth(index)).toContainText(name.trim());
+  }
   await expect(rankings.getByRole("link", { name: "United States" })).toBeVisible();
   const button = page.getByRole("button", { name: /Predict with AI/ });
   await button.focus();
@@ -137,6 +145,10 @@ test("BPS research displays a monthly chart, accessible data, and the unavailabl
   await page.goto("/rankings/090111/276");
   await expect(page).toHaveURL(/\/mulai\/090111\?market=276$/);
   await expect(page.getByRole("heading", { name: "Monthly export history" })).toBeVisible();
+  const filters = page.getByText("Change year or compare destinations", { exact: true });
+  await filters.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Trade year")).toBeVisible();
   await page.getByLabel("Trade year").selectOption("2022");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByText("BPS has no monthly export data available for 2022.")).toBeVisible();
