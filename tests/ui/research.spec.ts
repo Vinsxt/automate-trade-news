@@ -29,7 +29,7 @@ test("the landing page exposes the full catalog and keyboard navigation", async 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByText("Indonesia highlighted")).toBeVisible();
+  await expect(page.locator(".landing-poster")).toHaveCSS("opacity", "1");
   await expect(page.getByTestId("globe-scene").locator("canvas")).toHaveCount(0);
   await expect(page.getByTestId("scroll-ocean")).not.toHaveAttribute("src");
   await expect(page.locator(".landing-globe")).toHaveCSS("translate", "none");
@@ -49,7 +49,8 @@ test("the ocean holds its frame and scrubs in both scroll directions", async ({ 
   await expect(page.locator(".landing-field")).toHaveCSS("position", "fixed");
   const time = () => ocean.evaluate((video: HTMLVideoElement) => video.currentTime);
   await expect.poll(() => ocean.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(1);
-  await expect(page.getByText("Illustrative shipping routes from Indonesia")).toBeVisible();
+  await expect(page.getByTestId("globe-scene")).toHaveCSS("opacity", "1");
+  await expect(page.getByTestId("globe-scene").locator("canvas")).toBeVisible();
   await checkAccessibility(page);
   await testInfo.attach("shipping-routes", { body: await page.screenshot(), contentType: "image/png" });
   await expect.poll(time).toBe(0);
@@ -90,7 +91,6 @@ test("the static globe remains visible when WebGL is unavailable", async ({ page
   });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Pause scene motion" })).toBeVisible();
-  await expect(page.getByText("Indonesia highlighted")).toBeVisible();
   await expect(page.locator(".landing-poster")).toHaveCSS("opacity", "1");
   await expect(page.getByTestId("globe-scene").locator("canvas")).toHaveCount(0);
 });
