@@ -33,8 +33,9 @@ engineering rules for the entire repository, including the
 - Use short, purposeful transitions (roughly 150–300 ms), preserve keyboard
   focus, and respect reduced motion. Render meaningful data in charts and provide
   a text or table equivalent. Keep heavy chart code out of the initial bundle.
-- Keep the decorative landing globe optional. Provide a static poster, a pause
-  control, and reduced-motion and offscreen behavior for its animation.
+- Keep the decorative landing globe optional. Provide a static poster, honor
+  reduced motion, and stop its brief intro when offscreen. Keep later movement
+  tied to scrolling.
 - Keep AI loading and result presentation consistent across response sources.
   Preserve the client-only minimum duration, cache behavior, and freshness labels.
 - Verify rendered desktop, tablet, and mobile pages in a browser, including

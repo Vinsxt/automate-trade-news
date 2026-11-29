@@ -5,7 +5,7 @@ import { ChevronDown, Sparkles } from "lucide-react";
 import type { CoffeeAnalysisView } from "@/lib/ai/coffee-analysis";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 
-export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2200 }: {
+export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2800 }: {
   endpoint: string;
   fallback: CoffeeAnalysisView;
   minimumLoadingMs?: number;
@@ -15,6 +15,7 @@ export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2200 }:
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [analysis, setAnalysis] = useState<CoffeeAnalysisView | null>(null);
+  const [animateResult, setAnimateResult] = useState(true);
 
   useEffect(() => () => active.current?.abort(), []);
 
@@ -22,13 +23,14 @@ export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2200 }:
     if (active.current) return;
     if (open) {
       setOpen(false);
+      setAnimateResult(false);
       return;
     }
+    setOpen(true);
+    if (analysis) return;
     const controller = new AbortController();
     active.current = controller;
-    setOpen(true);
     setLoading(true);
-    setAnalysis(null);
     try {
       const result = await withMinimumLoading(async () => {
         const response = await fetch(endpoint, { method: "POST", signal: controller.signal, cache: "no-store" });
@@ -59,18 +61,15 @@ export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2200 }:
           : analysis ? "Outlook ready." : ""}
       </p>
       {analysis && <div className="space-y-4 p-4 text-sm leading-relaxed">
-        <p className="text-xs text-muted">
-          {analysis.state === "outdated" && <strong>Outdated analysis · </strong>}
-          {analysis.state === "data" && <strong>Data-based outlook · </strong>}
-          {analysis.generatedAt && <>Generated <time dateTime={analysis.generatedAt}>{new Date(analysis.generatedAt).toISOString().slice(0, 10)} UTC</time> · </>}
-          BPS · {analysis.coverage}
-        </p>
+        {analysis.state === "outdated" && <p className="text-xs font-semibold text-muted">Outdated analysis</p>}
+        {analysis.state === "data" && <p className="text-xs font-semibold text-muted">Data-based outlook</p>}
         <dl className="grid gap-4 sm:grid-cols-3">
           {["Leading market", "Opportunity", "Caution"].map((label, index) => <div key={label} className="border-t border-line pt-3">
             <dt className="font-semibold text-ink">{label}</dt>
             <dd className="mt-1">
-              {analysis.sections[index]?.match(/\S+\s*/g)?.map((word, position) =>
-                <span key={position} className="analysis-word" style={{ animationDelay: `${index * 180 + position * 48}ms` }}>{word}</span>)}
+              {animateResult ? analysis.sections[index]?.match(/\S+\s*/g)?.map((word, position) =>
+                <span key={position} className="analysis-word" style={{ animationDelay: `${index * 240 + position * 85}ms` }}>{word}</span>)
+                : analysis.sections[index]}
             </dd>
           </div>)}
         </dl>

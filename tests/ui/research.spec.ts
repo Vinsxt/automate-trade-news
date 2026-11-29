@@ -67,16 +67,8 @@ test("the ocean holds its frame and scrubs in both scroll directions", async ({ 
   await expect.poll(() => ocean.evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
   await page.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 220)));
   expect(await time()).toBe(atScroll);
-  const pause = page.getByRole("button", { name: "Pause scene motion" });
-  await pause.focus();
-  await page.keyboard.press("Enter");
-  const resume = page.getByRole("button", { name: "Resume scene motion" });
-  await expect(resume).toBeFocused();
-  const pausedProgress = await progress();
+  await expect(page.getByRole("button", { name: /scene motion/ })).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
-  expect(await time()).toBe(atScroll);
-  expect(await progress()).toBe(pausedProgress);
-  await page.keyboard.press("Enter");
   await expect.poll(time).toBe(0);
   await expect.poll(progress).toBe(0);
 });
@@ -90,12 +82,11 @@ test("the static globe remains visible when WebGL is unavailable", async ({ page
     } as typeof getContext;
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Pause scene motion" })).toBeVisible();
   await expect(page.locator(".landing-poster")).toHaveCSS("opacity", "1");
   await expect(page.getByTestId("globe-scene").locator("canvas")).toHaveCount(0);
 });
 
-test("the coffee view presents the same loading treatment and dated analysis", async ({ page }, testInfo) => {
+test("the coffee outlook reveals once and reuses the result on reopen", async ({ page }, testInfo) => {
   let attempts = 0;
   await page.route("**/api/ai/coffee-outlook/*", route => {
     attempts++;
@@ -130,11 +121,11 @@ test("the coffee view presents the same loading treatment and dated analysis", a
   await button.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Preparing AI insights…")).toBeVisible();
-  await expect(page.locator(".ai-spinner")).toHaveCSS("animation-duration", "0.48s");
+  await expect(page.locator(".ai-spinner")).toHaveCSS("animation-duration", "1.1s");
   await expect(page.getByText("Outdated analysis")).toBeVisible();
   const outlook = page.getByRole("region", { name: "Green coffee outlook" });
   const words = outlook.locator(".analysis-word");
-  await expect(outlook.locator("time")).toContainText("2026-11-26 UTC");
+  await expect(outlook.locator("time")).toHaveCount(0);
   await expect(words.first()).toHaveCSS("animation-name", "analysis-word-reveal");
   expect(parseFloat(await words.last().evaluate(element => getComputedStyle(element).animationDelay))).toBeGreaterThan(0);
   await expect(words.last()).toHaveCSS("opacity", "1");
@@ -143,6 +134,12 @@ test("the coffee view presents the same loading treatment and dated analysis", a
   await checkAccessibility(page);
   await testInfo.attach("coffee-outlook", { body: await page.screenshot(), contentType: "image/png" });
   await button.click();
+  await button.click();
+  await expect(outlook.getByText(/If recent trade patterns persist/)).toBeVisible();
+  await expect(words).toHaveCount(0);
+  expect(attempts).toBe(1);
+
+  await page.reload();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await button.click();
   await expect(page.getByText("Data-based outlook")).toBeVisible();

@@ -24,6 +24,7 @@ const destinations = [
   { port: geographicPoint(33.74, -118.26), lift: .26, duration: 11400, phase: .11 }, // Los Angeles
 ];
 const routeSteps = 96;
+const introDuration = 4600;
 
 export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
   const canvas = document.createElement("canvas");
@@ -87,7 +88,7 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
     color: "#8ed8ff", dashSize: .021, gapSize: .013, opacity: .66, transparent: true, depthWrite: false,
   });
   const trailMaterial = new LineBasicMaterial({ color: "#b2efff", transparent: true, opacity: .95, depthWrite: false });
-  const lightMaterial = new MeshBasicMaterial({ color: "#edfcff" });
+  const lightMaterial = new MeshBasicMaterial({ color: "#edfcff", transparent: true, depthWrite: false });
   const routes = destinations.map(({ port, lift, duration, phase }) => {
     const angle = jakarta.angleTo(port);
     const normal = new Vector3().crossVectors(jakarta, port).normalize();
@@ -116,6 +117,7 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
   scene.add(sunlight);
 
   let running = false;
+  let contextAvailable = true;
   let lastFrame: number | undefined;
   let width = 1;
   let height = 1;
@@ -128,9 +130,12 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
     axis.scale.setScalar(1 - eased * .08);
     earth.rotation.y = facingIndonesia + eased * .38 + Math.sin(elapsed / 6300) * .24;
 
+    const pulseOpacity = Math.min(1, (introDuration - elapsed) / 450);
+    lightMaterial.opacity = pulseOpacity;
+    trailMaterial.opacity = pulseOpacity * .95;
     for (const { points, trail, ship, duration, phase } of routes) {
       const progress = ((elapsed / duration + phase) % 1) * 1.18;
-      ship.visible = trail.visible = progress <= 1;
+      ship.visible = trail.visible = pulseOpacity > 0 && progress <= 1;
       if (!ship.visible) continue;
       const position = progress * routeSteps;
       const step = Math.floor(position);
@@ -142,7 +147,7 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
   };
 
   const resize = () => {
-    if (!host.clientWidth || !host.clientHeight) return;
+    if (!contextAvailable || !host.clientWidth || !host.clientHeight) return;
     width = host.clientWidth;
     height = host.clientHeight;
     const aspect = width / height;
@@ -160,6 +165,7 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
     event.preventDefault();
     renderer.setAnimationLoop(null);
     running = false;
+    contextAvailable = false;
     onContextLost();
   };
   renderer.domElement.className = "block size-full";
@@ -171,16 +177,24 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
   resize();
 
   return {
-    setScrollProgress(progress: number) { passage = progress; },
+    setScrollProgress(progress: number) {
+      passage = progress;
+      if (!running && contextAvailable) render();
+    },
     setRunning(active: boolean) {
+      active = active && elapsed < introDuration && contextAvailable;
       if (running === active) return;
       running = active;
       lastFrame = undefined;
       renderer.setAnimationLoop(active ? time => {
-        const delta = lastFrame === undefined ? 0 : Math.min(time - lastFrame, 60);
-        elapsed += delta;
+        const delta = lastFrame === undefined ? 0 : time - lastFrame;
+        elapsed = Math.min(elapsed + delta, introDuration);
         lastFrame = time;
         render();
+        if (elapsed === introDuration) {
+          renderer.setAnimationLoop(null);
+          running = false;
+        }
       } : null);
     },
     dispose() {
