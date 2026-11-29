@@ -128,9 +128,9 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
     const eased = passage * passage * (3 - 2 * passage);
     axis.rotation.x = (8 + eased * 10) * radians;
     axis.scale.setScalar(1 - eased * .08);
-    earth.rotation.y = facingIndonesia + eased * .38 + Math.sin(elapsed / 6300) * .24;
+    earth.rotation.y = facingIndonesia + eased * .38 + Math.sin(elapsed / 6300) * .24 + elapsed * .000012;
 
-    const pulseOpacity = Math.min(1, (introDuration - elapsed) / 450);
+    const pulseOpacity = Math.max(0, Math.min(1, (introDuration - elapsed) / 450));
     lightMaterial.opacity = pulseOpacity;
     trailMaterial.opacity = pulseOpacity * .95;
     for (const { points, trail, ship, duration, phase } of routes) {
@@ -182,19 +182,15 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
       if (!running && contextAvailable) render();
     },
     setRunning(active: boolean) {
-      active = active && elapsed < introDuration && contextAvailable;
+      active = active && contextAvailable;
       if (running === active) return;
       running = active;
       lastFrame = undefined;
       renderer.setAnimationLoop(active ? time => {
         const delta = lastFrame === undefined ? 0 : time - lastFrame;
-        elapsed = Math.min(elapsed + delta, introDuration);
+        elapsed += delta;
         lastFrame = time;
         render();
-        if (elapsed === introDuration) {
-          renderer.setAnimationLoop(null);
-          running = false;
-        }
       } : null);
     },
     dispose() {
