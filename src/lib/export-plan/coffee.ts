@@ -12,6 +12,8 @@ export const coffeeSources = {
   packing: "https://www.trade.gov/packing-list",
   terms: "https://library.iccwbo.org/clp/clp-incoterms-qa-2020.htm?AGENT=ICC_UK",
   payment: "https://www.trade.gov/report/trade-finance-guide",
+  policeComplaints: "https://dumas.polri.go.id/",
+  publicServiceComplaints: "https://ombudsman.go.id/faq",
 };
 
 export const planSchema = z.object({
