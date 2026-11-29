@@ -195,6 +195,7 @@ async function Research({ params, searchParams }: Props) {
         </div>}
       </section>
     </div>
+    <Link className="inline-flex min-h-11 items-center text-sm underline" href="/methodology#verify-bps">How to verify these BPS figures</Link>
   </>;
 }
 

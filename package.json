@@ -11,7 +11,8 @@
     "test": "tsx --test src/**/*.test.ts",
     "generate:explanations": "node --env-file-if-exists=.env.local --import tsx scripts/generate-explanations.ts",
     "test:ui": "playwright test",
-    "backfill:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts"
+    "backfill:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts",
+    "verify:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts --verify"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { aggregateExports, FIRST_BPS_YEAR, type BpsProduct } from "../src/lib/bps/exports";
 import { createSupabaseAdminClient } from "../src/lib/supabase/admin";
@@ -75,29 +76,67 @@ function monthOf(row: z.infer<typeof tradeRow>) {
 }
 
 async function main() {
+  const [mode, requestedRelease, ...extra] = process.argv.slice(2);
+  const verify = mode === "--verify";
+  if (extra.length || (mode && !verify && mode !== "--refresh-history") ||
+      (requestedRelease && (!verify || !/^[a-f0-9]{64}$/.test(requestedRelease)))) {
+    throw new Error("Usage: npm run verify:bps -- [release ID] or npm run backfill:bps -- [--refresh-history]");
+  }
   const key = process.env.BPS_API_KEY?.trim();
   if (!key) throw new Error("Set BPS_API_KEY in .env.local before running the backfill");
   const request = bpsClient(key);
   const db = createSupabaseAdminClient();
+  const releases = db.from("bps_export_releases").select("id,first_period,last_period,input_ids");
+  const releaseQuery = requestedRelease ? releases.eq("id", requestedRelease) :
+    releases.order("published_at", { ascending: false }).order("id", { ascending: false }).limit(1);
   const [countryMaster, { data: current, error: currentError }] = await Promise.all([
     list(request, "country", country, {}),
-    db.from("bps_export_releases").select("first_period,last_period").order("published_at", { ascending: false }).limit(1).maybeSingle(),
+    releaseQuery.maybeSingle(),
   ]);
-  if (currentError) throw new Error("The BPS database migration must be applied before backfilling");
+  if (currentError) throw new Error("Could not read the BPS release");
+  if (verify && !current) throw new Error("The requested BPS release does not exist");
 
-  const latestYear = Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Jakarta" }).format(new Date()));
+  const savedInputs = new Map<string, { id: string; year: number; hs_code: string; rows: unknown }>();
+  if (verify && current) {
+    const ids: string[] = current.input_ids;
+    for (let offset = 0; offset < ids.length; offset += 5) {
+      const references = ids.slice(offset, offset + 5);
+      const { data, error } = await db.from("bps_export_inputs").select("id,year,hs_code,rows").in("id", references);
+      if (error || data.length !== references.length) throw new Error("A pinned BPS input is missing");
+      for (const input of data) {
+        const key = `${input.year}:${input.hs_code}`;
+        if (savedInputs.has(key)) throw new Error("Duplicate BPS input for the same year and code");
+        savedInputs.set(key, input);
+      }
+    }
+  }
+
+  const latestYear = verify && current ? Number(current.last_period.slice(0, 4)) :
+    Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Jakarta" }).format(new Date()));
   const officialLabels = new Map(countryMaster.map(row => [row.country.trim().toUpperCase(), row.id]));
   const displayNames = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
   const productCodes = new Map<string, string[]>();
   for (const hs6 of Object.keys(PRODUCTS)) {
-    const master = await list(request, "hs-code", hsCode, { type: "2", keyword: hs6 });
-    const codes = [...new Set(master.filter(row => row.hs === "hs2022" && row.id.startsWith(hs6) && /^\d{8}$/.test(row.id)).map(row => row.id))].sort();
+    const candidates = verify ? [...savedInputs.values()].map(input => input.hs_code) :
+      (await list(request, "hs-code", hsCode, { type: "2", keyword: hs6 }))
+        .filter(row => row.hs === "hs2022").map(row => row.id);
+    const codes = [...new Set(candidates.filter(code => code.startsWith(hs6) && /^\d{8}$/.test(code)))].sort();
     if (!codes.length) throw new Error(`BPS has no HS 2022 master codes for ${hs6}`);
     productCodes.set(hs6, codes);
   }
 
   const inputIds = new Set<string>();
   async function load(year: number, code: string) {
+    if (verify) {
+      const input = savedInputs.get(`${year}:${code}`);
+      if (!input) return [];
+      const rows = z.array(tradeRow).nonempty().parse(input.rows);
+      if (rows.some(row => row.tahun !== year || !row.kodehs.startsWith(`[${code}]`))) {
+        throw new Error(`The pinned input contains unexpected rows for ${year} HS ${code}`);
+      }
+      inputIds.add(input.id);
+      return rows;
+    }
     if (year < latestYear - 1 && !process.argv.includes("--refresh-history")) {
       const { data, error } = await db.from("bps_export_inputs").select("id,rows")
         .eq("year", year).eq("hs_code", code).order("retrieved_at", { ascending: false }).limit(1).maybeSingle();
@@ -166,6 +205,22 @@ async function main() {
   }
   const ids = [...inputIds].sort();
   const releaseId = hash([first, last, ids, products]);
+  if (verify && current) {
+    if (first !== current.first_period || last !== current.last_period ||
+        !isDeepStrictEqual(ids, [...current.input_ids].sort())) {
+      throw new Error("The pinned BPS inputs do not match the release coverage");
+    }
+    const { data, error } = await db.from("bps_export_products").select("hs6,payload").eq("release_id", current.id);
+    if (error || data.length !== Object.keys(products).length) throw new Error("The BPS release has an incomplete product catalog");
+    for (const { hs6, payload } of data) {
+      if (!Object.hasOwn(products, hs6) || !isDeepStrictEqual(payload, products[hs6])) {
+        throw new Error(`Published BPS totals for HS ${hs6} do not match the pinned inputs and BPS country codes`);
+      }
+    }
+    const count = Object.values(products).reduce((total, item) => total + item.observations.length, 0);
+    console.log(`Verified BPS release ${current.id}: ${Object.keys(products).length} products, ${count} destination-month totals, ${ids.length} pinned BPS inputs, ${first} to ${last}. No database writes.`);
+    return;
+  }
   const { data: published, error } = await db.rpc("publish_bps_export_release", {
     release_id: releaseId, first_month: first, last_month: last, inputs: ids, products,
   });

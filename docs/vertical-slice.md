@@ -18,6 +18,17 @@ months, their difference from the publication date, and any unavailable year.
 Check the public catalog and a sample monthly row against the
 [BPS Exim portal](https://www.bps.go.id/en/exim) before promoting a deployment.
 
+## Verify a published BPS release
+
+Run `npm run verify:bps` with the same operator environment to check the latest
+release. To check a pinned release, run `npm run verify:bps -- <release-id>`.
+The command reads the release's private source inputs and the BPS country master,
+recomputes each destination-month value and weight for every product, and fails
+if anything differs from the published release. It makes no database writes.
+A later BPS revision can differ from the rows pinned at publication. Compare a
+sample month with the public [BPS export portal](https://www.bps.go.id/en/exim)
+for an independent check.
+
 ## Green coffee outlook
 
 Configure `GEMINI_API_KEY` and the server's Supabase service credential if

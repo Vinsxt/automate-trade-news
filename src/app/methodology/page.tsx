@@ -22,6 +22,11 @@ export default function MethodologyPage() {
       <h2 className="section-title">Use the results for research</h2>
       <p>Shipment values can move because of changes in prices, volume, or product mix. The figures describe past shipments and cannot establish buyer demand or predict sales.</p>
     </section>
+    <section id="verify-bps" className="surface scroll-mt-5 space-y-3 p-5">
+      <h2 className="section-title">Verify the BPS source</h2>
+      <p>Open a destination’s monthly data table and note the HS code, destination, and month. In the <a href={BPS_URL} className="underline">BPS export portal</a>, select Exports and match those fields. For a six-digit product, add the Indonesian eight-digit tariff lines under that code, across ports. Compare FOB value in USD and net weight in kg. BPS can revise its figures after a release is published.</p>
+      <p>Project operators can run <code>npm run verify:bps</code> to check every published total against the stored BPS rows for that release.</p>
+    </section>
     <Link className="inline-flex min-h-11 items-center underline" href="/#products">Browse products</Link>
   </RankingShell>;
 }
