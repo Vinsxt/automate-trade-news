@@ -96,9 +96,9 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
 
   const render = () => {
     const eased = passage * passage * (3 - 2 * passage);
-    axis.position.set(0, eased * .16, 0);
+    axis.rotation.x = (8 + eased * 10) * radians;
     axis.scale.setScalar(1.4 - eased * .12);
-    earth.rotation.y = facingIndonesia + Math.sin(elapsed / 6300) * .22;
+    earth.rotation.y = facingIndonesia + eased * .38 + Math.sin(elapsed / 6300) * .17;
 
     for (const { points, trail, ship, duration, phase } of routes) {
       const progress = ((elapsed / duration + phase) % 1) * 1.18;
@@ -111,12 +111,6 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
       trail.geometry.setDrawRange(tail, step - tail + 1);
     }
     renderer.render(scene, camera);
-  };
-
-  const updateScroll = (weight: number) => {
-    const requestedDistance = Math.max(0, window.scrollY);
-    const requestedPassage = Math.min(1, requestedDistance / height);
-    passage += (requestedPassage - passage) * weight;
   };
 
   const resize = () => {
@@ -142,10 +136,10 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
   observer.observe(host);
   width = Math.max(host.clientWidth, 1);
   height = Math.max(host.clientHeight, 1);
-  updateScroll(1);
   resize();
 
   return {
+    setScrollProgress(progress: number) { passage = progress; },
     setRunning(active: boolean) {
       if (running === active) return;
       running = active;
@@ -154,7 +148,6 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
         const delta = lastFrame === undefined ? 0 : Math.min(time - lastFrame, 60);
         elapsed += delta;
         lastFrame = time;
-        updateScroll(1 - Math.exp(-delta / 190));
         render();
       } : null);
     },

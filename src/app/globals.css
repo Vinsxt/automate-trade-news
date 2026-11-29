@@ -161,7 +161,7 @@
     display: grid;
     align-items: center;
     gap: clamp(1rem, 4vw, 3.5rem);
-    padding-block: clamp(2.5rem, 6vw, 5rem) 1.5rem;
+    padding-block: clamp(2.5rem, 6vw, 5rem) 2.5rem;
   }
 
   .landing-intro { position: relative; }
@@ -198,7 +198,7 @@
     height: 100%;
     object-fit: cover;
     object-position: center;
-    transform: scale(calc(1.35 + var(--ocean-progress, 0) * .17));
+    transform: translateY(calc(var(--ocean-progress, 0) * 4%)) scale(calc(1.35 + var(--ocean-progress, 0) * .25));
     transform-origin: 50% 100%;
   }
 
@@ -233,6 +233,14 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    .landing-intro {
+      animation: analysis-reveal var(--motion-normal) var(--ease-standard) both;
+    }
+
+    .landing-globe {
+      translate: 0 calc(var(--hero-progress, 0) * clamp(1.4rem, 4vw, 3.5rem));
+    }
+
     .landing-poster, .landing-globe-canvas {
       transition: opacity var(--motion-normal) var(--ease-standard);
     }
@@ -321,8 +329,8 @@
   @media (min-width: 56rem) {
     .landing-hero {
       grid-template-columns: 1.05fr 1fr;
-      min-height: clamp(34rem, 43vw, 40rem);
-      padding-block: 2rem 2.75rem;
+      min-height: clamp(34rem, calc(100svh - 4rem), 58rem);
+      padding-block: 2rem 4rem;
     }
 
     .landing-field::after {

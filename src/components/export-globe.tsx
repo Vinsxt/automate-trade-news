@@ -9,6 +9,7 @@ import type { mountGlobe } from "./globe-scene";
 type Globe = Awaited<ReturnType<typeof mountGlobe>>;
 
 export function ExportGlobe({ children }: { children: ReactNode }) {
+  const hero = useRef<HTMLElement>(null);
   const mount = useRef<HTMLDivElement>(null);
   const ocean = useRef<HTMLVideoElement>(null);
   const globe = useRef<Globe | null>(null);
@@ -19,27 +20,46 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
+    const section = hero.current;
     const host = mount.current;
     const video = ocean.current;
-    if (!host || !video) return;
+    if (!section || !host || !video) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let disposed = false;
     let globeVisible = false;
     let loading = false;
     let unavailable = false;
     let frame = 0;
+    let lastFrame = 0;
+    let oceanProgress = 0;
+    let heroProgress = 0;
 
     const motionAllowed = () => !motion.matches && !scenePaused.current && !document.hidden;
-    const queueSeek = () => {
+    const queueMotion = () => {
       if (frame || !motionAllowed()) return;
-      frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(now => {
         frame = 0;
-        if (!motionAllowed() || !Number.isFinite(video.duration) || video.seeking) return;
-        const scrollRange = document.documentElement.scrollHeight - window.innerHeight;
-        const progress = Math.min(1, Math.max(0, window.scrollY / Math.max(1, scrollRange)));
-        video.style.setProperty("--ocean-progress", String(progress));
-        const target = progress * Math.max(0, video.duration - 1 / 30);
-        if (Math.abs(video.currentTime - target) >= 1 / 60) video.currentTime = target;
+        if (!motionAllowed()) return;
+        const distance = Math.max(0, window.scrollY);
+        const pageLength = document.documentElement.scrollHeight - window.innerHeight;
+        const oceanTarget = Math.min(1, distance / Math.max(1, pageLength));
+        const heroTarget = Math.min(1, distance / Math.max(1, section.offsetHeight * .72));
+        const weight = 1 - Math.exp(-Math.min(lastFrame ? now - lastFrame : 16, 48) / 72);
+        lastFrame = now;
+        const approach = (value: number, target: number) =>
+          Math.abs(target - value) < .001 ? target : value + (target - value) * weight;
+        oceanProgress = approach(oceanProgress, oceanTarget);
+        heroProgress = approach(heroProgress, heroTarget);
+        video.style.setProperty("--ocean-progress", String(oceanProgress));
+        section.style.setProperty("--hero-progress", String(heroProgress));
+        globe.current?.setScrollProgress(heroProgress);
+
+        if (Number.isFinite(video.duration) && !video.seeking) {
+          const time = oceanProgress * Math.max(0, video.duration - 1 / 30);
+          if (Math.abs(video.currentTime - time) > (time === 0 ? 0 : 1 / 45)) video.currentTime = time;
+        }
+        if (oceanProgress !== oceanTarget || heroProgress !== heroTarget) queueMotion();
+        else lastFrame = 0;
       });
     };
 
@@ -48,9 +68,11 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
       const active = motionAllowed();
       if (active) {
         if (!video.getAttribute("src")) video.src = "/trade/scroll-ocean.mp4";
-        queueSeek();
+        queueMotion();
       } else if (motion.matches && video.hasAttribute("src")) {
         video.style.removeProperty("--ocean-progress");
+        section.style.removeProperty("--hero-progress");
+        oceanProgress = heroProgress = lastFrame = 0;
         video.removeAttribute("src");
         video.load();
       }
@@ -85,10 +107,10 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
       void sync();
     });
     observer.observe(host);
-    window.addEventListener("scroll", queueSeek, { passive: true });
-    window.addEventListener("resize", queueSeek);
-    video.addEventListener("loadedmetadata", queueSeek);
-    video.addEventListener("seeked", queueSeek);
+    window.addEventListener("scroll", queueMotion, { passive: true });
+    window.addEventListener("resize", queueMotion);
+    video.addEventListener("loadedmetadata", queueMotion);
+    video.addEventListener("seeked", queueMotion);
     document.addEventListener("visibilitychange", sync);
     motion.addEventListener("change", sync);
     return () => {
@@ -96,10 +118,10 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
       syncScene.current = null;
       observer.disconnect();
       window.cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", queueSeek);
-      window.removeEventListener("resize", queueSeek);
-      video.removeEventListener("loadedmetadata", queueSeek);
-      video.removeEventListener("seeked", queueSeek);
+      window.removeEventListener("scroll", queueMotion);
+      window.removeEventListener("resize", queueMotion);
+      video.removeEventListener("loadedmetadata", queueMotion);
+      video.removeEventListener("seeked", queueMotion);
       document.removeEventListener("visibilitychange", sync);
       motion.removeEventListener("change", sync);
       globe.current?.dispose();
@@ -112,7 +134,7 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
       <video ref={ocean} data-testid="scroll-ocean" muted playsInline preload="auto" tabIndex={-1}
         poster="/trade/scroll-ocean.webp" onLoadedData={() => setOceanReady(true)} onEmptied={() => setOceanReady(false)} />
     </div>
-    <section className="landing-hero mx-auto w-full max-w-[1320px] px-5 sm:px-8 lg:px-12">
+    <section ref={hero} className="landing-hero mx-auto w-full max-w-[1320px] px-5 sm:px-8 lg:px-12">
       {children}
       <div className="landing-globe">
         <div className="landing-globe-visual" aria-hidden="true">

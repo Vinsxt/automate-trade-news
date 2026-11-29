@@ -32,6 +32,7 @@ test("the landing page exposes the full catalog and keyboard navigation", async 
   await expect(page.getByText("Indonesia highlighted")).toBeVisible();
   await expect(page.getByTestId("globe-scene").locator("canvas")).toHaveCount(0);
   await expect(page.getByTestId("scroll-ocean")).not.toHaveAttribute("src");
+  await expect(page.locator(".landing-globe")).toHaveCSS("translate", "none");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await expect(page.locator("#products li a")).toHaveCount(12);
@@ -43,6 +44,8 @@ test("the landing page exposes the full catalog and keyboard navigation", async 
 test("the ocean holds its frame and scrubs in both scroll directions", async ({ page }, testInfo) => {
   await page.goto("/");
   const ocean = page.getByTestId("scroll-ocean");
+  const hero = page.locator(".landing-hero");
+  const progress = () => hero.evaluate(element => Number(element.style.getPropertyValue("--hero-progress")));
   await expect(page.locator(".landing-field")).toHaveCSS("position", "fixed");
   const time = () => ocean.evaluate((video: HTMLVideoElement) => video.currentTime);
   await expect.poll(() => ocean.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(1);
@@ -52,8 +55,14 @@ test("the ocean holds its frame and scrubs in both scroll directions", async ({ 
   await expect.poll(time).toBe(0);
   await page.evaluate(() => window.scrollTo(0, 220));
   await expect.poll(time).toBeGreaterThan(0.5);
+  await expect.poll(() => ocean.evaluate(element => {
+    const range = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+    return Math.abs(Number(element.style.getPropertyValue("--ocean-progress")) - scrollY / range);
+  })).toBe(0);
   await expect.poll(() => ocean.evaluate((video: HTMLVideoElement) => video.seeking)).toBe(false);
   const atScroll = await time();
+  await expect.poll(progress).toBeGreaterThan(0);
+  await testInfo.attach("landing-parallax", { body: await page.screenshot(), contentType: "image/png" });
   await expect.poll(() => ocean.evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
   await page.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 220)));
   expect(await time()).toBe(atScroll);
@@ -62,10 +71,13 @@ test("the ocean holds its frame and scrubs in both scroll directions", async ({ 
   await page.keyboard.press("Enter");
   const resume = page.getByRole("button", { name: "Resume scene motion" });
   await expect(resume).toBeFocused();
+  const pausedProgress = await progress();
   await page.evaluate(() => window.scrollTo(0, 0));
   expect(await time()).toBe(atScroll);
+  expect(await progress()).toBe(pausedProgress);
   await page.keyboard.press("Enter");
   await expect.poll(time).toBe(0);
+  await expect.poll(progress).toBe(0);
 });
 
 test("the static globe remains visible when WebGL is unavailable", async ({ page }) => {
