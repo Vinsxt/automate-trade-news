@@ -77,8 +77,8 @@ async function Research({ params, searchParams }: Props) {
   const isCoffee = hs6 === "090111";
   const header = <header className="research-arrival space-y-2">
     <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">{isCoffee ? "Back to catalog" : "Choose another product"}</Link>
-    <h1 className="page-title">{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
-    <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? null : "HS 2022 · Indonesian exports · "}<a className="underline" href={BPS_URL}>{isCoffee ? "BPS" : "BPS–Statistics Indonesia"}</a></p>
+    <h1 className={`page-title ${isCoffee ? "coffee-title" : ""}`}>{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
+    <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? "Indonesian exports · BPS" : <>HS 2022 · Indonesian exports · <a className="underline" href={BPS_URL}>BPS–Statistics Indonesia</a></>}</p>
   </header>;
   const validSorts = new Set(["value", "weight", "growth"]);
   if (Object.values(query).some(Array.isArray) ||
@@ -164,16 +164,16 @@ async function Research({ params, searchParams }: Props) {
     {!validMarkets.length && evidence?.findings.length ? <section id="coffee-outlook" className="scroll-mt-5" aria-label="Green coffee outlook"><AiAnalysisPanel key={release.id}
       endpoint={`/api/ai/coffee-outlook/${release.id}`}
       fallback={{ state: "data", sections: fallbackCoffeeOutlook(evidence), coverage: evidence.period, generatedAt: null }} /></section> : null}
-    {isCoffee ? <details className="surface group">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-panel)] px-4 py-3 text-sm font-semibold text-brand-strong [&::-webkit-details-marker]:hidden">
-        <ChevronDown size={16} className="shrink-0 group-open:rotate-180 motion-safe:transition-transform" aria-hidden="true" />
-        Change year or compare destinations
-      </summary>
-      {filters}
-    </details> : filters}
     <div id="research-results" className="scroll-mt-5 space-y-6">
       {markets.length !== validMarkets.length && <p role="status">A selected destination is unavailable in this release.</p>}
       {validMarkets.length > 0 && <History product={product} markets={validMarkets} />}
+      {isCoffee ? <details className="surface group">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-panel)] px-4 py-3 text-sm font-semibold text-brand-strong [&::-webkit-details-marker]:hidden">
+          <ChevronDown size={16} className="shrink-0 group-open:rotate-180 motion-safe:transition-transform" aria-hidden="true" />
+          Change year or compare destinations
+        </summary>
+        {filters}
+      </details> : filters}
       <section className="scroll-mt-5 space-y-3" aria-labelledby="destinations">
         <h2 id="destinations" className="section-title">Destination rankings</h2>
         {last ? <p className="text-sm text-secondary">

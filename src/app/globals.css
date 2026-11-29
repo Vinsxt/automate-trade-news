@@ -78,6 +78,7 @@
   }
 
   .page-title { color: var(--ink); font-size: clamp(2rem, 1.4rem + 2.5vw, 3.6rem); font-weight: 650; line-height: 1.05; letter-spacing: -.045em; }
+  .coffee-title { font-size: clamp(2rem, 1.3rem + 2vw, 3rem); }
   .section-title { color: var(--ink); font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem); font-weight: 650; line-height: 1.2; letter-spacing: -.035em; }
   .meta-label { color: var(--muted); font-size: .75rem; font-weight: 600; }
   .metric-value { color: var(--ink); font-size: clamp(1.35rem, 1rem + 1.2vw, 2rem); font-weight: 650; line-height: 1.15; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
@@ -99,12 +100,16 @@
   .action-secondary:hover, .interactive-row:hover { background: var(--surface-subtle); }
   .interactive-row:active { background: var(--accent-light); }
   .field-control {
+    appearance: none;
     min-height: 2.75rem;
     border: 1px solid var(--control-border);
     border-radius: .5rem;
     background-color: var(--surface);
     color: var(--foreground);
-    padding: .5rem .7rem;
+    padding: .5rem 2.5rem .5rem .7rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23c9d2db' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right .75rem center;
   }
 
   .skeleton { background: var(--surface-subtle); border-radius: .35rem; }
@@ -215,7 +220,7 @@
     display: grid;
     justify-items: center;
     justify-self: center;
-    width: min(100%, 21rem);
+    width: min(100%, 25rem);
     min-width: 0;
   }
 
@@ -250,6 +255,7 @@
     display: flex;
     min-height: 2.75rem;
     align-items: center;
+    justify-content: flex-end;
     gap: .75rem;
     color: var(--ink);
     font-size: .75rem;
@@ -262,6 +268,8 @@
     border-radius: 99rem;
     background: color-mix(in srgb, var(--surface) 89%, transparent);
   }
+
+  .landing-map-key p { display: none; }
 
   .landing-map-key span {
     width: .45rem;
@@ -339,7 +347,7 @@
         linear-gradient(to right, rgb(4 11 20 / 90%), rgb(4 15 26 / 71%) 37%, rgb(4 23 35 / 19%) 79%);
     }
 
-    .landing-globe { width: min(100%, 31rem); }
+    .landing-globe { width: min(100%, 35rem); }
   }
 
   @media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
