@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { FirstExportPlan } from "@/components/first-export-plan";
 import { AiAnalysisPanel } from "@/components/ai-analysis-panel";
 import { LazyImportValueChart } from "@/components/lazy-import-value-chart";
 import { RankingShell, SnapshotDate, formatNumber } from "@/components/ranking-shell";
@@ -106,8 +107,9 @@ async function Research({ params, searchParams }: Props) {
   const earlierRelease = Boolean(snapshot && snapshot !== release.id);
   const newParams = (market: string) => new URLSearchParams({ snapshot: release.id, year, sort, market });
   const displayedCountries = Object.entries(product.countries).sort(([, a], [, b]) => a.localeCompare(b, "en"));
-  const leaders = isCoffee ? (sort === "value" ? destinations : compareExportPeriods(product, year).destinations)
-    .filter(row => row.rank !== null && row.rank <= 3) : [];
+  const coffeeShipments = isCoffee ? (sort === "value" ? destinations : compareExportPeriods(product, year).destinations) : [];
+  const leaders = coffeeShipments.filter(row => row.rank !== null && row.rank <= 3);
+  const coffeeValues = new Map(coffeeShipments.map(row => [row.id, row.value]));
   const evidence = isCoffee ? bpsCoffeeEvidence(product, EXPLANATION_MODEL) : null;
   const filters = <form action={isCoffee ? `${href}#research-results` : href}
     className={`grid grid-cols-2 items-end gap-3 p-4 sm:flex sm:flex-wrap ${isCoffee ? "" : "surface"}`}>
@@ -161,6 +163,12 @@ async function Research({ params, searchParams }: Props) {
       </ol>
       <a className="inline-flex min-h-11 items-center text-sm font-semibold underline" href="#destinations">See all destinations</a>
     </section>}
+    {isCoffee && <FirstExportPlan key={validMarkets[0] ?? "all"} selected={validMarkets[0]}
+      period={last ? (periods[0] === last ? formatBpsMonth(last) : `${formatBpsMonth(periods[0])}–${formatBpsMonth(last)}`) : undefined}
+      destinations={displayedCountries.map(([id, name]) => {
+        const value = coffeeValues.get(id);
+        return { id, name, value: value == null ? null : dollars.format(value) };
+      })} />}
     {!validMarkets.length && evidence?.findings.length ? <section id="coffee-outlook" className="scroll-mt-5" aria-label="Green coffee outlook"><AiAnalysisPanel key={release.id}
       endpoint={`/api/ai/coffee-outlook/${release.id}`}
       fallback={{ state: "data", sections: fallbackCoffeeOutlook(evidence), coverage: evidence.period, generatedAt: null }} /></section> : null}
