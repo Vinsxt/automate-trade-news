@@ -5,7 +5,7 @@ import { ChevronDown, Sparkles } from "lucide-react";
 import type { CoffeeAnalysisView } from "@/lib/ai/coffee-analysis";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 
-export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 1500 }: {
+export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2200 }: {
   endpoint: string;
   fallback: CoffeeAnalysisView;
   minimumLoadingMs?: number;
@@ -70,7 +70,7 @@ export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 1500 }:
             <dt className="font-semibold text-ink">{label}</dt>
             <dd className="mt-1">
               {analysis.sections[index]?.match(/\S+\s*/g)?.map((word, position) =>
-                <span key={position} className="analysis-word" style={{ animationDelay: `${index * 110 + position * 24}ms` }}>{word}</span>)}
+                <span key={position} className="analysis-word" style={{ animationDelay: `${index * 180 + position * 48}ms` }}>{word}</span>)}
             </dd>
           </div>)}
         </dl>

@@ -145,8 +145,6 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
             className={`landing-globe-canvas absolute inset-0 motion-reduce:opacity-0 ${ready ? "opacity-100" : "opacity-0"}`} />
         </div>
         <div className="landing-map-key">
-          <p className={`flex items-center gap-2 ${ready ? "motion-safe:hidden" : ""}`}><span aria-hidden="true" />Indonesia highlighted</p>
-          {ready && <p className="flex items-center gap-2 motion-reduce:hidden"><span aria-hidden="true" />Illustrative shipping routes from Indonesia</p>}
           {(ready || oceanReady) && <Button type="button" variant="outline" size="icon"
             className="size-11 border-control text-ink motion-reduce:hidden"
             aria-label={paused ? "Resume scene motion" : "Pause scene motion"}

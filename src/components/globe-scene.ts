@@ -15,9 +15,9 @@ function geographicPoint(latitude: number, longitude: number) {
 
 const jakarta = geographicPoint(-6.10, 106.88);
 const destinations = [
-  { port: geographicPoint(35.44, 139.68), lift: 2.02, bend: -.31, duration: 5600, phase: .23 }, // Yokohama, Japan
-  { port: geographicPoint(-32.05, 115.74), lift: 1.7, bend: .26, duration: 4700, phase: .62 }, // Fremantle, Australia
-  { port: geographicPoint(13.09, 80.29), lift: 1.86, bend: .28, duration: 5100, phase: .44 }, // Chennai, India
+  { port: geographicPoint(33.74, -118.26), lift: 1.28, bend: -.08, duration: 6900, phase: .23 }, // Los Angeles, United States
+  { port: geographicPoint(51.92, 4.48), lift: 1.3, bend: .07, duration: 7600, phase: .62 }, // Rotterdam, Netherlands
+  { port: geographicPoint(35.44, 139.68), lift: 1.25, bend: .06, duration: 6100, phase: .44 }, // Yokohama, Japan
 ];
 const routeSteps = 96;
 
@@ -55,9 +55,9 @@ export async function mountGlobe(host: HTMLElement, onContextLost: () => void) {
   marker.position.copy(jakarta).multiplyScalar(1.012);
   earth.add(marker);
 
-  const routeMaterial = new MeshBasicMaterial({ color: "#77dbea", opacity: .78, transparent: true, depthWrite: false });
-  const shadowMaterial = new LineBasicMaterial({ color: "#061c2b", opacity: .66, transparent: true, depthWrite: false });
-  const trailMaterial = new LineBasicMaterial({ color: "#9effd5", transparent: true, opacity: .95, depthWrite: false });
+  const routeMaterial = new MeshBasicMaterial({ color: "#77dbea", opacity: .78, transparent: true, depthTest: false, depthWrite: false });
+  const shadowMaterial = new LineBasicMaterial({ color: "#061c2b", opacity: .3, transparent: true, depthTest: false, depthWrite: false });
+  const trailMaterial = new LineBasicMaterial({ color: "#9effd5", transparent: true, opacity: .95, depthTest: false, depthWrite: false });
   const lightMaterial = new MeshBasicMaterial({ color: "#e9fff8" });
   const routes = destinations.map(({ port, lift, bend, duration, phase }) => {
     const sideways = new Vector3().crossVectors(jakarta, port).normalize();
