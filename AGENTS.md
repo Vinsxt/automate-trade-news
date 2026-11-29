@@ -11,7 +11,8 @@ engineering rules for the entire repository, including the
   starting the next increment or reporting the task complete.
 - Keep unrelated work and credentials out of commits. Report the commit hashes,
   or the specific blocker if Git cannot commit.
-- Push only when explicitly requested.
+- Push only when explicitly requested or when the user asks to open a pull
+  request. A pull request request authorizes pushing its branch.
 
 ## UI and visual experience
 
