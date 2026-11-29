@@ -1,145 +1,45 @@
-# India solar import pilot
+# BPS export operator runbook
 
-The Phase 1 dashboard reads published results from Supabase. The operator uses
-the commands below to load data and publish a snapshot. The ranking catalog
-and additional indicators follow the [target architecture](architecture.md).
+## Configure and publish
 
-The first runnable workflow tracks India (reporter 699) imports of HS 854142
-(photovoltaic cells not assembled in modules or panels) from partner markets.
-The dashboard uses annual UN Comtrade HS 2022 (H6) primary trade values and shows supplier
-shares against the source's world-total partner row. Supplier share changes are
-percentage-point differences between consecutive years.
+1. Apply the versioned SQL migrations to the intended Supabase project.
+2. Configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   for the web app. Set `BPS_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` in the
+   operator's `.env.local` or environment. Leave the BPS key out of deployment
+   configuration for the read-only web runtime.
+3. Run `npm run backfill:bps`. The batch checks coverage from 2022, skips years
+   BPS reports as unavailable, and publishes all 12 products together. The
+   current and previous years are requested again on subsequent runs to capture
+   revisions. Pass `-- --refresh-history` to refresh older checkpoints.
 
-## Local setup
+A failed run leaves the previous public release accessible. Rerun after
+resolving any source or storage failure. Monitor the first and last trade
+months, their difference from the publication date, and any unavailable year.
+Check the public catalog and a sample monthly row against the
+[BPS Exim portal](https://www.bps.go.id/en/exim) before promoting a deployment.
 
-1. Apply the versioned SQL files in `supabase/migrations/` to a development
-   Supabase database. A migration is a database change stored in Git so each
-   environment can apply the same schema and access rules in order.
-2. Configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for
-   the Next.js app. Load `SUPABASE_SERVICE_ROLE_KEY` and the registered
-   `COMTRADE_API_KEY` into the operator command environment only.
-3. Run the operator commands and start the dashboard.
+## Verify a published BPS release
 
-```bash
-npm run ingest:trade -- 699 854142 2025
-npm run publish:pilot
-npm run dev
-```
+Run `npm run verify:bps` with the same operator environment to check the latest
+release. To check a pinned release, run `npm run verify:bps -- <release-id>`.
+The command reads the release's private source inputs and the BPS country master,
+recomputes each destination-month value and weight for every product, and fails
+if anything differs from the published release. It makes no database writes.
+A later BPS revision can differ from the rows pinned at publication. Compare a
+sample month with the public [BPS export portal](https://www.bps.go.id/en/exim)
+for an independent check.
 
-Run ingestion once per reporter, HS6 product and year. One operator process
-should run at a time. Repeating a slice updates observations by their source
-key, while each run gets its own log entry. The command rejects capped slices,
-retries transient failures up to three total attempts, and enforces rolling
-24-hour call and row budgets. Record counts and database size checks are
-conservative and include room for existing data.
+## Green coffee outlook
 
-Row Level Security (RLS) is a PostgreSQL rule that decides which rows a role
-can read or write. Here the app's anonymous role can read published snapshot
-rows only. Source inputs, run logs, and publication operations use the
-operator role. The pilot website becomes usable once a snapshot is published.
+Configure `GEMINI_API_KEY` and the server's Supabase service credential if
+generating AI outlooks. The default quota is one request per Pacific day.
+The browser can request analysis of the latest release. Optionally pre-generate
+with `npm run generate:explanations -- --coffee-outlook 1`. A failed generation
+serves a dated BPS fallback or a summary built from the current data.
 
-## Checks
+## Historical releases
 
-Run `npm test`, `npm run typecheck`, and `npm run lint`. Apply the SQL test
-`supabase/tests/trade_snapshot_foundation.sql` to a disposable Supabase
-database after both migrations. It verifies repeat ingestion upserts,
-publication idempotence, budget pacing, and reader permissions.
-
-## Recompute a local snapshot
-
-With the pilot Supabase settings loaded, choose a new path in a private directory
-outside the repository.
-
-```bash
-npm run snapshot:pilot -- /path/to/private/india-solar-snapshot.json
-```
-
-The command reads the existing India HS 854142 observations and precomputes the
-same totals, shares, ranks and movements as the dashboard. The file includes the
-exact metric inputs and their ingestion-run references, so keep it private. The
-snapshot ID stays the same for identical inputs and calculations.
-
-## Interpretation limits
-
-- Missing values and absent partner rows are not treated as zero.
-- Year-over-year and share-change comparisons require consecutive years.
-- Movement flags use absolute thresholds of 20% for total import value and five
-  percentage points for supplier share. The thresholds are defined in the analytics module.
-- Trade value is a value measure, not physical volume or evidence of causation.
-- Partner names use a small pilot mapping when the source response omits names;
-  otherwise the dashboard shows the partner code.
-- Ingestion uses the registered API. A completed empty slice is distinct from a
-  failed or throttled request.
-- The current reader serves precomputed pilot metrics. Cached explanations
-  are planned for Phase 4.
-- The pilot snapshot includes supplier unit values in USD per kilogram and
-  Indonesia’s gap against each comparable supplier. Missing or estimated weights
-  leave the comparison unavailable. The pilot is a single destination, so a
-  ranked shortlist requires a separate multi-market cohort.
-
-## Publish a ranked cohort
-
-The home page and `/rankings` show published rankings. The India solar pilot
-is at `/pilot`. The ranking and drill-down are App Router Server Components.
-They read summaries on the server and send rendered UI to the browser. Recharts
-stays in a client component so the import trend can respond to user interaction.
-
-After applying the ranked-snapshot migration, ingest all ten candidate markets
-for one product with `npm run ingest:trade -- <reporter> <HS6> <year>` for each
-year from 2022 through 2025. The [research manifest](research.md#candidate-pool-and-opportunity-score)
-lists valid combinations. A completed empty slice can be screened as unranked.
-A failed or missing slice blocks publication.
-
-```bash
-npm run publish:ranked -- 090111
-```
-
-The publisher writes the ranking and drill-down together. Links pin the
-snapshot ID so a newer publication cannot change the evidence mid-review.
-Run `supabase/tests/ranked_snapshot_publication.sql` against a disposable
-database to verify that readers see published details only and that a failed
-publication exposes no partial results.
-
-### Backfill the remaining catalog
-
-Apply the storage-measurement migration before running `npm run backfill:ranked`.
-It groups missing products by reporter and year for the registered Comtrade API.
-Each completed slice still has its own ingestion run. If a grouped response hits
-its row limit, the runner splits the request. Reruns skip completed slices.
-
-The operator measures database size before every group and each ranked publication.
-A 145 MB stop leaves headroom below 30% of the 500 MB Free allowance. Comtrade
-attempt and row budgets still apply. Source rows returned under a different HS
-edition can be retained privately and cannot qualify as HS 2022 ranking evidence.
-
-## Generate ranked market explanations
-
-After publishing rankings, apply the ranked explanations migration and run:
-
-```bash
-npm run generate:explanations -- 1 090111
-```
-
-The arguments are the project's allowed requests per Pacific day (1–20,
-default 1) and an optional HS6 code. Check the active limits in AI Studio
-before raising the daily cap. With no HS6 argument, the command walks the
-entire catalog. Each product with cache misses makes one request covering
-its eligible markets. Supabase reserves quota before calls, counts failures
-and allows one retry per evidence and quota day after a provider error. The
-batch spaces calls and stops after a provider error. Rerun to fill remaining
-misses. If Flash-Lite is unavailable and the project has verified Free-tier
-access to Gemini 3.6 Flash, run with `TRADE_EXPLANATION_MODEL=gemini-3.6-flash`.
-Both model choices use the same application cap and reuse validated cache entries.
-The generator checks the same 145 MB database guard as backfill.
-
-Gemini receives slot numbers and derived categories. The app constructs
-sentences and figures from the snapshot and validates selected finding IDs
-before use. The command reports requests, attempted market explanations, pass rate,
-cache hits and fallbacks. A response that fails tracing counts against every
-market included in that attempt. The SQL test under
-`supabase/tests/ranked_explanations.sql` verifies the cache visibility and
-daily budget. Use a disposable database for the fixture.
-
-The public market page shows stored findings for its reference window and
-a labeled local summary for a different window or a cache miss. The website
-keeps working during a provider outage or before the cache is populated.
+The BPS API returned no records for 2022 during the first backfill. BPS did
+publish its 2022 annual figures, but this workflow only imports monthly records
+from the automated trade feed. Historical import snapshots are preserved for
+rollback or audit and excluded from BPS results.
