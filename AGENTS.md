@@ -11,8 +11,14 @@ engineering rules for the entire repository, including the
   starting the next increment or reporting the task complete.
 - Keep unrelated work and credentials out of commits. Report the commit hashes,
   or the specific blocker if Git cannot commit.
-- Push only when explicitly requested or when the user asks to open a pull
-  request. A pull request request authorizes pushing its branch.
+- Push verified commits to the task branch at the end of each small phase of
+  multi-increment work and when the task is complete. These pushes are
+  authorized by default. Push directly to the default branch only when the
+  user explicitly requests it.
+- When a feature or bug fix is complete and verified, open a pull request
+  automatically or update the open pull request for that branch. Include the
+  checks run and report the PR link. Follow an explicit request to keep work
+  local or defer a pull request.
 
 ## UI and visual experience
 
