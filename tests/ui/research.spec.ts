@@ -103,8 +103,9 @@ test("the coffee view presents the same loading treatment and dated analysis", a
     } });
   });
   await page.goto("/mulai/090111");
-  const leaders = page.getByRole("region", { name: "Top 3 green coffee destinations" });
+  const leaders = page.getByRole("region", { name: "Top 3 destinations" });
   await expect(leaders.getByRole("listitem")).toHaveCount(3);
+  await expect(leaders.getByText(/Export value \(USD\)/)).toBeVisible();
   await expect(leaders.getByRole("link", { name: /View monthly history/ }).first()).toHaveAttribute("href", /snapshot=.*#export-history$/);
   await expect(page.getByLabel("Trade year")).toBeHidden();
   const rankings = page.getByRole("table", { name: /^Destination rankings for / });

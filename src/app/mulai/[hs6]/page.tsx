@@ -14,6 +14,9 @@ import { fallbackCoffeeOutlook } from "@/lib/trade/coffee-outlook";
 import { PRODUCTS } from "@/lib/trade/cohort";
 
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const compactDollars = new Intl.NumberFormat("en-US", {
+  style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1,
+});
 const display = (value: number | null, formatter: Intl.NumberFormat) => value === null ? "—" : formatter.format(value);
 const legacyMarkets: Record<string, string> = {
   "36": "AU", "156": "CN", "276": "DE", "392": "JP", "528": "NL",
@@ -73,9 +76,9 @@ async function Research({ params, searchParams }: Props) {
   const href = `/mulai/${hs6}`;
   const isCoffee = hs6 === "090111";
   const header = <header className="research-arrival space-y-2">
-    <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">Choose another product</Link>
+    <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">{isCoffee ? "Back to catalog" : "Choose another product"}</Link>
     <h1 className="page-title">{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
-    <p className="text-sm text-secondary">HS {hs6} · HS 2022 · Indonesian exports · <a className="underline" href={BPS_URL}>BPS–Statistics Indonesia</a></p>
+    <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? null : "HS 2022 · Indonesian exports · "}<a className="underline" href={BPS_URL}>{isCoffee ? "BPS" : "BPS–Statistics Indonesia"}</a></p>
   </header>;
   const validSorts = new Set(["value", "weight", "growth"]);
   if (Object.values(query).some(Array.isArray) ||
@@ -128,29 +131,31 @@ async function Research({ params, searchParams }: Props) {
       </label>)}
       <button type="submit" className="action-primary">Apply filters</button>
     </form>;
+  const releaseDetails = <p className="text-sm text-secondary">
+      Coverage {formatBpsMonth(release.first_period)}–{formatBpsMonth(release.last_period)} · <SnapshotDate publishedAt={release.published_at} stale={false} />
+      {!isCoffee && release.stale && " · Latest trade month is more than four months old"}
+    </p>;
   return <>
     {header}
-    <p className="text-sm text-secondary">
-      Coverage {formatBpsMonth(release.first_period)}–{formatBpsMonth(release.last_period)} · <SnapshotDate publishedAt={release.published_at} stale={false} />
-      {release.stale && " · Latest trade month is more than four months old"}
-    </p>
+    {!isCoffee && releaseDetails}
+    {isCoffee && release.stale && <p className="text-sm text-secondary">Latest trade month is more than four months old.</p>}
     {earlierRelease && <p role="status" className="text-sm">This link referred to a different data source. The latest BPS release is shown.</p>}
     {last && leaders.length > 0 && <section aria-labelledby="coffee-leaders" className="space-y-4">
       <div className="space-y-1">
-        <h2 id="coffee-leaders" className="section-title">Top 3 green coffee destinations</h2>
-        <p className="text-sm text-secondary">Ranked by the value Indonesia shipped · {formatBpsMonth(periods[0])}–{formatBpsMonth(last)}{periods.length < 12 && " · Year to date"}</p>
+        <h2 id="coffee-leaders" className="section-title">Top 3 destinations</h2>
+        <p className="text-sm text-secondary">Export value (USD) · {periods[0] !== last && `${formatBpsMonth(periods[0]).replace(` ${year}`, "")}–`}{formatBpsMonth(last)}</p>
       </div>
       <ol className="grid gap-3 sm:grid-cols-3">
         {leaders.map(row => <li key={row.id} className="surface min-w-0">
           <Link href={`${href}?${newParams(row.id)}#export-history`} prefetch={false}
-            className="interactive-row grid h-full gap-2 rounded-[var(--radius-panel)] p-4 sm:p-5">
+            className="interactive-row grid h-full content-between gap-3 rounded-[var(--radius-panel)] p-4">
             <span className="flex items-center gap-2 font-semibold text-ink">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-light text-sm text-brand-strong">{row.rank}</span>
               {row.name}
               <ArrowUpRight size={16} className="ml-auto shrink-0 text-brand-strong" aria-hidden="true" />
             </span>
-            <span className="metric-value">{display(row.value, dollars)} <span className="text-xs font-medium text-muted">USD</span></span>
-            <span className="text-sm text-secondary">View monthly history</span>
+            <span className="metric-value" aria-hidden="true" title={display(row.value, dollars)}>{display(row.value, compactDollars)}</span>
+            <span className="sr-only">{display(row.value, dollars)} USD. View monthly history.</span>
           </Link>
         </li>)}
       </ol>
@@ -195,7 +200,10 @@ async function Research({ params, searchParams }: Props) {
         </div>}
       </section>
     </div>
-    <Link className="inline-flex min-h-11 items-center text-sm underline" href="/methodology#verify-bps">How to verify these BPS figures</Link>
+    <div className="flex flex-wrap items-center justify-between gap-x-4">
+      {isCoffee && releaseDetails}
+      <Link className="inline-flex min-h-11 items-center text-sm underline" href="/methodology#verify-bps">Verify BPS data</Link>
+    </div>
   </>;
 }
 
