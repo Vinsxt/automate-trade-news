@@ -14,20 +14,20 @@ export function bpsCoffeeEvidence(product: BpsProduct, model: ExplanationModel) 
     const candidates = [{
       id: `direction-${index}`,
       signal: `Rank ${index + 1} by Indonesian export value. Latest value ${row.growth === null ? "has no comparable change" : row.growth > 0 ? "rose" : "did not rise"}.`,
-      text: `${row.name} was among Indonesia’s leading green coffee destinations in ${period}, with ${usd.format(row.value!)} in reported export value. It could remain an important destination if shipment patterns hold.`,
+      text: `${row.name} was a leading destination at ${usd.format(row.value!)} in exports. It could stay among the leaders if shipments hold.`,
       values: [row.value!],
     }];
     if (row.growth !== null && row.growth > 0) candidates.push({
       id: `potential-${index}`,
       signal: "Indonesian export value rose versus the same months of the previous year.",
-      text: `Indonesia’s export value to ${row.name} rose ${pct.format(row.growth / 100)} versus the same months of the previous year. Check whether shipment volumes and buyer demand also grew.`,
+      text: `Exports to ${row.name} rose ${pct.format(row.growth / 100)} in value versus the same months last year.`,
       values: [row.growth],
     });
     return candidates;
   });
   findings.push(
-    { id: "potential-check", signal: "Check who buys the product and what their specifications are.", text: "Before choosing a destination, check buyer requirements for coffee grade, shipment size, and delivery terms.", values: [] },
-    { id: "risk-value", signal: "Export value can rise because of prices instead of volume.", text: "Export values reflect prices, volumes, and shipment mix. They do not establish the destination’s total demand or predict sales.", values: [] },
+    { id: "potential-check", signal: "Check who buys the product and what their specifications are.", text: "Check buyer requirements for grade, shipment size, and delivery.", values: [] },
+    { id: "risk-value", signal: "Export value can rise because of prices instead of volume.", text: "Export value reflects price and volume. Check shipment weight and buyer demand before projecting sales.", values: [] },
   );
   const start = comparable ? end - 1 : end;
   const promptVersion = "bps-green-coffee-outlook-v1";

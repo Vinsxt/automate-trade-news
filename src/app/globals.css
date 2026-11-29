@@ -123,10 +123,12 @@
   .action-primary, .action-secondary, .interactive-row {
     transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
   }
-  .analysis-reveal { animation: analysis-reveal var(--motion-normal) var(--ease-standard) both; }
+  .analysis-word { animation: analysis-word-reveal var(--motion-fast) ease-out both; }
   .skeleton { animation: skeleton-pulse 1.7s var(--ease-standard) infinite alternate; }
-  .ai-spinner { animation: ai-spin 850ms linear infinite; }
+  .ai-spinner { animation: ai-spin 480ms linear infinite; }
 }
+
+@keyframes analysis-word-reveal { from { opacity: 0; } }
 
 @keyframes analysis-reveal {
   from { opacity: 0; transform: translateY(5px); }

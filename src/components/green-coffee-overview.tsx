@@ -41,7 +41,7 @@ export async function GreenCoffeeOverview({ ranking, snapshot }: { ranking: Rank
         </li>;
       })}
     </ol>
-    <AiAnalysisPanel key={snapshot} endpoint={`/api/ai/coffee-outlook/${snapshot}`} periodLabel={`${end + 1} outlook`}
+    <AiAnalysisPanel key={snapshot} endpoint={`/api/ai/coffee-outlook/${snapshot}`}
       fallback={{ state: "data", sections: fallbackCoffeeOutlook(evidence), coverage: evidence.period, generatedAt: null }} />
   </section>;
 }

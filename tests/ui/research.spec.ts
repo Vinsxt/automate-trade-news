@@ -117,9 +117,14 @@ test("the coffee view presents the same loading treatment and dated analysis", a
   await button.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Preparing AI insights…")).toBeVisible();
-  expect(await page.locator(".ai-spinner").evaluate(element => getComputedStyle(element).animationName)).toBe("ai-spin");
+  await expect(page.locator(".ai-spinner")).toHaveCSS("animation-duration", "0.48s");
   await expect(page.getByText("Outdated analysis")).toBeVisible();
-  await expect(page.locator(".analysis-reveal time")).toContainText("2026-11-26 UTC");
+  const outlook = page.getByRole("region", { name: "Green coffee outlook" });
+  const words = outlook.locator(".analysis-word");
+  await expect(outlook.locator("time")).toContainText("2026-11-26 UTC");
+  await expect(words.first()).toHaveCSS("animation-name", "analysis-word-reveal");
+  expect(parseFloat(await words.last().evaluate(element => getComputedStyle(element).animationDelay))).toBeGreaterThan(0);
+  await expect(words.last()).toHaveCSS("opacity", "1");
 
   await checkPageWidth(page);
   await checkAccessibility(page);
@@ -127,8 +132,9 @@ test("the coffee view presents the same loading treatment and dated analysis", a
   await button.click();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await button.click();
-  await expect(page.getByText("AI unavailable")).toBeVisible();
-  expect(await page.locator(".analysis-reveal").evaluate(element => getComputedStyle(element).animationName)).toBe("none");
+  await expect(page.getByText("Data-based outlook")).toBeVisible();
+  await expect(words.last()).toHaveCSS("animation-name", "none");
+  await expect(words.last()).toHaveCSS("opacity", "1");
 });
 
 test("BPS research displays a monthly chart, accessible data, and the unavailable year", async ({ page }, testInfo) => {

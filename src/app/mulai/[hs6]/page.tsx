@@ -157,7 +157,7 @@ async function Research({ params, searchParams }: Props) {
       <a className="inline-flex min-h-11 items-center text-sm font-semibold underline" href="#destinations">See all destinations</a>
     </section>}
     {!validMarkets.length && evidence?.findings.length ? <section id="coffee-outlook" className="scroll-mt-5" aria-label="Green coffee outlook"><AiAnalysisPanel key={release.id}
-      endpoint={`/api/ai/coffee-outlook/${release.id}`} periodLabel="Green coffee exports"
+      endpoint={`/api/ai/coffee-outlook/${release.id}`}
       fallback={{ state: "data", sections: fallbackCoffeeOutlook(evidence), coverage: evidence.period, generatedAt: null }} /></section> : null}
     {isCoffee ? <details className="surface group">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-panel)] px-4 py-3 text-sm font-semibold text-brand-strong [&::-webkit-details-marker]:hidden">
