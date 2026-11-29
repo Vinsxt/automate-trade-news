@@ -143,6 +143,13 @@
 }
 
 @layer components {
+  .research-shell {
+    --background: #091722;
+    --surface: #0f202d;
+    --surface-subtle: #182c3b;
+    background: var(--background);
+  }
+
   .landing-page {
     --catalog-tint: rgb(4 20 31 / 58%);
     background: var(--background);
@@ -326,35 +333,6 @@
   }
 
   @media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
-    body:has(.research-shell) {
-      color-scheme: light;
-      --brand: #111a22;
-      --background: #ffffff;
-      --foreground: var(--brand);
-      --ink: var(--foreground);
-      --secondary: #394b58;
-      --muted: #526673;
-      --surface: #fafcfd;
-      --surface-subtle: #eef4f8;
-      --border: #dbe4eb;
-      --control-border: #718595;
-      --accent: #1655ce;
-      --accent-strong: #0f43ad;
-      --accent-light: #e6f5ed;
-      --link: #076344;
-      --focus: var(--accent);
-      --intelligence: var(--link);
-      --intelligence-ink: #074832;
-      --intelligence-tint: #e9f6ef;
-      --success-ink: var(--link);
-      --warning: #804011;
-      --warning-tint: #fff4e8;
-      --destructive: #a32d37;
-      --chart-primary: var(--accent);
-      --chart-secondary: #197457;
-      --shadow-panel: 0 8px 28px rgb(31 66 95 / 5%);
-    }
-
     .landing-category-image {
       overflow: hidden;
       mask-image: none;
