@@ -3,7 +3,7 @@
 Help Indonesian exporters see which destinations already receive products they
 sell and how those shipments change. The product covers the 12 HS 2022
 products in the catalog and uses Indonesian goods exports from
-[BPS–Statistics Indonesia](https://www.bps.go.id/en/exim).
+[BPS Statistics Indonesia.](https://www.bps.go.id/en/exim)
 
 ## Research workflow
 

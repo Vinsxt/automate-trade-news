@@ -78,7 +78,7 @@ async function Research({ params, searchParams }: Props) {
   const header = <header className="research-arrival space-y-2">
     <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">{isCoffee ? "Back to catalog" : "Choose another product"}</Link>
     <h1 className={`page-title ${isCoffee ? "coffee-title" : ""}`}>{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
-    <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? "Indonesian exports · BPS" : <>HS 2022 · Indonesian exports · <a className="underline" href={BPS_URL}>BPS–Statistics Indonesia</a></>}</p>
+    <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? "Indonesian exports · BPS" : <>HS 2022 · Indonesian exports · <a className="underline" href={BPS_URL}>BPS Statistics Indonesia</a></>}</p>
   </header>;
   const validSorts = new Set(["value", "weight", "growth"]);
   if (Object.values(query).some(Array.isArray) ||
