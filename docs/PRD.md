@@ -22,6 +22,9 @@ products in the catalog and uses Indonesian goods exports from
 - On green coffee, use the [First Export Plan](first-export-plan.md) to prepare a
   specific shipment, verify requirements with the relevant authorities, and
   estimate costs using seller inputs. Save one draft in the current browser.
+- Review one pasted freight quote in the green coffee budget. Show the
+  original wording beside potential charges and exclusions, suggest a
+  follow-up, and add only confirmed IDR totals and payment timing.
 
 ## Definitions and release criteria
 

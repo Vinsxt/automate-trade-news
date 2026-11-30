@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { freightBudgetSchema, idrCents, MAX_PLAN_MONEY } from "./freight-quote";
 
 export const coffeeSources = {
   sandbox: "https://sip.kemendag.go.id/inaexport/export-sandbox",
@@ -27,6 +28,7 @@ export const planSchema = z.object({
   costs: z.string().max(20),
   earlyCosts: z.string().max(20),
   advance: z.string().max(20),
+  freight: freightBudgetSchema.optional(),
 });
 
 export type CoffeePlan = z.infer<typeof planSchema>;
@@ -57,15 +59,23 @@ export function coffeeNextStep(plan: CoffeePlan) {
 }
 
 export function coffeeBudget(plan: CoffeePlan) {
-  const revenue = nonnegative(plan.revenue);
-  const costs = nonnegative(plan.costs);
-  const early = nonnegative(plan.earlyCosts);
-  const advance = nonnegative(plan.advance);
+  const revenue = idrCents(plan.revenue);
+  const otherCosts = idrCents(plan.costs);
+  const otherEarly = idrCents(plan.earlyCosts);
+  const advance = idrCents(plan.advance);
+  const { freight } = plan;
+  const costs = freight && (otherCosts !== null || !plan.costs.trim()) ? (otherCosts ?? 0) + freight.total : otherCosts;
+  const early = freight
+    ? freight.early === null || (otherEarly === null && (Boolean(otherCosts) || Boolean(plan.earlyCosts.trim()) || costs === null))
+      ? null : (otherEarly ?? 0) + freight.early
+    : otherEarly;
   const invalid = (early !== null && costs !== null && early > costs)
+    || (otherEarly !== null && freight && otherEarly > (otherCosts ?? 0))
+    || (costs !== null && costs > MAX_PLAN_MONEY * 100)
     || (advance !== null && revenue !== null && advance > revenue);
   return {
-    invalid,
-    balance: !invalid && revenue !== null && costs !== null ? revenue - costs : null,
-    cash: !invalid && early !== null && advance !== null ? Math.max(0, early - advance) : null,
+    invalid: Boolean(invalid),
+    balance: !invalid && revenue !== null && costs !== null ? (revenue - costs) / 100 : null,
+    cash: !invalid && early !== null && advance !== null ? Math.max(0, early - advance) / 100 : null,
   };
 }

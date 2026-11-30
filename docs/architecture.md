@@ -29,3 +29,8 @@ The comparison POST route sends only anonymous BPS signals and structured
 shipment context to Gemini. Import observations stay in the comparison UI.
 The comparison uses the coffee analysis cache and daily quota, with its own
 prompt version and a deterministic fallback for the exact pair and scenario.
+
+The freight quote reviewer parses the pasted text in the browser. The POST
+endpoint accepts bounded line numbers and charge categories and returns a
+validated priority. It uses the shared Gemini quota. Quote text and amounts
+stay in the browser, and only confirmed freight totals persist with the plan.

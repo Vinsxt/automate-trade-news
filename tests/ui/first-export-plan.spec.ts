@@ -52,3 +52,65 @@ test("a green coffee seller can check a shipment, estimate cash, and recover the
   await expect(plan.getByRole("checkbox", { name: "I checked these requirements for this shipment." })).not.toBeChecked();
   expect(errors).toEqual([]);
 });
+
+test("freight review links original lines to confirmed costs without sending or saving the quote", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  await page.route("**/api/ai/freight-quote", async route => {
+    expect(route.request().postDataJSON()).toEqual({ signals: [
+      { line: 0, category: "transport", aspect: "timing" },
+      { line: 1, category: "documents", aspect: "currency" },
+      { line: 2, category: "handling", aspect: "excluded" },
+      { line: 3, category: "other", aspect: "timing" },
+    ] });
+    await route.fulfill({ json: { state: "ai", line: 2 } });
+  });
+  await page.goto("/mulai/090111");
+  await page.getByRole("button", { name: "Create an export plan" }).click();
+  await page.locator("#export-plan-budget > summary").click();
+  await page.getByLabel("Total buyer payment (IDR)").fill("1500000");
+  await page.getByLabel("Total documented costs you pay (IDR)").fill("50000");
+  await page.getByLabel("Costs due before the final payment (IDR)").fill("20000");
+  await page.getByLabel("Buyer advance available before those costs (IDR)").fill("100000");
+  await page.getByText("Review a freight quote", { exact: true }).click();
+  const review = page.getByRole("region", { name: "Freight quote review" });
+  await review.getByLabel("Paste freight quote").fill([
+    "Freight IDR 600,000", "Documentation USD 10", "Destination handling excluded",
+    "Payment due 10 Dec 2026", "Grand total IDR 900,000", "Contact seller@example.test",
+  ].join("\n"));
+  await review.getByRole("button", { name: "Review quote", exact: true }).click();
+  await expect(review.getByRole("status")).toHaveText("Preparing quote review…");
+  await expect(review.getByText("AI-prioritized review")).toBeVisible();
+  await expect(review.getByLabel("Ask your freight forwarder")).toHaveValue(/Destination handling excluded/);
+  await expect(review.getByRole("checkbox", { name: /I pay this charge/ })).toHaveCount(2);
+  await review.getByRole("checkbox", { name: "I pay this charge on line 1" }).check();
+  await expect(review.getByLabel("Confirmed total for line 1 (IDR)")).toHaveValue("600000");
+  await review.getByLabel("When is line 1 due?").selectOption("before");
+  await review.getByRole("checkbox", { name: "I pay this charge on line 2" }).check();
+  await expect(review.getByLabel("Confirmed total for line 2 (IDR)")).toHaveValue("");
+  await expect(review.getByText(/Enter a valid IDR total/)).toBeVisible();
+  await review.getByLabel("Confirmed total for line 2 (IDR)").fill("150000");
+  await review.getByLabel("When is line 2 due?").selectOption("after");
+  const apply = review.getByRole("button", { name: "Apply confirmed charges to budget" });
+  await expect(apply).toBeDisabled();
+  await review.getByRole("checkbox", { name: "My existing budget amounts exclude these freight charges." }).check();
+  await apply.click();
+  await expect(page.getByText("IDR 700.000", { exact: true })).toBeVisible();
+  await expect(page.getByText("IDR 520.000", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Other documented costs you pay (IDR)")).toHaveValue("50000");
+  const { violations } = await new AxeBuilder({ page }).include("#export-plan-budget")
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await testInfo.attach("freight-quote-review", { body: await review.screenshot(), contentType: "image/png" });
+  await page.reload();
+  await page.getByRole("button", { name: "Create an export plan" }).click();
+  await page.locator("#export-plan-budget > summary").click();
+  await expect(page.getByText("IDR 700.000", { exact: true })).toBeVisible();
+  await page.getByText("Review a freight quote", { exact: true }).click();
+  await expect(review.getByLabel("Paste freight quote")).toHaveValue("");
+  await review.getByRole("button", { name: "Remove applied freight charges" }).click();
+  await expect(page.getByText("IDR 1.450.000", { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
