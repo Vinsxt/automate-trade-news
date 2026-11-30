@@ -9,7 +9,9 @@ export function createRankedGemini(apiKey: string) {
   });
 }
 
-export async function selectRankedFindings(ai: GoogleGenAI, misses: ReturnType<typeof rankingEvidence>[], model: ExplanationModel, mode: "ranked" | "beginner" | "coffee" = "ranked") {
+export async function selectRankedFindings(ai: GoogleGenAI, misses: ReturnType<typeof rankingEvidence>[], model: ExplanationModel,
+  mode: "ranked" | "beginner" | "coffee" | "coffee-comparison" = "ranked", shipment?: "sample" | "order" | "") {
+  const coffee = mode === "coffee" || mode === "coffee-comparison";
   // Send transformed signals only. Exact values, product, market and release IDs stay local.
   const response = await ai.models.generateContent({
     model,
@@ -17,9 +19,11 @@ export async function selectRankedFindings(ai: GoogleGenAI, misses: ReturnType<t
       slot, evidence: row.findings.map(({ id, signal }) => ({ id, signal })),
     }))),
     config: {
-      abortSignal: AbortSignal.timeout(mode === "coffee" ? 30_000 : 55_000),
+      abortSignal: AbortSignal.timeout(coffee ? 30_000 : 55_000),
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      systemInstruction: mode === "coffee"
+      systemInstruction: mode === "coffee-comparison"
+        ? `Help a beginner compare two green coffee destinations. Shipment: ${shipment || "undecided"}. For each slot choose one direction-, one potential-, then one risk- ID. Lead with the shipment evidence most relevant to the seller's buyer contacts. Pick one useful next action given the shipment and buyer context, favoring the next unresolved check before spending money. Use only supplied evidence IDs.`
+        : mode === "coffee"
         ? "Build a cautious outlook for Indonesian green coffee exports. For each slot choose exactly one direction-, one potential-, then one risk- ID. Prioritize a destination with large Indonesian shipments, a destination with a positive latest export trend if supported, and a caveat that materially qualifies the outlook. Use only supplied evidence identifiers."
         : mode === "beginner"
         ? "For each anonymous slot return IDs in this order: lead fact, qualifying fact, research question. Use only IDs in that slot. A fact cannot start with check-, and weight-gap cannot lead. If another fact has the opposite direction from the lead, use one as the qualifier. If the lead is neutral and a signal fell, qualify with a falling signal. Avoid pairing size with annual. Pick a check- question that helps a first-time exporter act on the evidence."
@@ -30,7 +34,7 @@ export async function selectRankedFindings(ai: GoogleGenAI, misses: ReturnType<t
         items: { type: "object", properties: {
           slot: { type: "integer" },
           findings: { type: "array", minItems: mode === "ranked" ? 1 : 3, maxItems: 3,
-            items: { type: "string", enum: mode === "coffee" ? misses.flatMap(row => row.findings.map(finding => finding.id)) : mode === "beginner" ? [...BEGINNER_CHOICES] : ["size", "growth", "share"] } },
+            items: { type: "string", enum: coffee ? misses.flatMap(row => row.findings.map(finding => finding.id)) : mode === "beginner" ? [...BEGINNER_CHOICES] : ["size", "growth", "share"] } },
         }, required: ["slot", "findings"] },
       },
     },

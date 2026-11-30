@@ -191,3 +191,60 @@ test("product navigation keeps the dark theme through browser history", async ({
   await checkPageWidth(page);
   await checkAccessibility(page);
 });
+
+test("a beginner compares markets with AI and carries the scenario into the export plan", async ({ page }, testInfo) => {
+  let requests = 0;
+  await page.route("**/api/ai/coffee-comparison/**", async route => {
+    requests++;
+    if (requests === 2) return route.fulfill({ json: {
+      state: "data", coverage: "2025", generatedAt: null,
+      sections: ["BPS recorded green coffee shipments to Germany.", "Agree on the planned net weight with your buyer.", "Verify buyer interest before committing."],
+    } });
+    const options = new URL(route.request().url()).searchParams;
+    expect(options.get("first")).toBe("US");
+    expect(options.get("second")).toBe("DE");
+    expect(options.get("buyer")).toBe("second");
+    expect(options.get("shipment")).toBe("sample");
+    await route.fulfill({ json: {
+      state: "current", coverage: "2025", generatedAt: "2026-11-30T00:00:00Z",
+      sections: ["BPS recorded green coffee shipments to Germany.", "Confirm the sample grade and weight with your prospect.", "Verify buyer interest before committing."],
+    } });
+  });
+  await page.goto("/mulai/090111");
+  await page.getByText("Compare two markets with AI", { exact: true }).click();
+  const comparison = page.getByRole("region", { name: "Green coffee market comparison" });
+  const first = comparison.getByLabel("First destination");
+  const second = comparison.getByLabel("Second destination");
+  if (await second.inputValue() === "US") await second.selectOption("JP");
+  await first.selectOption("US");
+  await second.selectOption("DE");
+  await expect(comparison.getByText(/Latest common year/)).toBeVisible();
+  await expect(comparison.getByRole("link", { name: "UN Comtrade" })).toHaveCount(2);
+  await expect(comparison.getByText("Unavailable", { exact: true })).toHaveCount(0);
+  await comparison.getByLabel("What are you sending?").selectOption("sample");
+  await comparison.getByLabel("Where do you have a buyer prospect?").selectOption("second");
+  const explain = comparison.getByRole("button", { name: "Explain the comparison with AI" });
+  await explain.click();
+  await expect(comparison.getByRole("status")).toHaveText("Preparing AI insights…");
+  await expect(comparison.getByText(/AI-assisted comparison/)).toBeVisible();
+  await expect(comparison.getByText(/Confirm the sample grade and weight/)).toBeVisible();
+  await expect.poll(() => comparison.locator(".analysis-word").evaluateAll(words =>
+    words.every(word => getComputedStyle(word).opacity === "1"))).toBe(true);
+  await checkPageWidth(page);
+  await checkAccessibility(page);
+  await testInfo.attach("market-comparison", { body: await comparison.screenshot(), contentType: "image/png" });
+  await explain.click();
+  await explain.click();
+  expect(requests).toBe(1);
+  await comparison.getByLabel("What are you sending?").selectOption("order");
+  await explain.click();
+  await expect(comparison.getByText("Data-based comparison")).toBeVisible();
+  await expect(comparison.getByText(/Agree on the planned net weight/)).toBeVisible();
+  await comparison.getByRole("link", { name: "Plan a shipment to Germany" }).click();
+  await expect(page.getByText("Continue planning your shipment to Germany.")).toBeVisible();
+  await page.getByRole("button", { name: "Create an export plan" }).click();
+  const plan = page.getByRole("region", { name: "First Export Plan" });
+  await expect(plan.getByRole("combobox", { name: "Destination", exact: true })).toHaveValue("DE");
+  await expect(plan.getByLabel("Shipment type")).toHaveValue("order");
+  await expect(plan.getByLabel("Prospective buyer")).toHaveValue("yes");
+});

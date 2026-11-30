@@ -80,3 +80,14 @@ test("concurrent misses share an attempt while invalid output keeps the last goo
   assert.equal(stale.generatedAt, current.generatedAt);
   assert.equal(saves(), 1);
 });
+
+test("a comparison fallback does not use an older outlook's evidence", async () => {
+  const { store } = fakeStore();
+  await resolveCoffeeAnalysis(input, store, async () => ids);
+  const comparisonEvidence = coffeeOutlookEvidence(overview, "gemini-3.5-flash-lite", "comparison");
+  const fallbackSections = ["Current-year shipments", "Confirm sample weight", "Verify buyer interest"];
+  const result = await resolveCoffeeAnalysis({
+    ...input, evidence: comparisonEvidence, allowGenerate: false, fallbackSections,
+  }, store, async () => assert.fail("Gemini called without a reservation"));
+  assert.deepEqual(result, { state: "data", sections: fallbackSections, coverage: evidence.period, generatedAt: null });
+});

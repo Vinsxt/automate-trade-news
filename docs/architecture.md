@@ -20,7 +20,12 @@ evidence, prompt version, and model. BPS and legacy reservations share the
 operator quota. Earlier BPS analyses can be dated fallbacks. The client owns the
 minimum loading display.
 
-The pre-BPS import pilot and destination-reported rankings are retired. Their
-database snapshots are historical records and the active app reads only BPS
-releases. The former ranking URLs resolve to their corresponding product or
-destination views when available.
+The pre-BPS import rankings are retired. The two-market green coffee comparison
+reads annual all-supplier imports from the last published UN Comtrade coffee
+snapshot. BPS rankings continue to use BPS releases. The former ranking URLs
+resolve to their corresponding product or destination views when available.
+
+The comparison POST route sends only anonymous BPS signals and structured
+shipment context to Gemini. Import observations stay in the comparison UI.
+The comparison uses the coffee analysis cache and daily quota, with its own
+prompt version and a deterministic fallback for the exact pair and scenario.
