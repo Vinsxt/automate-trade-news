@@ -30,10 +30,10 @@ test("a green coffee seller can check a shipment, estimate cash, and recover the
   await plan.getByRole("checkbox", { name: "I checked these requirements for this shipment." }).check();
   await plan.getByRole("link", { name: "View freight quote request" }).click();
   await expect(plan.getByRole("textbox", { name: "Freight quote request" })).toHaveValue(/Net weight: 10 kg/);
-  await plan.locator("#export-plan-budget summary").click();
+  await plan.locator("#export-plan-budget > summary").click();
   const total = plan.getByLabel("Total buyer payment (IDR)");
   await total.fill("1000");
-  await plan.getByLabel("Total costs you pay (IDR)").fill("600");
+  await plan.getByLabel("Total documented costs you pay (IDR)").fill("600");
   await plan.getByLabel("Costs due before the final payment (IDR)").fill("500");
   await plan.getByLabel("Buyer advance available before those costs (IDR)").fill("150");
   await expect(plan.getByText("IDR 400", { exact: true })).toBeVisible();
