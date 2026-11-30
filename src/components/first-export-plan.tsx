@@ -4,6 +4,7 @@ import { ArrowRight, ClipboardList, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { blankPlan, coffeeBudget, coffeeNextStep, coffeeSources, planSchema, type CoffeePlan } from "@/lib/export-plan/coffee";
 import { destinationWithArticle } from "@/lib/trade/coffee-comparison";
+import { FreightQuoteReview } from "./freight-quote-review";
 
 const storageKey = "trade:first-export-plan:090111:v1";
 const rupiah = new Intl.NumberFormat("en-ID", { maximumFractionDigits: 2 });
@@ -70,7 +71,8 @@ export function FirstExportPlan({ destinations, selected, period, scenario }: {
     } catch {
       setSaveFailed(true);
     }
-    if (saved && destinations.some(item => item.id === saved.destination) && (!selected || selected === saved.destination)) {
+    if (saved && (!saved.destination || destinations.some(item => item.id === saved.destination)) &&
+        (!selected || selected === saved.destination)) {
       setPlan(saved);
     } else {
       setPlan({ ...blankPlan, ...scenario, destination: selected ?? "" });
@@ -119,7 +121,7 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
     const reset = key === "destination" || key === "shipment" || key === "size";
     save({
       ...plan!,
-      ...(reset ? { checks: false, revenue: "", costs: "", earlyCosts: "", advance: "" } : {}),
+      ...(reset ? { checks: false, revenue: "", costs: "", earlyCosts: "", advance: "", freight: undefined } : {}),
       ...(key === "destination" ? { buyer: "" as const } : {}),
       [key]: value,
     });
@@ -221,11 +223,17 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
     <details id="export-plan-budget" className="scroll-mt-6 border-t border-line pt-2" ref={budgetPanel}>
       <summary className="min-h-11 cursor-pointer py-2 font-semibold">Shipment budget and profit estimate <span className="ml-2 text-xs font-normal text-secondary">Optional · IDR</span></summary>
       <p className="mb-3 text-sm text-secondary">Use your quote and agreed delivery and payment terms. Enter only documented costs your business must pay. Include an official charge only when it applies to this shipment and you’ve confirmed it with the relevant authority. Leave unknown amounts blank.</p>
+      <FreightQuoteReview key={JSON.stringify([plan.destination, plan.shipment, plan.size])}
+        applied={plan.freight} hasManualCosts={Boolean(plan.costs.trim() || plan.earlyCosts.trim())}
+        onApply={freight => save({ ...plan, freight })} />
+      {plan.freight && <p className="mb-3 text-sm text-secondary">
+        Your budget includes the confirmed freight charges. Use the other-cost fields for amounts outside this quote.
+      </p>}
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="sr-only">Estimated amounts in Indonesian rupiah</legend>
         <Amount label="Total buyer payment (IDR)" value={plan.revenue} onChange={value => update("revenue", value)} />
-        <Amount label="Total documented costs you pay (IDR)" value={plan.costs} onChange={value => update("costs", value)} />
-        <Amount label="Costs due before the final payment (IDR)" value={plan.earlyCosts} onChange={value => update("earlyCosts", value)} />
+        <Amount label={plan.freight ? "Other documented costs you pay (IDR)" : "Total documented costs you pay (IDR)"} value={plan.costs} onChange={value => update("costs", value)} />
+        <Amount label={plan.freight ? "Other costs due before the final payment (IDR)" : "Costs due before the final payment (IDR)"} value={plan.earlyCosts} onChange={value => update("earlyCosts", value)} />
         <Amount label="Buyer advance available before those costs (IDR)" value={plan.advance} onChange={value => update("advance", value)} />
       </fieldset>
       {budget.invalid && <p className="mt-3 text-sm text-ink" role="alert">Early costs and the advance must fit within their respective totals.</p>}

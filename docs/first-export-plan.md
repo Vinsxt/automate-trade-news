@@ -14,3 +14,18 @@ The green coffee pilot starts from an existing BPS destination and helps sellers
 
 The regulatory references were reviewed on November 29, 2026. Follow the
 linked authorities for the current requirements before booking a shipment.
+
+## Review a freight quote
+
+Paste a text quote in the shipment budget. The browser flags possible charges,
+quoted totals, exclusions, and timing terms and shows the original lines.
+Gemini can prioritize one follow-up using only line numbers and anonymous
+categories. The same review works with a deterministic priority when Gemini or
+the shared quota is unavailable.
+
+Confirm the line total in IDR, who pays it, and when it is due before applying
+charges. Convert foreign-currency amounts separately and confirm totals for
+per-unit rates. Exclusions and subtotals stay out of the budget until confirmed
+as individual documented charges. Existing manual costs can remain as
+other costs. The plan saves only the applied freight totals. The pasted quote
+and per-line review clear when the page is reloaded or the shipment changes.
