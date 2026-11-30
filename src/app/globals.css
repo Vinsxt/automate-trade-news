@@ -261,6 +261,10 @@
     filter: drop-shadow(0 14px 24px rgb(2 12 22 / 42%));
   }
 
+  .landing-poster {
+    transform: scale(.82);
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .landing-intro {
       animation: analysis-reveal var(--motion-normal) var(--ease-standard) both;
