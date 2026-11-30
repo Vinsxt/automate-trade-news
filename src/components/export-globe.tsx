@@ -1,9 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "./ui/button";
 import type { mountGlobe } from "./globe-scene";
 
 type Globe = Awaited<ReturnType<typeof mountGlobe>>;
@@ -13,11 +11,7 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
   const mount = useRef<HTMLDivElement>(null);
   const ocean = useRef<HTMLVideoElement>(null);
   const globe = useRef<Globe | null>(null);
-  const scenePaused = useRef(false);
-  const syncScene = useRef<(() => void) | null>(null);
   const [ready, setReady] = useState(false);
-  const [oceanReady, setOceanReady] = useState(false);
-  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     const section = hero.current;
@@ -34,7 +28,7 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
     let oceanProgress = 0;
     let heroProgress = 0;
 
-    const motionAllowed = () => !motion.matches && !scenePaused.current && !document.hidden;
+    const motionAllowed = () => !motion.matches && !document.hidden;
     const queueMotion = () => {
       if (frame || !motionAllowed()) return;
       frame = window.requestAnimationFrame(now => {
@@ -52,7 +46,7 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
         heroProgress = approach(heroProgress, heroTarget);
         video.style.setProperty("--ocean-progress", String(oceanProgress));
         section.style.setProperty("--hero-progress", String(heroProgress));
-        globe.current?.setScrollProgress(heroProgress);
+        if (globeVisible) globe.current?.setScrollProgress(heroProgress);
 
         if (Number.isFinite(video.duration) && !video.seeking) {
           const time = oceanProgress * Math.max(0, video.duration - 1 / 30);
@@ -77,6 +71,7 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
         video.load();
       }
       if (globe.current) {
+        if (active && globeVisible && !unavailable) globe.current.setScrollProgress(heroProgress);
         globe.current.setRunning(active && globeVisible && !unavailable);
         return;
       }
@@ -101,7 +96,6 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
         unavailable = true;
       }
     };
-    syncScene.current = () => { void sync(); };
     const observer = new IntersectionObserver(([entry]) => {
       globeVisible = entry.isIntersecting;
       void sync();
@@ -115,7 +109,6 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
     motion.addEventListener("change", sync);
     return () => {
       disposed = true;
-      syncScene.current = null;
       observer.disconnect();
       window.cancelAnimationFrame(frame);
       window.removeEventListener("scroll", queueMotion);
@@ -132,7 +125,7 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
   return <>
     <div aria-hidden="true" className="landing-field pointer-events-none">
       <video ref={ocean} data-testid="scroll-ocean" muted playsInline preload="auto" tabIndex={-1}
-        poster="/trade/scroll-ocean.webp" onLoadedData={() => setOceanReady(true)} onEmptied={() => setOceanReady(false)} />
+        poster="/trade/scroll-ocean.webp" />
     </div>
     <section ref={hero} className="landing-hero mx-auto w-full max-w-[1320px] px-5 sm:px-8 lg:px-12">
       {children}
@@ -143,20 +136,6 @@ export function ExportGlobe({ children }: { children: ReactNode }) {
           </div>
           <div ref={mount} data-testid="globe-scene"
             className={`landing-globe-canvas absolute inset-0 motion-reduce:opacity-0 ${ready ? "opacity-100" : "opacity-0"}`} />
-        </div>
-        <div className="landing-map-key">
-          <p className={`flex items-center gap-2 ${ready ? "motion-safe:hidden" : ""}`}><span aria-hidden="true" />Indonesia highlighted</p>
-          {ready && <p className="flex items-center gap-2 motion-reduce:hidden"><span aria-hidden="true" />Illustrative shipping routes from Indonesia</p>}
-          {(ready || oceanReady) && <Button type="button" variant="outline" size="icon"
-            className="size-11 border-control text-ink motion-reduce:hidden"
-            aria-label={paused ? "Resume scene motion" : "Pause scene motion"}
-            onClick={() => {
-              scenePaused.current = !scenePaused.current;
-              setPaused(scenePaused.current);
-              syncScene.current?.();
-            }}>
-            {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-          </Button>}
         </div>
       </div>
     </section>

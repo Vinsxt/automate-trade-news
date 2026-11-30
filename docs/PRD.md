@@ -3,7 +3,7 @@
 Help Indonesian exporters see which destinations already receive products they
 sell and how those shipments change. The product covers the 12 HS 2022
 products in the catalog and uses Indonesian goods exports from
-[BPS–Statistics Indonesia](https://www.bps.go.id/en/exim).
+[BPS Statistics Indonesia.](https://www.bps.go.id/en/exim)
 
 ## Research workflow
 
@@ -13,6 +13,9 @@ products in the catalog and uses Indonesian goods exports from
   inspect values and weights in the corresponding data table.
 - Use the green coffee outlook to review BPS-based findings and the source period.
   Return validated, cached Gemini selections or a deterministic summary.
+- On green coffee, use the [First Export Plan](first-export-plan.md) to prepare a
+  specific shipment, verify requirements with the relevant authorities, and
+  estimate costs using seller inputs. Save one draft in the current browser.
 
 ## Definitions and release criteria
 

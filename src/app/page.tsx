@@ -40,34 +40,34 @@ export default function Home() {
         <div className="landing-intro">
           <h1>Find your next export market.</h1>
           <p>See where Indonesia ships its products. Compare monthly export value, weight, and growth by destination.</p>
-          <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-3">
             <Button asChild size="lg" className="gap-4">
               <a href="#products">Browse products <ArrowDown size={17} aria-hidden="true" /></a>
             </Button>
-            <Link href="/methodology" className="interactive-row inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-semibold text-secondary">
+            <Link href="/methodology" className="interactive-row inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-secondary">
               How it works <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
           </div>
         </div>
       </ExportGlobe>
 
-      <section id="products" className="landing-catalog scroll-mt-5">
+      <section id="products" aria-labelledby="catalog-title" tabIndex={-1} className="landing-catalog scroll-mt-5">
         <div className="mx-auto max-w-[1320px] px-5 py-9 sm:px-8 sm:py-12 lg:px-12">
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="landing-catalog-title">Explore the catalog</h2>
+              <h2 id="catalog-title" className="landing-catalog-title">Explore the catalog</h2>
               <p className="mt-2 text-secondary">Choose a product to see its destination markets.</p>
             </div>
             <dl className="catalog-coverage">
               <div><dt>Products</dt><dd>{Object.keys(PRODUCTS).length}</dd></div>
-              <div><dt>Source</dt><dd>BPS</dd></div>
+              <div><dt>Source</dt><dd><a href={BPS_URL} className="underline underline-offset-4">BPS</a></dd></div>
               <div><dt>Latest trade month</dt><Suspense fallback={<dd>Loading…</dd>}><LatestTradeMonth /></Suspense></div>
             </dl>
           </div>
-          <div className="grid items-start gap-8 lg:grid-cols-3">
+          <div className="grid items-start gap-8 md:grid-cols-3">
             {PRODUCT_GROUPS.map(group => <section key={group.name} className="landing-category min-w-0">
               <div className="landing-category-image relative aspect-[2.5/1]">
-                <Image src={group.image} alt="" fill sizes="(min-width: 1320px) 395px, (min-width: 1024px) 33vw, 100vw" className="object-cover" />
+                <Image src={group.image} alt="" fill sizes="(min-width: 1320px) 395px, (min-width: 768px) 33vw, 100vw" className="object-cover" />
               </div>
               <h3 className="landing-category-title relative pb-4">{group.name}</h3>
               <ul>
@@ -88,7 +88,7 @@ export default function Home() {
     </main>
     <footer className="landing-footer relative z-10">
       <div className="mx-auto flex w-full max-w-[1320px] flex-wrap justify-between gap-2 px-5 py-6 text-sm sm:px-8 lg:px-12">
-        <p lang="id">Layanan ini menggunakan API <a className="underline underline-offset-4" href={BPS_URL}>Badan Pusat Statistik (BPS)</a>.</p>
+        <p>Data source: <a className="underline underline-offset-4" href={BPS_URL}>BPS Statistics Indonesia</a>.</p>
         <Link className="underline underline-offset-4" href="/methodology">How the data is calculated</Link>
       </div>
     </footer>

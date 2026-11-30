@@ -6,7 +6,7 @@ export function TradeHeader() {
     <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:rounded focus:bg-surface focus:p-3 focus:text-ink">Skip to content</a>
     <div className="mx-auto flex min-h-16 w-full max-w-[1320px] flex-wrap items-center justify-between gap-x-4 px-4 sm:px-8 lg:px-12">
       <Link href="/" className="inline-flex min-h-12 items-center gap-2 whitespace-nowrap text-sm font-semibold tracking-tight text-brand sm:text-base">
-        <span className="grid size-9 place-items-center rounded-lg border border-line bg-brand-light text-brand-strong"><Compass size={20} strokeWidth={1.6} aria-hidden="true" /></span>
+        <span className="trade-mark grid size-9 place-items-center rounded-lg border border-line bg-brand-light text-brand-strong"><Compass size={20} strokeWidth={1.6} aria-hidden="true" /></span>
         Export markets
       </Link>
       <nav aria-label="Main navigation" className="flex gap-x-1 text-xs font-medium text-secondary sm:gap-x-3 sm:text-sm">

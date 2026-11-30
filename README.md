@@ -2,7 +2,7 @@
 
 Compare where Indonesia ships 12 HS 2022 products. The app ranks destinations
 by reported export value, net weight, or value growth using data from
-[BPS–Statistics Indonesia](https://www.bps.go.id/en/exim). Open a destination
+[BPS Statistics Indonesia.](https://www.bps.go.id/en/exim) Open a destination
 to see monthly history or compare it with another destination.
 
 ## Run the app
@@ -43,6 +43,7 @@ and tables.
 
 The landing controls use the shadcn/ui New York Button, with registry aliases
 in `components.json`. The full-page ocean backdrop follows the scroll position
-and holds its frame when visitors stop. A Three.js globe shows illustrative routes
-from Jakarta to Japan, Australia, and India. The motion control freezes both layers.
-Reduced-motion settings keep both still. Browsers without WebGL use a static globe.
+and holds its frame when visitors stop. A Three.js globe rotates gently while in view
+and shows illustrative routes from Jakarta to ports across Asia, Africa, Australia,
+and the Americas. Route pulses stop after the initial introduction. Reduced-motion
+settings keep both layers still, and browsers without WebGL use a static globe.

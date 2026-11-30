@@ -11,7 +11,7 @@ export function RankingShell({ children, beginner = false }: { children: ReactNo
       {children}
       <footer className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line pt-3 text-sm text-muted">
         <Link className="inline-flex min-h-11 items-center underline" href="/methodology">Methodology</Link>
-        <p lang="id">Layanan ini menggunakan API <a className="underline" href={BPS_URL}>Badan Pusat Statistik (BPS)</a>.</p>
+        <p>Data source: <a className="underline" href={BPS_URL}>BPS Statistics Indonesia</a>.</p>
       </footer>
       </main>
     </div>

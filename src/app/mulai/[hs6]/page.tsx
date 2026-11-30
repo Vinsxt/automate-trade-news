@@ -1,7 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { FirstExportPlan } from "@/components/first-export-plan";
 import { AiAnalysisPanel } from "@/components/ai-analysis-panel";
 import { LazyImportValueChart } from "@/components/lazy-import-value-chart";
 import { RankingShell, SnapshotDate, formatNumber } from "@/components/ranking-shell";
@@ -75,10 +77,15 @@ async function Research({ params, searchParams }: Props) {
   if (!Object.hasOwn(PRODUCTS, hs6)) notFound();
   const href = `/mulai/${hs6}`;
   const isCoffee = hs6 === "090111";
-  const header = <header className="research-arrival space-y-2">
-    <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">{isCoffee ? "Back to catalog" : "Choose another product"}</Link>
-    <h1 className="page-title">{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
-    <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? null : "HS 2022 · Indonesian exports · "}<a className="underline" href={BPS_URL}>{isCoffee ? "BPS" : "BPS–Statistics Indonesia"}</a></p>
+  const header = <header className={`research-arrival ${isCoffee ? "coffee-arrival surface p-5 sm:p-7" : ""}`}>
+    {isCoffee && <div className="coffee-arrival-image absolute inset-y-0 right-0 hidden w-1/2 overflow-hidden sm:block" aria-hidden="true">
+      <Image src="/trade/green-coffee.webp" alt="" fill sizes="(min-width: 1024px) 480px, 50vw" className="object-cover" />
+    </div>}
+    <div className="relative space-y-2">
+      <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">{isCoffee ? "Back to catalog" : "Choose another product"}</Link>
+      <h1 className={`page-title ${isCoffee ? "coffee-title" : ""}`}>{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
+      <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? <>Indonesian exports · <a className="underline" href={BPS_URL}>BPS</a></> : <>HS 2022 · Indonesian exports · <a className="underline" href={BPS_URL}>BPS Statistics Indonesia</a></>}</p>
+    </div>
   </header>;
   const validSorts = new Set(["value", "weight", "growth"]);
   if (Object.values(query).some(Array.isArray) ||
@@ -106,8 +113,9 @@ async function Research({ params, searchParams }: Props) {
   const earlierRelease = Boolean(snapshot && snapshot !== release.id);
   const newParams = (market: string) => new URLSearchParams({ snapshot: release.id, year, sort, market });
   const displayedCountries = Object.entries(product.countries).sort(([, a], [, b]) => a.localeCompare(b, "en"));
-  const leaders = isCoffee ? (sort === "value" ? destinations : compareExportPeriods(product, year).destinations)
-    .filter(row => row.rank !== null && row.rank <= 3) : [];
+  const coffeeShipments = isCoffee ? (sort === "value" ? destinations : compareExportPeriods(product, year).destinations) : [];
+  const leaders = coffeeShipments.filter(row => row.rank !== null && row.rank <= 3);
+  const coffeeValues = new Map(coffeeShipments.map(row => [row.id, row.value]));
   const evidence = isCoffee ? bpsCoffeeEvidence(product, EXPLANATION_MODEL) : null;
   const filters = <form action={isCoffee ? `${href}#research-results` : href}
     className={`grid grid-cols-2 items-end gap-3 p-4 sm:flex sm:flex-wrap ${isCoffee ? "" : "surface"}`}>
@@ -137,7 +145,7 @@ async function Research({ params, searchParams }: Props) {
     </p>;
   return <>
     {header}
-    {!isCoffee && releaseDetails}
+    {releaseDetails}
     {isCoffee && release.stale && <p className="text-sm text-secondary">Latest trade month is more than four months old.</p>}
     {earlierRelease && <p role="status" className="text-sm">This link referred to a different data source. The latest BPS release is shown.</p>}
     {last && leaders.length > 0 && <section aria-labelledby="coffee-leaders" className="space-y-4">
@@ -161,19 +169,25 @@ async function Research({ params, searchParams }: Props) {
       </ol>
       <a className="inline-flex min-h-11 items-center text-sm font-semibold underline" href="#destinations">See all destinations</a>
     </section>}
+    {isCoffee && <FirstExportPlan key={validMarkets[0] ?? "all"} selected={validMarkets[0]}
+      period={last ? (periods[0] === last ? formatBpsMonth(last) : `${formatBpsMonth(periods[0])}–${formatBpsMonth(last)}`) : undefined}
+      destinations={displayedCountries.map(([id, name]) => {
+        const value = coffeeValues.get(id);
+        return { id, name, value: value == null ? null : dollars.format(value) };
+      })} />}
     {!validMarkets.length && evidence?.findings.length ? <section id="coffee-outlook" className="scroll-mt-5" aria-label="Green coffee outlook"><AiAnalysisPanel key={release.id}
       endpoint={`/api/ai/coffee-outlook/${release.id}`}
       fallback={{ state: "data", sections: fallbackCoffeeOutlook(evidence), coverage: evidence.period, generatedAt: null }} /></section> : null}
-    {isCoffee ? <details className="surface group">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-panel)] px-4 py-3 text-sm font-semibold text-brand-strong [&::-webkit-details-marker]:hidden">
-        <ChevronDown size={16} className="shrink-0 group-open:rotate-180 motion-safe:transition-transform" aria-hidden="true" />
-        Change year or compare destinations
-      </summary>
-      {filters}
-    </details> : filters}
     <div id="research-results" className="scroll-mt-5 space-y-6">
       {markets.length !== validMarkets.length && <p role="status">A selected destination is unavailable in this release.</p>}
       {validMarkets.length > 0 && <History product={product} markets={validMarkets} />}
+      {isCoffee ? <details className="surface group">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-panel)] px-4 py-3 text-sm font-semibold text-brand-strong [&::-webkit-details-marker]:hidden">
+          <ChevronDown size={16} className="shrink-0 group-open:rotate-180 motion-safe:transition-transform" aria-hidden="true" />
+          Change year or compare destinations
+        </summary>
+        {filters}
+      </details> : filters}
       <section className="scroll-mt-5 space-y-3" aria-labelledby="destinations">
         <h2 id="destinations" className="section-title">Destination rankings</h2>
         {last ? <p className="text-sm text-secondary">
@@ -200,8 +214,7 @@ async function Research({ params, searchParams }: Props) {
         </div>}
       </section>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-x-4">
-      {isCoffee && releaseDetails}
+    <div>
       <Link className="inline-flex min-h-11 items-center text-sm underline" href="/methodology#verify-bps">Verify BPS data</Link>
     </div>
   </>;
