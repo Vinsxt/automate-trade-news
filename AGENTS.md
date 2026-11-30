@@ -15,10 +15,12 @@ engineering rules for the entire repository, including the
   multi-increment work and when the task is complete. These pushes are
   authorized by default. Push directly to the default branch only when the
   user explicitly requests it.
-- When a feature or bug fix is complete and verified, open a pull request
-  automatically or update the open pull request for that branch. Include the
-  checks run and report the PR link. Follow an explicit request to keep work
-  local or defer a pull request.
+- When a feature or bug fix is complete and verified, check the PR state on
+  GitHub immediately before updating it. Update only an open PR for the task
+  branch. If the prior PR was merged or closed, check the latest default branch
+  and open a fresh PR for any outstanding changes. Include the checks run and
+  report the PR link. Follow an explicit request to keep work local or defer a
+  pull request.
 
 ## UI and visual experience
 
