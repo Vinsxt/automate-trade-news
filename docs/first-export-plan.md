@@ -27,5 +27,20 @@ Confirm the line total in IDR, who pays it, and when it is due before applying
 charges. Convert foreign-currency amounts separately and confirm totals for
 per-unit rates. Exclusions and subtotals stay out of the budget until confirmed
 as individual documented charges. Existing manual costs can remain as
-other costs. The plan saves only the applied freight totals. The pasted quote
-and per-line review clear when the page is reloaded or the shipment changes.
+other costs. The plan saves the applied freight totals and any confirmed
+trade term and arrival date. The pasted quote and per-line review clear when
+the page is reloaded or the shipment changes.
+
+## Check a buyer offer
+
+Paste one email or purchase order in the shipment budget. Review the original
+grade, quantity, pricing, delivery, and payment wording beside the editable
+fields. Confirm the currency, full order total, and any ambiguous dates
+manually. A freight quote can carry a confirmed trade term and arrival date
+for this comparison.
+
+Differences in grade, quantity, trade term, or requested arrival block applying
+the offer to the budget. Confirm which costs still precede the new balance
+before using the cash estimate. Apply the confirmed IDR buyer total and
+advance when ready. The raw offer stays in browser memory. Gemini receives
+anonymous issue codes and can prioritize one question to ask the buyer.

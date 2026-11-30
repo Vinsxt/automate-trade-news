@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tradeTermSchema } from "./delivery-terms";
 
 export const QUOTE_LIMIT = 8_000;
 const maxLines = 80;
@@ -55,22 +56,28 @@ function normalizedAmount(value: string) {
   return "";
 }
 
+export function explicitQuoteMoney(line: string) {
+  return [...line.matchAll(moneyPattern)].map(match => ({
+    text: match[0],
+    currency: /^rp\.?$/i.test(match[1] ?? match[4]) ? "IDR" : (match[1] ?? match[4]).toUpperCase(),
+    amount: normalizedAmount(match[2] ?? match[3]),
+  }));
+}
+
 export function scanFreightQuote(text: string) {
   const original = text.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   if (!text.trim() || text.length > QUOTE_LIMIT || original.length > maxLines) return null;
 
   const lines: QuoteLine[] = original.map((line, id) => {
-    const amounts = [...line.matchAll(moneyPattern)];
+    const amounts = explicitQuoteMoney(line);
     const isRate = rate.test(line);
     const kind = exclusion.test(line) ? "excluded" : subtotal.test(line) ? "total"
       : amounts.length || /[$€¥£]\s*\d/.test(line) || chargeLabel.test(line) && !terms.test(line) ? "charge"
       : terms.test(line) ? "terms" : "other";
     const [single] = amounts;
-    const currency = single && (single[1] ?? single[4]).toLowerCase();
-    const amount = single ? normalizedAmount(single[2] ?? single[3]) : "";
     const idr = kind === "charge" && !isRate && amounts.length === 1 && !/[$€¥£]|[–−]\s*\d|\d\s*-\s*\d/.test(line) &&
-      (currency === "idr" || /^rp\.?$/.test(currency || "")) && idrCents(amount) !== null ? amount : "";
-    return { id, text: line, kind, quoted: amounts.map(match => match[0]), idr, rate: isRate };
+      single.currency === "IDR" && idrCents(single.amount) !== null ? single.amount : "";
+    return { id, text: line, kind, quoted: amounts.map(match => match.text), idr, rate: isRate };
   });
   const signals = lines.flatMap<QuoteSignal>(line => {
     const entry = categories.find(([pattern]) => pattern.test(line.text));
@@ -104,6 +111,8 @@ export const quoteQuestions: Record<z.infer<typeof aspect>, string> = {
 export const freightBudgetSchema = z.strictObject({
   total: z.number().int().min(0).max(MAX_PLAN_MONEY * 100),
   early: z.number().int().min(0).max(MAX_PLAN_MONEY * 100).nullable(),
+  tradeTerm: tradeTermSchema.optional(),
+  arrivalDate: z.iso.date().optional(),
 }).refine(({ total, early }) => early === null || early <= total);
 
 export type FreightBudget = z.infer<typeof freightBudgetSchema>;

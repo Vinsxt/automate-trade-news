@@ -25,6 +25,9 @@ products in the catalog and uses Indonesian goods exports from
 - Review one pasted freight quote in the green coffee budget. Show the
   original wording beside potential charges and exclusions, suggest a
   follow-up, and add only confirmed IDR totals and payment timing.
+- Check one pasted buyer offer against the green coffee plan and freight
+  quote. Show source wording, flag differences, and offer one clarification.
+  Use confirmed buyer amounts and existing costs to preview the budget.
 
 ## Definitions and release criteria
 

@@ -114,3 +114,79 @@ test("freight review links original lines to confirmed costs without sending or 
   await expect(page.getByText("IDR 1.450.000", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("buyer offer checks a freight quote and transfers only confirmed buyer amounts", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  await page.route("**/api/ai/freight-quote", route => route.fulfill({ json: { state: "local", line: 0 } }));
+  let checks = 0;
+  await page.route("**/api/ai/buyer-offer", async route => {
+    checks++;
+    expect(route.request().postDataJSON()).toEqual({
+      issues: checks === 1 ? ["capacity", "quantity", "grade", "trade_term", "delivery_date"] : ["cash_gap"],
+    });
+    await route.fulfill({ json: { state: "ai", issue: checks === 1 ? "delivery_date" : "cash_gap" } });
+  });
+
+  await page.goto("/mulai/090111");
+  await page.getByRole("button", { name: "Create an export plan" }).click();
+  const plan = page.getByRole("region", { name: "First Export Plan" });
+  await plan.getByRole("combobox", { name: "Destination", exact: true }).selectOption("JP");
+  await plan.getByLabel("Shipment type").selectOption("order");
+  await plan.getByLabel("Available to supply (kg)").fill("100");
+  await plan.getByLabel("Planned shipment (kg)").fill("100");
+  await plan.getByLabel("Planned coffee grade").fill("Grade 1");
+  await page.locator("#export-plan-budget > summary").click();
+  await page.getByText("Review a freight quote", { exact: true }).click();
+  const freight = page.getByRole("region", { name: "Freight quote review" });
+  await freight.getByLabel("Paste freight quote").fill("Air freight IDR 600,000\nQuoted term FOB\nETA 18 Dec 2026");
+  await freight.getByRole("button", { name: "Review quote", exact: true }).click();
+  await freight.getByRole("checkbox", { name: "I pay this charge on line 1" }).check();
+  await freight.getByLabel("When is line 1 due?").selectOption("before");
+  await expect(freight.getByLabel("Quoted trade term")).toHaveValue("FOB");
+  await expect(freight.getByLabel("Quoted arrival date")).toHaveValue("2026-12-18");
+  await freight.getByRole("button", { name: "Apply confirmed charges to budget" }).click();
+  await page.getByText("Review a freight quote", { exact: true }).click();
+
+  await page.getByText("Check a buyer offer", { exact: true }).click();
+  const offer = page.getByRole("region", { name: "Buyer offer check" });
+  await offer.getByLabel("Paste the buyer’s offer").fill([
+    "Grade: Grade 2", "Quantity: 120 kg", "Order total: IDR 1,500,000", "Delivery term: CIF Yokohama",
+    "Required arrival date: 12 Dec 2026", "Balance payment due Dec 30, 2026", "Buyer: private@example.test",
+  ].join("\n"));
+  await offer.getByRole("button", { name: "Read offer details" }).click();
+  await expect(offer.getByLabel("Buyer’s balance payment date")).toHaveValue("2026-12-30");
+  await offer.getByLabel("Confirmed advance available before costs (IDR)").fill("100000");
+  await offer.getByRole("checkbox", { name: /costs marked as due/ }).check();
+  await offer.getByRole("button", { name: "Check confirmed offer with AI" }).click();
+  await expect(offer.getByRole("status")).toHaveText("Preparing offer check…");
+  await expect(offer.getByText("Quoted arrival is after the requested arrival date")).toBeVisible();
+  await expect(offer.getByRole("button", { name: "Use confirmed buyer amounts in budget" })).toHaveCount(0);
+  await expect(plan.getByLabel("Total buyer payment (IDR)")).toHaveValue("");
+
+  await offer.getByLabel("Offered coffee grade").fill("Grade 1");
+  await offer.getByLabel("Offered net quantity (kg)").fill("100");
+  await offer.getByLabel("Buyer’s trade term").selectOption("FOB");
+  await offer.getByLabel("Buyer’s requested arrival date").fill("2026-12-20");
+  await offer.getByRole("button", { name: "Check confirmed offer with AI" }).click();
+  await expect(offer.getByLabel("Ask the buyer")).toHaveValue(/Could you pay an advance/);
+  await expect(offer.getByText("IDR 500.000", { exact: true })).toBeVisible();
+  await offer.getByRole("button", { name: "Use confirmed buyer amounts in budget" }).click();
+  await expect(plan.getByLabel("Total buyer payment (IDR)")).toHaveValue("1500000");
+  await expect(plan.getByLabel("Buyer advance available before those costs (IDR)")).toHaveValue("100000");
+  await expect(plan.getByRole("region", { name: "Shipment outcome" })).toContainText("IDR 900.000");
+  const { violations } = await new AxeBuilder({ page }).include("#buyer-offer-review")
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await testInfo.attach("buyer-offer-check", { body: await offer.screenshot(), contentType: "image/png" });
+
+  await page.reload();
+  await page.getByRole("button", { name: "Create an export plan" }).click();
+  await page.locator("#export-plan-budget > summary").click();
+  await expect(plan.getByLabel("Total buyer payment (IDR)")).toHaveValue("1500000");
+  await page.getByText("Check a buyer offer", { exact: true }).click();
+  await expect(offer.getByLabel("Paste the buyer’s offer")).toHaveValue("");
+  expect(errors).toEqual([]);
+});

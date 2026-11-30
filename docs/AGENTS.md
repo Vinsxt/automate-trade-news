@@ -15,9 +15,10 @@ product scope, schema semantics, or calculation definitions.
 - Restrict BPS access, privileged database writes and Gemini to the operator-run batch.
   Precompute in TypeScript using the existing analytics and validation modules.
   The green coffee outlook and market comparison may generate on an exact
-  cache miss using the shared operator quota. The freight quote reviewer uses
-  that quota to prioritize anonymous categories. Quote text and amounts stay
-  in the browser. The legacy ingestion and AI POST URLs return HTTP 410.
+  cache miss using the shared operator quota. The freight quote and buyer
+  offer checks use that quota to prioritize anonymous categories. Quote and
+  offer text and amounts stay in the browser. The legacy ingestion and AI
+  POST URLs return HTTP 410.
 - Get approval before adding a separate backend or Python service, microservices,
   an ORM, new infrastructure such as Redis or a vector database, native apps,
   an additional AI provider, or a paid data provider.

@@ -22,6 +22,7 @@ export const planSchema = z.object({
   shipment: z.enum(["", "sample", "order"]),
   buyer: z.enum(["", "yes", "no"]),
   capacity: z.string().max(20),
+  grade: z.string().max(80).optional(),
   size: z.string().max(20),
   checks: z.boolean(),
   revenue: z.string().max(20),

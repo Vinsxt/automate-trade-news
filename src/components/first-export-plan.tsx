@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { blankPlan, coffeeBudget, coffeeNextStep, coffeeSources, planSchema, type CoffeePlan } from "@/lib/export-plan/coffee";
 import { destinationWithArticle } from "@/lib/trade/coffee-comparison";
 import { FreightQuoteReview } from "./freight-quote-review";
+import { BuyerOfferReview } from "./buyer-offer-review";
 
 const storageKey = "trade:first-export-plan:090111:v1";
 const rupiah = new Intl.NumberFormat("en-ID", { maximumFractionDigits: 2 });
@@ -99,10 +100,11 @@ export function FirstExportPlan({ destinations, selected, period, scenario }: {
   const step = coffeeNextStep(plan);
   const [title, description] = guidance[step];
   const budget = coffeeBudget(plan);
+  const shipmentKey = JSON.stringify([plan.destination, plan.shipment, plan.size]);
   const shipment = plan.shipment === "sample" ? "Sample" : plan.shipment === "order" ? "Commercial order" : "[Sample or commercial order]";
   const buyerBrief = `Indonesian green coffee | ${destination?.name ?? "[Destination]"}
 Shipment: ${shipment}
-Origin and grade: [Region, variety, grade and processing method]
+Origin and grade: [Region, variety and processing method]${plan.grade ? ` · ${plan.grade}` : " · [Grade]"}
 Available quantity: ${plan.capacity ? `${plan.capacity} kg` : "[Confirm kg]"}
 Proposed shipment: ${plan.size ? `${plan.size} kg net` : "[Confirm net weight]"}
 Lead time: [Confirm date or lead time]
@@ -167,6 +169,10 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
           </label>
           <Amount label="Available to supply (kg)" value={plan.capacity} onChange={value => update("capacity", value)} />
           <Amount label="Planned shipment (kg)" value={plan.size} onChange={value => update("size", value)} />
+          <label className="block text-sm font-medium">Planned coffee grade
+            <input className={`${field} bg-none px-3`} value={plan.grade ?? ""} maxLength={80}
+              onChange={event => update("grade", event.target.value)} />
+          </label>
         </div>
       </fieldset>
       <div className="self-start rounded-xl border border-line bg-brand-light p-4 sm:p-5">
@@ -223,9 +229,11 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
     <details id="export-plan-budget" className="scroll-mt-6 border-t border-line pt-2" ref={budgetPanel}>
       <summary className="min-h-11 cursor-pointer py-2 font-semibold">Shipment budget and profit estimate <span className="ml-2 text-xs font-normal text-secondary">Optional · IDR</span></summary>
       <p className="mb-3 text-sm text-secondary">Use your quote and agreed delivery and payment terms. Enter only documented costs your business must pay. Include an official charge only when it applies to this shipment and you’ve confirmed it with the relevant authority. Leave unknown amounts blank.</p>
-      <FreightQuoteReview key={JSON.stringify([plan.destination, plan.shipment, plan.size])}
+      <FreightQuoteReview key={`freight:${shipmentKey}`}
         applied={plan.freight} hasManualCosts={Boolean(plan.costs.trim() || plan.earlyCosts.trim())}
         onApply={freight => save({ ...plan, freight })} />
+      <BuyerOfferReview key={`offer:${shipmentKey}`}
+        plan={plan} onApply={amounts => save({ ...plan, ...amounts })} />
       {plan.freight && <p className="mb-3 text-sm text-secondary">
         Your budget includes the confirmed freight charges. Use the other-cost fields for amounts outside this quote.
       </p>}

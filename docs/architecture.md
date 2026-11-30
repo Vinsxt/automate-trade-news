@@ -33,4 +33,10 @@ prompt version and a deterministic fallback for the exact pair and scenario.
 The freight quote reviewer parses the pasted text in the browser. The POST
 endpoint accepts bounded line numbers and charge categories and returns a
 validated priority. It uses the shared Gemini quota. Quote text and amounts
-stay in the browser, and only confirmed freight totals persist with the plan.
+stay in the browser. Confirmed freight totals and optional delivery details
+persist with the plan.
+
+The buyer offer check uses the same shared quota for anonymous issue codes.
+The browser retains the pasted offer and locally compares confirmed fields
+with the draft and the freight quote. It previews the existing budget
+calculation and persists only the buyer amounts the seller explicitly applies.

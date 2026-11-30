@@ -3,8 +3,9 @@
 import { ChevronDown, Copy, Sparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
+import { datesIn, oneCandidate, termsIn, tradeTerms, type TradeTerm } from "@/lib/export-plan/delivery-terms";
 import {
-  confirmedFreightBudget, MAX_PLAN_MONEY, QUOTE_LIMIT, quoteFollowUp, quoteQuestions, quoteReviewResponseSchema,
+  confirmedFreightBudget, freightBudgetSchema, MAX_PLAN_MONEY, QUOTE_LIMIT, quoteFollowUp, quoteQuestions, quoteReviewResponseSchema,
   scanFreightQuote, type ChargeConfirmation, type FreightBudget,
 } from "@/lib/export-plan/freight-quote";
 
@@ -26,6 +27,8 @@ export function FreightQuoteReview({ applied, hasManualCosts, onApply }: {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
   const [otherCostsConfirmed, setOtherCostsConfirmed] = useState(false);
+  const [tradeTerm, setTradeTerm] = useState<TradeTerm | "">("");
+  const [arrivalDate, setArrivalDate] = useState("");
   useEffect(() => () => request.current?.abort(), []);
 
   async function analyze(event: FormEvent<HTMLFormElement>) {
@@ -56,6 +59,9 @@ export function FreightQuoteReview({ applied, hasManualCosts, onApply }: {
       if (controller.signal.aborted) return;
       const verified = scanned.signals.some(item => item.line === result.line) ? result : fallback;
       setReview({ ...scanned, source: verified.state, preferred: verified.line });
+      setTradeTerm(oneCandidate<TradeTerm | "">(scanned.lines.flatMap(line => termsIn(line.text)), ""));
+      setArrivalDate(oneCandidate(scanned.lines.filter(line => /\b(?:eta|arrival|arrive|estimated delivery)\b/i.test(line.text))
+        .flatMap(line => datesIn(line.text)), ""));
       setConfirmations(Object.fromEntries(scanned.lines.filter(line => line.kind === "charge")
         .map(line => [line.id, { idr: line.idr, payer: false, timing: "" }])));
     } catch {
@@ -161,12 +167,30 @@ export function FreightQuoteReview({ applied, hasManualCosts, onApply }: {
           <p className="text-sm font-semibold">Confirmed freight charges · {money(total.total)}</p>
           <p className="text-sm text-secondary">{total.early === null ? "Cash timing is still unknown for at least one confirmed charge."
             : `${money(total.early)} due before the buyer pays the balance.`}</p>
+          <fieldset>
+            <legend className="mb-1 text-sm font-semibold">Delivery details from this quote</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="min-w-0 text-sm font-medium">Quoted trade term
+                <select className={field} value={tradeTerm} onChange={event => setTradeTerm(event.target.value as TradeTerm | "")}>
+                  <option value="">Unconfirmed</option>{tradeTerms.map(term => <option key={term}>{term}</option>)}
+                </select>
+              </label>
+              <label className="min-w-0 text-sm font-medium">Quoted arrival date
+                <input type="date" className={`${field} bg-none px-3`} value={arrivalDate} onChange={event => setArrivalDate(event.target.value)} />
+              </label>
+            </div>
+          </fieldset>
           {hasManualCosts && <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" checked={otherCostsConfirmed} onChange={event => setOtherCostsConfirmed(event.target.checked)} />
             My existing budget amounts exclude these freight charges.
           </label>}
           <button type="button" className="action-primary disabled:opacity-60" disabled={hasManualCosts && !otherCostsConfirmed} onClick={() => {
-            onApply(total);
+            const confirmed = freightBudgetSchema.safeParse({ ...total, tradeTerm: tradeTerm || undefined, arrivalDate: arrivalDate || undefined });
+            if (!confirmed.success) {
+              setNotice("Enter a valid arrival date or leave it blank.");
+              return;
+            }
+            onApply(confirmed.data);
             setNotice("Confirmed freight charges applied to the budget.");
           }}>{applied ? "Update freight charges in budget" : "Apply confirmed charges to budget"}</button>
         </div>}
