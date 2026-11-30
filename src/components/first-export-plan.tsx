@@ -214,7 +214,7 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
     </details>
 
     <details id="export-plan-budget" className="scroll-mt-6 border-t border-line pt-2" ref={budgetPanel}>
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold">Shipment budget <span className="ml-2 text-xs font-normal text-secondary">Optional · IDR</span></summary>
+      <summary className="min-h-11 cursor-pointer py-2 font-semibold">Shipment budget and profit estimate <span className="ml-2 text-xs font-normal text-secondary">Optional · IDR</span></summary>
       <p className="mb-3 text-sm text-secondary">Use your quote and agreed delivery and payment terms. Enter only documented costs your business must pay. Include an official charge only when it applies to this shipment and you’ve confirmed it with the relevant authority. Leave unknown amounts blank.</p>
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="sr-only">Estimated amounts in Indonesian rupiah</legend>
@@ -224,11 +224,18 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
         <Amount label="Buyer advance available before those costs (IDR)" value={plan.advance} onChange={value => update("advance", value)} />
       </fieldset>
       {budget.invalid && <p className="mt-3 text-sm text-ink" role="alert">Early costs and the advance must fit within their respective totals.</p>}
-      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2" aria-live="polite">
-        <div><dt className="text-secondary">Estimated amount after listed costs</dt><dd className="font-semibold">{budget.balance === null ? "Needs more information" : `IDR ${rupiah.format(budget.balance)}`}</dd></div>
-        <div><dt className="text-secondary">Cash needed before final payment</dt><dd className="font-semibold">{budget.cash === null ? "Needs more information" : `IDR ${rupiah.format(budget.cash)}`}</dd></div>
-      </dl>
-      <p className="mt-3 text-xs text-secondary">Planning estimate only. It is before taxes, overhead, financing and costs you have not listed. Do not include unofficial payments.</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2" aria-live="polite">
+        <section className="rounded-lg border border-line bg-brand-light p-4 sm:col-span-2" aria-labelledby="shipment-outcome-title">
+          <h3 id="shipment-outcome-title" className="text-xs font-semibold uppercase tracking-wider text-brand-strong">Shipment outcome</h3>
+          <p className="mt-2 text-sm font-semibold">{budget.balance !== null && budget.balance < 0 ? "Estimated loss" : "Estimated profit"}</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums text-ink">{budget.balance === null ? "Add buyer payment and costs" : `IDR ${rupiah.format(budget.balance)}`}</p>
+          <p className="mt-2 text-xs text-secondary">Buyer payment minus documented costs. Before taxes, overhead, financing, and costs not listed.</p>
+        </section>
+        <dl className="text-sm sm:col-span-2">
+          <div><dt className="text-secondary">Cash needed before final payment</dt><dd className="font-semibold">{budget.cash === null ? "Needs more information" : `IDR ${rupiah.format(budget.cash)}`}</dd></div>
+        </dl>
+      </div>
+      <p className="mt-3 text-xs text-secondary">Do not include unofficial payments.</p>
       <details className="mt-3 text-xs text-secondary">
         <summary className="min-h-11 cursor-pointer py-2 font-medium">If someone requests an unofficial payment</summary>
         <p className="pb-2">Do not treat it as a normal shipment cost. For police conduct, use <Source href={coffeeSources.policeComplaints}>Dumas Polri</Source>. For a public-service complaint, contact the <Source href={coffeeSources.publicServiceComplaints}>Ombudsman</Source>.</p>
