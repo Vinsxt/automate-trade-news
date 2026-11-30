@@ -35,7 +35,13 @@ test("the landing page exposes the full catalog and keyboard navigation", async 
   await expect(page.locator(".landing-globe")).toHaveCSS("translate", "none");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
-  await expect(page.locator("#products li a")).toHaveCount(12);
+  const catalogLinks = page.locator('#products a[href^="/mulai/"]');
+  await expect(catalogLinks).toHaveCount(12);
+  await expect(catalogLinks.first()).toHaveAttribute("href", "/mulai/090111");
+  await expect(page.getByRole("link", { name: "Research coffee" })).toHaveAttribute("href", "/mulai/090111");
+  await page.getByRole("link", { name: "Browse products" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "Explore the catalog" })).toBeFocused();
   await checkPageWidth(page);
   await checkAccessibility(page);
   await testInfo.attach("landing", { body: await page.screenshot(), contentType: "image/png" });
@@ -175,7 +181,7 @@ test("product navigation keeps the dark theme through browser history", async ({
   await page.goto("/");
   const hero = page.getByRole("heading", { name: "Find your next export market." });
   await expect(hero).toHaveCSS("color", "rgb(250, 252, 255)");
-  await page.getByRole("link", { name: /Green coffee/ }).click();
+  await page.getByRole("link", { name: "Explore green coffee" }).click();
   await expect(page.getByRole("heading", { name: "Green coffee", exact: true })).toBeVisible();
   await expect(page.locator("main:visible")).toHaveCSS("color-scheme", "dark");
   await expect(page.locator(".research-shell:visible")).toHaveCSS("background-color", "rgb(9, 23, 34)");

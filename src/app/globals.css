@@ -158,15 +158,31 @@
   }
 
   .landing-page {
-    --catalog-tint: rgb(4 20 31 / 58%);
+    --catalog-tint: #091722;
     background: var(--background);
+  }
+
+  .landing-page .trade-mark {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(145deg, var(--surface-subtle), var(--accent-light));
+    box-shadow: inset 0 1px rgb(255 255 255 / 16%);
+  }
+
+  .landing-page .trade-mark::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgb(205 255 236 / 52%) 50%, transparent 70%);
+    transform: translateX(-100%);
+    pointer-events: none;
+    content: "";
   }
 
   .landing-hero {
     display: grid;
     align-items: center;
-    gap: clamp(1rem, 4vw, 3.5rem);
-    padding-block: clamp(2.5rem, 6vw, 5rem) 2.5rem;
+    gap: clamp(.75rem, 4vw, 3.5rem);
+    padding-block: clamp(2rem, 5vw, 4rem) 2rem;
   }
 
   .landing-intro { position: relative; }
@@ -220,7 +236,7 @@
     display: grid;
     justify-items: center;
     justify-self: center;
-    width: min(100%, 25rem);
+    width: min(72vw, 18rem);
     min-width: 0;
   }
 
@@ -228,8 +244,16 @@
     position: relative;
     width: 100%;
     aspect-ratio: 1;
-    background: radial-gradient(closest-side, rgb(47 160 198 / 22%), transparent);
     pointer-events: none;
+  }
+
+  .landing-globe-visual::before {
+    position: absolute;
+    inset: -9%;
+    background:
+      radial-gradient(35% 40% at 40% 57%, rgb(96 245 164 / 24%), transparent),
+      radial-gradient(42% 45% at 56% 47%, rgb(66 168 208 / 26%), transparent);
+    content: "";
   }
 
   .landing-poster img, .landing-globe-canvas canvas {
@@ -242,6 +266,22 @@
       animation: analysis-reveal var(--motion-normal) var(--ease-standard) both;
     }
 
+    .landing-page .trade-mark::after {
+      transition: transform var(--motion-normal) var(--ease-standard);
+    }
+
+    .landing-page header a:is(:hover, :focus-visible) .trade-mark::after {
+      transform: translateX(100%);
+    }
+
+    @supports ((animation-timeline: scroll(root)) and (animation-range: 0px 32rem)) {
+      .landing-globe-visual::before {
+        animation: globe-light-shift auto linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0px 32rem;
+      }
+    }
+
     .landing-globe {
       translate: 0 calc(var(--hero-progress, 0) * clamp(1.4rem, 4vw, 3.5rem));
     }
@@ -252,7 +292,8 @@
   }
 
   .landing-catalog {
-    background: linear-gradient(to bottom in oklab, transparent, var(--catalog-tint) clamp(8rem, 17vw, 14rem));
+    border-top: 1px solid var(--border);
+    background: linear-gradient(to bottom, rgb(9 23 34 / 90%), var(--catalog-tint) 15rem);
   }
 
   .landing-catalog-title {
@@ -265,8 +306,20 @@
   .catalog-coverage {
     display: flex;
     flex-wrap: wrap;
-    gap: .6rem 1.25rem;
+    gap: .6rem 1rem;
+    padding: .7rem .9rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    box-shadow: inset 0 1px rgb(255 255 255 / 12%);
     font-variant-numeric: tabular-nums;
+  }
+
+  @supports (backdrop-filter: blur(12px)) {
+    .catalog-coverage {
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      backdrop-filter: blur(12px);
+    }
   }
 
   .catalog-coverage > div {
@@ -287,14 +340,49 @@
     font-weight: 650;
   }
 
+  .catalog-feature {
+    overflow: clip;
+    background:
+      radial-gradient(ellipse at 10% 95%, color-mix(in srgb, var(--accent-light) 80%, transparent), transparent 68%),
+      var(--surface);
+  }
+
+  .catalog-feature-copy { padding: clamp(1.25rem, 3vw, 2.75rem); }
+  .catalog-feature-code { font-variant-numeric: tabular-nums; }
+
+  .catalog-feature-image {
+    order: -1;
+    min-height: 10rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .coffee-arrival {
+    position: relative;
+    background: linear-gradient(115deg, var(--accent-light), var(--surface) 74%);
+  }
+
+  .coffee-arrival-image {
+    border-radius: inherit;
+    mask-image: linear-gradient(to right, transparent, black 63%);
+  }
+
+  @media (min-width: 40rem) {
+    .catalog-feature-image {
+      order: 0;
+      border-bottom: 0;
+      border-left: 1px solid var(--border);
+    }
+  }
+
   .landing-category-image {
-    mask-image: linear-gradient(to bottom, black 38%, transparent 100%);
+    overflow: hidden;
+    border-radius: .5rem;
   }
 
   .landing-category-image img { filter: brightness(.83) saturate(.93); }
 
   .landing-category-title {
-    margin-block-start: -1rem;
+    margin-block-start: .85rem;
     font-size: 1.15rem;
     font-weight: 650;
     line-height: 1.25;
@@ -306,11 +394,11 @@
     color: var(--secondary);
   }
 
-  @media (min-width: 56rem) {
+  @media (min-width: 44rem) {
     .landing-hero {
       grid-template-columns: 1.05fr 1fr;
-      min-height: clamp(34rem, calc(100svh - 4rem), 58rem);
-      padding-block: 2rem 4rem;
+      min-height: clamp(27rem, 73svh, 47rem);
+      padding-block: 2rem;
     }
 
     .landing-field::after {
@@ -323,13 +411,7 @@
   }
 
   @media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
-    .landing-category-image {
-      overflow: hidden;
-      mask-image: none;
-      border-radius: .35rem;
-    }
     .landing-category-image img { filter: none; }
-    .landing-category-title { margin-block-start: 1rem; }
 
     .landing-product-link {
       margin-inline: -.65rem;
@@ -379,6 +461,10 @@
       }
     }
   }
+}
+
+@keyframes globe-light-shift {
+  to { transform: translate(6%, -5%) scale(1.16); opacity: .5; }
 }
 
 @keyframes catalog-image-entry {

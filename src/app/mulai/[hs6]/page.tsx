@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -76,10 +77,15 @@ async function Research({ params, searchParams }: Props) {
   if (!Object.hasOwn(PRODUCTS, hs6)) notFound();
   const href = `/mulai/${hs6}`;
   const isCoffee = hs6 === "090111";
-  const header = <header className="research-arrival space-y-2">
-    <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">{isCoffee ? "Back to catalog" : "Choose another product"}</Link>
-    <h1 className={`page-title ${isCoffee ? "coffee-title" : ""}`}>{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
-    <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? "Indonesian exports · BPS" : <>HS 2022 · Indonesian exports · <a className="underline" href={BPS_URL}>BPS Statistics Indonesia</a></>}</p>
+  const header = <header className={`research-arrival ${isCoffee ? "coffee-arrival surface p-5 sm:p-7" : ""}`}>
+    {isCoffee && <div className="coffee-arrival-image absolute inset-y-0 right-0 hidden w-1/2 overflow-hidden sm:block" aria-hidden="true">
+      <Image src="/trade/green-coffee.webp" alt="" fill sizes="(min-width: 1024px) 480px, 50vw" className="object-cover" />
+    </div>}
+    <div className="relative space-y-2">
+      <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">{isCoffee ? "Back to catalog" : "Choose another product"}</Link>
+      <h1 className={`page-title ${isCoffee ? "coffee-title" : ""}`}>{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
+      <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? <>Indonesian exports · <a className="underline" href={BPS_URL}>BPS</a></> : <>HS 2022 · Indonesian exports · <a className="underline" href={BPS_URL}>BPS Statistics Indonesia</a></>}</p>
+    </div>
   </header>;
   const validSorts = new Set(["value", "weight", "growth"]);
   if (Object.values(query).some(Array.isArray) ||
@@ -139,7 +145,7 @@ async function Research({ params, searchParams }: Props) {
     </p>;
   return <>
     {header}
-    {!isCoffee && releaseDetails}
+    {releaseDetails}
     {isCoffee && release.stale && <p className="text-sm text-secondary">Latest trade month is more than four months old.</p>}
     {earlierRelease && <p role="status" className="text-sm">This link referred to a different data source. The latest BPS release is shown.</p>}
     {last && leaders.length > 0 && <section aria-labelledby="coffee-leaders" className="space-y-4">
@@ -208,8 +214,7 @@ async function Research({ params, searchParams }: Props) {
         </div>}
       </section>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-x-4">
-      {isCoffee && releaseDetails}
+    <div>
       <Link className="inline-flex min-h-11 items-center text-sm underline" href="/methodology#verify-bps">Verify BPS data</Link>
     </div>
   </>;
