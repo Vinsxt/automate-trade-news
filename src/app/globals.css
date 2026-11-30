@@ -340,22 +340,6 @@
     font-weight: 650;
   }
 
-  .catalog-feature {
-    overflow: clip;
-    background:
-      radial-gradient(ellipse at 10% 95%, color-mix(in srgb, var(--accent-light) 80%, transparent), transparent 68%),
-      var(--surface);
-  }
-
-  .catalog-feature-copy { padding: clamp(1.25rem, 3vw, 2.75rem); }
-  .catalog-feature-code { font-variant-numeric: tabular-nums; }
-
-  .catalog-feature-image {
-    order: -1;
-    min-height: 10rem;
-    border-bottom: 1px solid var(--border);
-  }
-
   .coffee-arrival {
     position: relative;
     background: linear-gradient(115deg, var(--accent-light), var(--surface) 74%);
@@ -364,14 +348,6 @@
   .coffee-arrival-image {
     border-radius: inherit;
     mask-image: linear-gradient(to right, transparent, black 63%);
-  }
-
-  @media (min-width: 40rem) {
-    .catalog-feature-image {
-      order: 0;
-      border-bottom: 0;
-      border-left: 1px solid var(--border);
-    }
   }
 
   .landing-category-image {

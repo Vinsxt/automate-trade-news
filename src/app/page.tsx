@@ -12,9 +12,8 @@ import { PRODUCTS } from "@/lib/trade/cohort";
 import { BPS_URL, formatBpsMonth } from "@/lib/bps/exports";
 import { readBpsRelease } from "@/lib/bps/reader";
 
-const featuredProduct = "090111";
-
 const productLabels: Record<string, string> = {
+  "090111": "Green coffee",
   "151190": "Other palm oil and fractions",
   "180400": "Cocoa butter, fat and oil",
   "180500": "Unsweetened cocoa powder",
@@ -43,11 +42,11 @@ export default function Home() {
           <p>See where Indonesia ships its products. Compare monthly export value, weight, and growth by destination.</p>
           <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-3">
             <Button asChild size="lg" className="gap-4">
-              <Link href={`/mulai/${featuredProduct}`}>Research coffee <ArrowUpRight size={17} aria-hidden="true" /></Link>
+              <a href="#products">Browse products <ArrowDown size={17} aria-hidden="true" /></a>
             </Button>
-            <a href="#products" className="interactive-row inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-secondary">
-              Browse products <ArrowDown size={15} aria-hidden="true" />
-            </a>
+            <Link href="/methodology" className="interactive-row inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-secondary">
+              How it works <ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
           </div>
         </div>
       </ExportGlobe>
@@ -65,19 +64,6 @@ export default function Home() {
               <div><dt>Latest trade month</dt><Suspense fallback={<dd>Loading…</dd>}><LatestTradeMonth /></Suspense></div>
             </dl>
           </div>
-          <article className="catalog-feature surface mb-9 grid sm:mb-12 sm:grid-cols-2" aria-labelledby="catalog-coffee">
-            <div className="catalog-feature-copy">
-              <p className="catalog-feature-code text-sm font-medium text-brand-strong">HS {featuredProduct}</p>
-              <h3 id="catalog-coffee" className="landing-catalog-title mt-2">Green coffee</h3>
-              <p className="mt-3 max-w-[38ch] text-secondary">Compare destinations for Indonesia’s unroasted coffee and build a plan for your first shipment.</p>
-              <Button asChild variant="outline" className="mt-5 gap-4">
-                <Link href={`/mulai/${featuredProduct}`}>Explore green coffee <ProductLinkFeedback /></Link>
-              </Button>
-            </div>
-            <div className="catalog-feature-image relative" aria-hidden="true">
-              <Image src="/trade/green-coffee.webp" alt="" fill sizes="(min-width: 1320px) 612px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
-            </div>
-          </article>
           <div className="grid items-start gap-8 md:grid-cols-3">
             {PRODUCT_GROUPS.map(group => <section key={group.name} className="landing-category min-w-0">
               <div className="landing-category-image relative aspect-[2.5/1]">
