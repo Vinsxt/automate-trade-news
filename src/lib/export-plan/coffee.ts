@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tradeTermSchema } from "./delivery-terms";
 import { freightBudgetSchema, idrCents, MAX_PLAN_MONEY } from "./freight-quote";
 
 export const coffeeSources = {
@@ -17,6 +18,14 @@ export const coffeeSources = {
   publicServiceComplaints: "https://ombudsman.go.id/faq",
 };
 
+export const savedBuyerTermsSchema = z.object({
+  grade: z.string().max(80),
+  quantity: z.string().max(20),
+  tradeTerm: tradeTermSchema.optional(),
+  arrivalDate: z.iso.date().optional(),
+  paymentDate: z.iso.date().optional(),
+});
+
 export const planSchema = z.object({
   destination: z.string().max(12),
   shipment: z.enum(["", "sample", "order"]),
@@ -30,6 +39,8 @@ export const planSchema = z.object({
   earlyCosts: z.string().max(20),
   advance: z.string().max(20),
   freight: freightBudgetSchema.optional(),
+  buyerTerms: savedBuyerTermsSchema.optional(),
+  cashAvailable: z.string().max(20).optional(),
 });
 
 export type CoffeePlan = z.infer<typeof planSchema>;
@@ -38,15 +49,15 @@ export const blankPlan: CoffeePlan = {
   revenue: "", costs: "", earlyCosts: "", advance: "",
 };
 
-function nonnegative(value: string): number | null {
+export function planWeight(value: string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(value.trim())) return null;
   const parsed = Number(value);
   return parsed <= 1e12 ? parsed : null;
 }
 
 export function coffeeNextStep(plan: CoffeePlan) {
-  const capacity = nonnegative(plan.capacity);
-  const size = nonnegative(plan.size);
+  const capacity = planWeight(plan.capacity);
+  const size = planWeight(plan.size);
   if (!plan.destination) return "destination";
   if (capacity === 0 || (capacity !== null && size !== null && size > capacity)) return "resize";
   if (capacity === null) return "capacity";

@@ -28,6 +28,9 @@ products in the catalog and uses Indonesian goods exports from
 - Check one pasted buyer offer against the green coffee plan and freight
   quote. Show source wording, flag differences, and offer one clarification.
   Use confirmed buyer amounts and existing costs to preview the budget.
+- Review fulfillment, funding, and outstanding verifications before
+  committing to a green coffee shipment. Compare available cash with the
+  budget estimate and suggest one action linked to the relevant step.
 
 ## Definitions and release criteria
 

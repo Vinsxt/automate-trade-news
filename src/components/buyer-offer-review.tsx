@@ -4,7 +4,7 @@ import { ChevronDown, Copy, Sparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 import { buyerFollowUp, buyerIssueResponse, buyerQuestions, compareBuyerOffer, scanBuyerOffer, type OfferInputs } from "@/lib/export-plan/buyer-offer";
-import type { CoffeePlan } from "@/lib/export-plan/coffee";
+import { savedBuyerTermsSchema, type CoffeePlan } from "@/lib/export-plan/coffee";
 import { tradeTerms } from "@/lib/export-plan/delivery-terms";
 import { MAX_PLAN_MONEY, QUOTE_LIMIT } from "@/lib/export-plan/freight-quote";
 
@@ -23,7 +23,7 @@ function Evidence({ lines }: { lines: string[] }) {
 }
 
 export function BuyerOfferReview({ plan, onApply }: {
-  plan: CoffeePlan; onApply: (amounts: Pick<CoffeePlan, "revenue" | "advance">) => void;
+  plan: CoffeePlan; onApply: (details: Pick<CoffeePlan, "revenue" | "advance" | "buyerTerms">) => void;
 }) {
   const id = useId();
   const active = useRef<AbortController | null>(null);
@@ -193,8 +193,16 @@ export function BuyerOfferReview({ plan, onApply }: {
           }}><Copy size={15} aria-hidden="true" /> Copy question</button>
         </div>
         {comparison.canApply ? <button type="button" className="action-primary" onClick={() => {
-          onApply({ revenue: offer.total, advance: offer.advance });
-          setNotice("Confirmed buyer amounts applied to the budget.");
+          const terms = savedBuyerTermsSchema.safeParse({
+            grade: offer.grade.trim(), quantity: offer.quantity, tradeTerm: offer.tradeTerm || undefined,
+            arrivalDate: offer.deliveryDate || undefined, paymentDate: offer.paymentDate || undefined,
+          });
+          if (!terms.success) {
+            setNotice("Enter valid offer dates or leave them blank.");
+            return;
+          }
+          onApply({ revenue: offer.total, advance: offer.advance, buyerTerms: terms.data });
+          setNotice("Confirmed buyer amounts and terms saved to the plan.");
         }}>Use confirmed buyer amounts in budget</button>
           : <p className="text-sm text-secondary">{comparison.shipmentMatches
             ? "Confirm the IDR total, available advance, and any existing cost timing before applying the buyer amounts."

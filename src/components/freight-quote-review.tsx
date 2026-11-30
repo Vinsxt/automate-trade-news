@@ -29,6 +29,7 @@ export function FreightQuoteReview({ applied, hasManualCosts, onApply }: {
   const [otherCostsConfirmed, setOtherCostsConfirmed] = useState(false);
   const [tradeTerm, setTradeTerm] = useState<TradeTerm | "">("");
   const [arrivalDate, setArrivalDate] = useState("");
+  const [exclusionsReviewed, setExclusionsReviewed] = useState(false);
   useEffect(() => () => request.current?.abort(), []);
 
   async function analyze(event: FormEvent<HTMLFormElement>) {
@@ -86,7 +87,7 @@ export function FreightQuoteReview({ applied, hasManualCosts, onApply }: {
     ? `${quoteQuestions[priority.aspect]}\n\nQuote wording: “${review.lines[priority.line].text}”`
     : "";
 
-  return <details className="group mb-4 rounded-xl border border-line bg-background">
+  return <details id="freight-quote-review" className="group mb-4 scroll-mt-6 rounded-xl border border-line bg-background">
     <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 rounded-xl bg-intelligence-tint px-3 py-2 font-semibold text-intelligence-ink sm:px-4 [&::-webkit-details-marker]:hidden">
       <Sparkles size={17} className="shrink-0 text-intelligence" aria-hidden="true" />
       Review a freight quote
@@ -103,6 +104,7 @@ export function FreightQuoteReview({ applied, hasManualCosts, onApply }: {
             setConfirmations({});
             setNotice("");
             setOtherCostsConfirmed(false);
+            setExclusionsReviewed(false);
           }}
           className="block w-full rounded-lg border border-control bg-surface px-3 py-2 text-sm" />
         <p id={`${id}-help`} className="text-xs text-secondary">
@@ -180,12 +182,18 @@ export function FreightQuoteReview({ applied, hasManualCosts, onApply }: {
               </label>
             </div>
           </fieldset>
+          <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={exclusionsReviewed} onChange={event => setExclusionsReviewed(event.target.checked)} />
+            I checked the quote exclusions and confirmed which costs apply.
+          </label>
           {hasManualCosts && <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" checked={otherCostsConfirmed} onChange={event => setOtherCostsConfirmed(event.target.checked)} />
             My existing budget amounts exclude these freight charges.
           </label>}
           <button type="button" className="action-primary disabled:opacity-60" disabled={hasManualCosts && !otherCostsConfirmed} onClick={() => {
-            const confirmed = freightBudgetSchema.safeParse({ ...total, tradeTerm: tradeTerm || undefined, arrivalDate: arrivalDate || undefined });
+            const confirmed = freightBudgetSchema.safeParse({
+              ...total, tradeTerm: tradeTerm || undefined, arrivalDate: arrivalDate || undefined, exclusionsReviewed,
+            });
             if (!confirmed.success) {
               setNotice("Enter a valid arrival date or leave it blank.");
               return;

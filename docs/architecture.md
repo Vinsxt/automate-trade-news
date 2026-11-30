@@ -39,4 +39,9 @@ persist with the plan.
 The buyer offer check uses the same shared quota for anonymous issue codes.
 The browser retains the pasted offer and locally compares confirmed fields
 with the draft and the freight quote. It previews the existing budget
-calculation and persists only the buyer amounts the seller explicitly applies.
+calculation and saves the confirmed buyer amounts and terms the seller applies.
+
+The readiness review derives its checklist from the current local draft,
+including the freight-exclusion confirmation and available cash. Gemini
+selects an issue from anonymous codes using the shared quota. The browser
+computes and retains the cash figures and renders the action.

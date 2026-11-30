@@ -44,3 +44,19 @@ the offer to the budget. Confirm which costs still precede the new balance
 before using the cash estimate. Apply the confirmed IDR buyer total and
 advance when ready. The raw offer stays in browser memory. Gemini receives
 anonymous issue codes and can prioritize one question to ask the buyer.
+
+## Check shipment readiness
+
+Open the readiness check at the end of the plan. It compares the recorded
+shipment, stock, buyer terms, freight quote, budget, and requirements check.
+Use the issue links to return to the relevant step. Applying a freight quote
+can record that you reviewed its exclusions. Applying a buyer offer records
+the confirmed terms for later comparisons.
+
+Enter the cash available for this shipment. The budget already accounts for
+the buyer advance, and the shortfall is the remaining cash needed minus cash
+available, with a floor of zero. When any amount is unknown, the review shows
+what to fill in. Gemini can prioritize one open issue from anonymous codes,
+and the browser drafts an advance question when the selected issue is a cash
+shortfall. The checklist records your confirmations. Authorities determine
+shipment clearance.

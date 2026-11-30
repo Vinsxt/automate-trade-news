@@ -6,6 +6,7 @@ import { blankPlan, coffeeBudget, coffeeNextStep, coffeeSources, planSchema, typ
 import { destinationWithArticle } from "@/lib/trade/coffee-comparison";
 import { FreightQuoteReview } from "./freight-quote-review";
 import { BuyerOfferReview } from "./buyer-offer-review";
+import { ShipmentReadiness } from "./shipment-readiness";
 
 const storageKey = "trade:first-export-plan:090111:v1";
 const rupiah = new Intl.NumberFormat("en-ID", { maximumFractionDigits: 2 });
@@ -123,7 +124,9 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
     const reset = key === "destination" || key === "shipment" || key === "size";
     save({
       ...plan!,
-      ...(reset ? { checks: false, revenue: "", costs: "", earlyCosts: "", advance: "", freight: undefined } : {}),
+      ...(reset ? { checks: false, revenue: "", costs: "", earlyCosts: "", advance: "", freight: undefined, cashAvailable: undefined } : {}),
+      ...(reset || key === "revenue" || key === "advance" || key === "buyer" && value !== "yes"
+        ? { buyerTerms: undefined } : {}),
       ...(key === "destination" ? { buyer: "" as const } : {}),
       [key]: value,
     });
@@ -144,7 +147,7 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
       <p className="text-xs text-secondary">{saveFailed ? "Device storage is unavailable." : "Draft stays in this browser."}</p>
     </header>
     <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
-      <fieldset className="min-w-0 space-y-3">
+      <fieldset id="export-plan-shipment" tabIndex={-1} className="min-w-0 scroll-mt-6 space-y-3">
         <legend className="mb-2 font-semibold">Your shipment</legend>
         <label className="block text-sm font-medium">Destination
           <select className={field} value={plan.destination} onChange={e => update("destination", e.target.value)}>
@@ -233,7 +236,7 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
         applied={plan.freight} hasManualCosts={Boolean(plan.costs.trim() || plan.earlyCosts.trim())}
         onApply={freight => save({ ...plan, freight })} />
       <BuyerOfferReview key={`offer:${shipmentKey}`}
-        plan={plan} onApply={amounts => save({ ...plan, ...amounts })} />
+        plan={plan} onApply={details => save({ ...plan, ...details, buyer: "yes" })} />
       {plan.freight && <p className="mb-3 text-sm text-secondary">
         Your budget includes the confirmed freight charges. Use the other-cost fields for amounts outside this quote.
       </p>}
@@ -263,5 +266,6 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
       </details>
       <p className="text-xs text-secondary"><Source href={coffeeSources.payment}>Trade payment and working capital guide</Source>{" · "}<Source href={coffeeSources.customs}>Bea Cukai export procedure</Source></p>
     </details>
+    <ShipmentReadiness key={`readiness:${shipmentKey}`} plan={plan} onCashAvailable={value => update("cashAvailable", value)} />
   </section>;
 }

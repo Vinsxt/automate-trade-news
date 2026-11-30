@@ -113,6 +113,7 @@ export const freightBudgetSchema = z.strictObject({
   early: z.number().int().min(0).max(MAX_PLAN_MONEY * 100).nullable(),
   tradeTerm: tradeTermSchema.optional(),
   arrivalDate: z.iso.date().optional(),
+  exclusionsReviewed: z.boolean().optional(),
 }).refine(({ total, early }) => early === null || early <= total);
 
 export type FreightBudget = z.infer<typeof freightBudgetSchema>;

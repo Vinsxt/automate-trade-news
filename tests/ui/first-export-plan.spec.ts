@@ -37,7 +37,7 @@ test("a green coffee seller can check a shipment, estimate cash, and recover the
   await plan.getByLabel("Costs due before the final payment (IDR)").fill("500");
   await plan.getByLabel("Buyer advance available before those costs (IDR)").fill("150");
   await expect(plan.getByText("IDR 400", { exact: true })).toBeVisible();
-  await expect(plan.getByText("IDR 350", { exact: true })).toBeVisible();
+  await expect(page.locator("#export-plan-budget").getByText("IDR 350", { exact: true })).toBeVisible();
   await expect(plan.getByRole("heading", { name: "Review the costs and cash needed" })).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).include("#first-export-plan").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
@@ -95,9 +95,13 @@ test("freight review links original lines to confirmed costs without sending or 
   const apply = review.getByRole("button", { name: "Apply confirmed charges to budget" });
   await expect(apply).toBeDisabled();
   await review.getByRole("checkbox", { name: "My existing budget amounts exclude these freight charges." }).check();
+  await review.getByRole("checkbox", { name: "I checked the quote exclusions and confirmed which costs apply." }).check();
   await apply.click();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("trade:first-export-plan:090111:v1") ?? "{}").freight,
+  )).toMatchObject({ exclusionsReviewed: true });
   await expect(page.getByText("IDR 700.000", { exact: true })).toBeVisible();
-  await expect(page.getByText("IDR 520.000", { exact: true })).toBeVisible();
+  await expect(page.locator("#export-plan-budget").getByText("IDR 520.000", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Other documented costs you pay (IDR)")).toHaveValue("50000");
   const { violations } = await new AxeBuilder({ page }).include("#export-plan-budget")
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
@@ -173,6 +177,9 @@ test("buyer offer checks a freight quote and transfers only confirmed buyer amou
   await expect(offer.getByLabel("Ask the buyer")).toHaveValue(/Could you pay an advance/);
   await expect(offer.getByText("IDR 500.000", { exact: true })).toBeVisible();
   await offer.getByRole("button", { name: "Use confirmed buyer amounts in budget" }).click();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("trade:first-export-plan:090111:v1") ?? "{}").buyerTerms,
+  )).toEqual({ grade: "Grade 1", quantity: "100", tradeTerm: "FOB", arrivalDate: "2026-12-20", paymentDate: "2026-12-30" });
   await expect(plan.getByLabel("Total buyer payment (IDR)")).toHaveValue("1500000");
   await expect(plan.getByLabel("Buyer advance available before those costs (IDR)")).toHaveValue("100000");
   await expect(plan.getByRole("region", { name: "Shipment outcome" })).toContainText("IDR 900.000");
@@ -188,5 +195,67 @@ test("buyer offer checks a freight quote and transfers only confirmed buyer amou
   await expect(plan.getByLabel("Total buyer payment (IDR)")).toHaveValue("1500000");
   await page.getByText("Check a buyer offer", { exact: true }).click();
   await expect(offer.getByLabel("Paste the buyer’s offer")).toHaveValue("");
+  expect(errors).toEqual([]);
+});
+
+test("shipment readiness explains a shortfall and links directly to incomplete checks", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  await page.addInitScript(() => {
+    const key = "trade:first-export-plan:090111:v1";
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, JSON.stringify({
+      destination: "JP", shipment: "order", buyer: "yes", size: "100", capacity: "120", grade: "Grade 1", checks: false,
+      costs: "", earlyCosts: "", revenue: "1500000", advance: "100000",
+      freight: { total: 60000000, early: 60000000, tradeTerm: "FOB", arrivalDate: "2026-12-18", exclusionsReviewed: true },
+      buyerTerms: { grade: "1", quantity: "100", tradeTerm: "FOB", arrivalDate: "2026-12-20", paymentDate: "2026-12-30" },
+    }));
+  });
+  let requests = 0;
+  await page.route("**/api/ai/shipment-readiness", async route => {
+    requests++;
+    expect(route.request().postDataJSON()).toEqual({ issues: ["official", "cash_gap"] });
+    await route.fulfill({ json: { state: "ai", issue: "cash_gap" } });
+  });
+  await page.goto("/mulai/090111");
+  await page.getByRole("button", { name: "Create an export plan" }).click();
+  const summary = page.locator("#shipment-readiness > summary");
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  const readiness = page.getByRole("region", { name: "Shipment readiness" });
+  const cash = readiness.getByLabel("Cash available for this shipment (IDR)");
+  await expect(readiness.getByText("Needs more information")).toBeVisible();
+  await cash.fill("200000");
+  await expect(readiness.getByText("IDR 500.000", { exact: true })).toBeVisible();
+  await expect(readiness.getByText("IDR 300.000", { exact: true })).toBeVisible();
+  await readiness.getByRole("button", { name: "Prioritize one next action with AI" }).click();
+  await expect(readiness.getByRole("status")).toHaveText("Preparing readiness guidance…");
+  await expect(readiness.getByText("AI-prioritized action")).toBeVisible();
+  await expect(readiness.getByLabel("Ask the buyer")).toHaveValue(/additional advance of IDR 300\.000/);
+  const { violations } = await new AxeBuilder({ page }).include("#shipment-readiness")
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await testInfo.attach("shipment-readiness", { body: await readiness.screenshot(), contentType: "image/png" });
+
+  await readiness.getByRole("link", { name: "Open this step" }).click();
+  await expect(page.getByRole("region", { name: "Buyer offer check" })).toBeVisible();
+  const requirements = readiness.getByRole("link", { name: "Official requirements still need your check" });
+  await requirements.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#export-plan-checks > summary")).toBeFocused();
+  await page.getByRole("checkbox", { name: "I checked these requirements for this shipment." }).check();
+  await expect(readiness.getByLabel("Ask the buyer")).toHaveCount(0);
+  await cash.fill("500000");
+  await expect(summary).toContainText("Checklist complete for this draft");
+  await expect(readiness.getByRole("button", { name: "Prioritize one next action with AI" })).toHaveCount(0);
+  expect(requests).toBe(1);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Create an export plan" }).click();
+  await page.locator("#shipment-readiness > summary").click();
+  await expect(cash).toHaveValue("500000");
+  await expect(summary).toContainText("Checklist complete for this draft");
   expect(errors).toEqual([]);
 });
