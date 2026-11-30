@@ -5,10 +5,11 @@ import { ChevronDown, Sparkles } from "lucide-react";
 import type { CoffeeAnalysisView } from "@/lib/ai/coffee-analysis";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 
-export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2800 }: {
+export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2800, comparison = false }: {
   endpoint: string;
   fallback: CoffeeAnalysisView;
   minimumLoadingMs?: number;
+  comparison?: boolean;
 }) {
   const panelId = useId();
   const active = useRef<AbortController | null>(null);
@@ -52,19 +53,21 @@ export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2800 }:
     <button type="button" aria-expanded={open} aria-controls={panelId} aria-disabled={loading || undefined}
       className="flex min-h-14 w-full cursor-pointer items-center gap-2.5 bg-intelligence-tint px-3 py-2.5 text-left text-sm font-semibold text-intelligence-ink hover:bg-intelligence/15 focus-visible:outline-offset-[-3px] aria-disabled:cursor-wait sm:px-4"
       onClick={request}>
-      <span className="grid size-8 shrink-0 place-items-center rounded-md bg-intelligence text-primary-foreground"><Sparkles size={16} aria-hidden="true" /></span> Predict with AI
+      <span className="grid size-8 shrink-0 place-items-center rounded-md bg-intelligence text-primary-foreground"><Sparkles size={16} aria-hidden="true" /></span>
+      {comparison ? "Explain the comparison with AI" : "Predict with AI"}
       <ChevronDown size={16} className={`ml-auto shrink-0 motion-safe:transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
     </button>
     <div id={panelId} hidden={!open} className="border-t border-line">
       <p role="status" className={loading ? "flex min-h-14 items-center gap-2.5 px-4 py-3 text-sm font-medium text-ink" : "sr-only"}>
         {loading ? <><span aria-hidden="true" className="ai-spinner" />Preparing AI insights…</>
-          : analysis ? "Outlook ready." : ""}
+          : analysis ? (comparison ? "Comparison ready." : "Outlook ready.") : ""}
       </p>
       {analysis && <div className="space-y-4 p-4 text-sm leading-relaxed">
         {analysis.state === "outdated" && <p className="text-xs font-semibold text-muted">Outdated analysis</p>}
-        {analysis.state === "data" && <p className="text-xs font-semibold text-muted">Data-based outlook</p>}
+        {analysis.state === "data" && <p className="text-xs font-semibold text-muted">{comparison ? "Data-based comparison" : "Data-based outlook"}</p>}
+        {comparison && analysis.state === "current" && <p className="text-xs font-semibold text-muted">AI-assisted comparison · {analysis.coverage} BPS</p>}
         <dl className="grid gap-4 sm:grid-cols-3">
-          {["Leading market", "Opportunity", "Caution"].map((label, index) => <div key={label} className="border-t border-line pt-3">
+          {(comparison ? ["Shipment evidence", "Your next action", "What to verify"] : ["Leading market", "Opportunity", "Caution"]).map((label, index) => <div key={label} className="border-t border-line pt-3">
             <dt className="font-semibold text-ink">{label}</dt>
             <dd className="mt-1">
               {animateResult ? analysis.sections[index]?.match(/\S+\s*/g)?.map((word, position) =>

@@ -3,6 +3,7 @@
 import { ArrowRight, ClipboardList, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { blankPlan, coffeeBudget, coffeeNextStep, coffeeSources, planSchema, type CoffeePlan } from "@/lib/export-plan/coffee";
+import { destinationWithArticle } from "@/lib/trade/coffee-comparison";
 
 const storageKey = "trade:first-export-plan:090111:v1";
 const rupiah = new Intl.NumberFormat("en-ID", { maximumFractionDigits: 2 });
@@ -34,8 +35,9 @@ function Amount({ label, value, onChange }: { label: string; value: string; onCh
   </label>;
 }
 
-export function FirstExportPlan({ destinations, selected, period }: {
+export function FirstExportPlan({ destinations, selected, period, scenario }: {
   destinations: Destination[]; selected?: string; period?: string;
+  scenario?: Pick<CoffeePlan, "shipment" | "buyer">;
 }) {
   const [plan, setPlan] = useState<CoffeePlan | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -71,16 +73,19 @@ export function FirstExportPlan({ destinations, selected, period }: {
     if (saved && destinations.some(item => item.id === saved.destination) && (!selected || selected === saved.destination)) {
       setPlan(saved);
     } else {
-      setPlan({ ...blankPlan, destination: selected ?? "" });
+      setPlan({ ...blankPlan, ...scenario, destination: selected ?? "" });
     }
   }
 
+  const selectedMarket = scenario && destinations.find(item => item.id === selected);
   if (!plan) return <section id="first-export-plan" className="surface scroll-mt-6 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6" aria-labelledby="plan-title">
     <div className="flex items-start gap-3">
       <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-light text-brand-strong"><ClipboardList size={19} aria-hidden="true" /></span>
       <div className="space-y-1">
         <h2 id="plan-title" className="section-title">First Export Plan</h2>
-        <p className="text-sm text-secondary">Pick a destination and find your next step.</p>
+        <p className="text-sm text-secondary">{selectedMarket
+          ? `Continue planning your shipment to ${destinationWithArticle(selectedMarket.id, selectedMarket.name)}.`
+          : "Pick a destination and find your next step."}</p>
       </div>
     </div>
     <button className="action-primary inline-flex items-center gap-2" type="button" onClick={start}>

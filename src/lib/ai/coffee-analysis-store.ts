@@ -25,6 +25,7 @@ export function coffeeAnalysisStore(dailyCap: number): CoffeeAnalysisStore {
     async previous(end, key) {
       const { data, error } = await db.from("ai_analyses").select(selection)
         .eq("hs_code", "090111").eq("analysis_type", "coffee_outlook").not("bps_release_id", "is", null)
+        .not("prompt_version", "like", "bps-coffee-comparison-*")
         .lte("period_end", end).neq("cache_key", key).order("period_end", { ascending: false })
         .order("generated_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw new Error("Previous analysis read failed");
