@@ -2,6 +2,11 @@
   "name": "automate-trade-news",
   "version": "0.1.0",
   "private": true,
+  "overrides": {
+    "@crawlee/core": {
+      "minimatch": "11.0.9"
+    }
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -12,17 +17,25 @@
     "generate:explanations": "node --env-file-if-exists=.env.local --import tsx scripts/generate-explanations.ts",
     "test:ui": "playwright test",
     "backfill:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts",
-    "verify:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts --verify"
+    "ingest:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/ingest-regulations.ts",
+    "reconcile:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/reconcile-regulations.ts",
+    "verify:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts --verify",
+    "extract:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/extract-regulations.ts",
+    "inspect:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/inspect-regulation-validity.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
+    "@huggingface/tokenizers": "0.2.0",
     "@radix-ui/react-slot": "1.5.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
+    "cheerio": "1.0.0-rc.12",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "crawlee": "3.18.2",
     "lucide-react": "^1.77.0",
     "next": "16.4.6",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.11.0",
