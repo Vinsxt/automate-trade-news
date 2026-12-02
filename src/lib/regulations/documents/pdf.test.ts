@@ -4,7 +4,7 @@ import { bpk } from "../crawler/adapters/bpk";
 import { createTransport } from "../crawler/transport";
 import { validatePdf } from "./pdf";
 
-export function tinyPdf() {
+function tinyPdf() {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -27,6 +27,19 @@ test("PDF.js opens a valid PDF and rejects signature-only, truncated, and unpars
   await assert.rejects(validatePdf(Buffer.from("<html>Login</html>"), 1000), /invalid_pdf_structure/);
   await assert.rejects(validatePdf(pdf.subarray(0, -6), 1000), /invalid_pdf_structure/);
   await assert.rejects(validatePdf(Buffer.from("%PDF-1.4\nFake\n%%EOF\n"), 1000), /pdf_parser_rejected/);
+});
+
+test("the bounded PDF transport rejects oversized content and unsolicited 304s", async () => {
+  const source = "/Download/1/test.pdf";
+  let status = 304;
+  const transport = createTransport(bpk, { requestLimit: 6, delayMs: 0, timeoutMs: 1000, retries: 0 },
+    async (url) => url.pathname === "/robots.txt"
+      ? { status: 200, body: Buffer.alloc(0), headers: {} }
+      : { status, body: status === 304 ? Buffer.alloc(0) : tinyPdf(), headers: { "content-type": "application/pdf" } });
+  const policy = { maxBytes: 20, timeoutMs: 1000, retries: 0, redirects: 0 };
+  await assert.rejects(transport.downloadPdf(source, bpk.seeds[2], policy), /http_304/);
+  status = 200;
+  await assert.rejects(transport.downloadPdf(source, bpk.seeds[2], policy), /body_too_large/);
 });
 
 test("conditional requests use validators only on the recorded final validated URL", async () => {

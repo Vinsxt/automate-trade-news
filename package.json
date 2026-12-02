@@ -18,6 +18,7 @@
     "test:ui": "playwright test",
     "backfill:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts",
     "ingest:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/ingest-regulations.ts",
+    "reconcile:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/reconcile-regulations.ts",
     "verify:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts --verify"
   },
   "dependencies": {

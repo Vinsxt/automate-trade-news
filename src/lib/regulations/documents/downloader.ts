@@ -27,6 +27,11 @@ type Receipt = z.infer<typeof receiptSchema>;
 type Outcome = "downloaded" | "updated" | "unchanged";
 type Original = NetworkResponse & { finalUrl: URL };
 
+export function pendingOriginalPath(documentId: string, pending: unknown) {
+  const parsed = receiptSchema.safeParse(pending);
+  if (parsed.success) return originalObjectPath(documentId, parsed.data.sha256, parsed.data.mimeType);
+}
+
 function header(headers: NetworkResponse["headers"], label: string) {
   const value = headers[label];
   return typeof value === "string" && /^[\x20-\x7e]{1,1024}$/.test(value) ? value.trim() : null;

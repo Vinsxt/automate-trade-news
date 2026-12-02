@@ -63,12 +63,11 @@ Run one worker per source at a time. If an upload finished just before an
 interruption, the retry finds the same document and version by identity and
 hash. After a source denial, resume only once permitted access is restored.
 
-Successful documents use the existing typed repository. The first approved
-PDF link supplies the primary original when present. The adapter retains the
-other approved attachment links as source metadata. Guidance with no PDF
-stores its original HTML. Observed legal relationship labels remain
-unverified until reviewed. Full text extraction, multi-attachment ingestion
-and vector indexing are downstream work.
+Successful documents use the typed repository and the
+[download lifecycle](downloads.md). The worker downloads approved primary and
+annex PDF links and retains the original HTML for permitted guidance. Observed
+legal relationship labels remain unverified until reviewed. Full text
+extraction and vector indexing are downstream work.
 
 ## Verification environment
 

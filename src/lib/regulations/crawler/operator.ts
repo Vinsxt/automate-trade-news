@@ -278,7 +278,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
           if (db && run) {
             const recorded = await db.from("regulation_processing_failures").upsert({
               failure_key: digest(`${run.id}\n${url}\n${code}`), run_id: run.id, error_code: code,
-              stage: /pdf|download|body_too_large/.test(code) ? "download" : code.startsWith("storage_") ? "storage" : "discovery", summary: code,
+              stage: /^(storage_|stored_object_)/.test(code) ? "storage" : /pdf|download|body_too_large/.test(code) ? "download" : "discovery", summary: code,
               needs_manual_review: /identity_missing|layout_unrecognized|body_too_large|quota|stored_object_mismatch|pdf_parser_rejected/.test(code),
             }, { onConflict: "failure_key", ignoreDuplicates: true });
             if (recorded.error) throw new CrawlFailure("failure_record_write_failed");
