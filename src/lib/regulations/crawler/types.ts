@@ -24,6 +24,7 @@ export type DiscoveredDocument = {
   number?: string;
   year?: number;
   authority?: string;
+  sourceInstitution?: string;
   subject?: string;
   description?: string;
   enactedOn?: string;

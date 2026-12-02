@@ -3,6 +3,8 @@ import type { DiscoveryLink, LegalRelationship, SourceAdapter } from "../types";
 import { legislation, relationshipType } from "./common";
 
 const base = "https://peraturan.bpk.go.id";
+const institution = "Badan Pemeriksa Keuangan Republik Indonesia";
+const regulationTypes = new Set(["42", "67"]);
 
 export const bpk: SourceAdapter = {
   id: "bpk",
@@ -12,29 +14,42 @@ export const bpk: SourceAdapter = {
     `${base}/Search?keywords=Kepabeanan+Ekspor`,
     `${base}/Details/260195/permendag-no-23-tahun-2023`,
     `${base}/Details/230762/pmk-no-155pmk042022`,
+    `${base}/Jenis/2`,
   ],
   categories: ["legislation"],
   search: (topic) => `${base}/Search?${new URLSearchParams({ keywords: topic })}`,
   classify(url) {
-    if (/^\/search\/?$/i.test(url.pathname) && [...url.searchParams.keys()].every((key) => ["keywords", "p"].includes(key))) return "SEARCH_RESULTS";
+    if (/^\/search\/?$/i.test(url.pathname) &&
+        [...url.searchParams.keys()].every((key) => ["keywords", "p", "jenis"].includes(key)) &&
+        (!url.searchParams.has("jenis") || regulationTypes.has(url.searchParams.get("jenis")!))) return "SEARCH_RESULTS";
     if (/^\/jenis\/2\/?$/i.test(url.pathname) && !url.search) return "LISTING";
     if (/^\/details\/\d+(?:\/[\w-]+)?\/?$/i.test(url.pathname)) return "REGULATION_DETAIL";
   },
   isDownload: (url) => /^\/(?:Home\/)?Download\/\d+\/[^/]+\.pdf$/i.test(url.pathname),
   inspect($, url, kind) {
     const links: DiscoveryLink[] = [];
-    if (kind === "SEARCH_RESULTS" || kind === "LISTING") {
+    if (kind === "LISTING") {
+      $("a.fw-bold[href^='/Search?jenis=']").each((_, anchor) => {
+        const href = $(anchor).attr("href")!;
+        if (approvedUrl(bpk, href, url.href)) links.push({ href, kind: "SEARCH_RESULTS" });
+      });
+      return { links };
+    }
+    if (kind === "SEARCH_RESULTS") {
       const page = Number(url.searchParams.get("p") ?? "1");
       $(".pagination a[href]").each((_, anchor) => {
         const href = $(anchor).attr("href")!;
         const next = approvedUrl(bpk, href, url.href);
         if (next && next.searchParams.get("keywords") === url.searchParams.get("keywords") &&
+            next.searchParams.get("jenis") === url.searchParams.get("jenis") &&
             Number(next.searchParams.get("p")) === page + 1) links.push({ href, kind: "SEARCH_RESULTS" });
       });
       $(".fs-2.fw-bold a[href^='/Details/'], h4 a[href^='/Details/'], h3 a[href^='/Details/']").each((_, anchor) => {
         const title = titleText($(anchor).text());
-        const form = titleText($(anchor).closest(".card-body").find(".fw-semibold a[href^='/Details/']").first().text());
-        if (isRelevant({ title, type: form })) links.push({ href: $(anchor).attr("href")!, kind: "REGULATION_DETAIL", title });
+        const card = $(anchor).closest(".card-body");
+        const form = titleText(card.find(".fw-semibold a[href^='/Details/']").first().text());
+        const subject = titleText(card.find(".badge.badge-light-primary").first().text());
+        if (isRelevant({ title, type: form, subject })) links.push({ href: $(anchor).attr("href")!, kind: "REGULATION_DETAIL", title });
       });
       return { links };
     }
@@ -61,7 +76,9 @@ export const bpk: SourceAdapter = {
           if (href) links.push({ href, kind: "RELATED_REGULATION", title: identifier });
         });
       });
-    const pdfLinks = $("a.download-file[href]").map((_, element) => $(element).attr("href")).get();
-    return { links, document: legislation(raw, pdfLinks, relationships) };
+    const pdfLinks = $("h4").filter((_, element) => /^file-file peraturan$/i.test(titleText($(element).text())))
+      .closest(".card-body").find("a.download-file[data-kategori='Peraturan'][href]").map((_, element) => $(element).attr("href")).get();
+    const document = legislation(raw, pdfLinks, relationships);
+    return { links, document: document && { ...document, sourceInstitution: institution } };
   },
 };
