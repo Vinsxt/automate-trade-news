@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { chunkEvidence, loadE5Counter, maxTokens } from "./chunk";
+import { extractHtml } from "./extract-html";
+import { extractPdf, type PdfPage } from "./extract-pdf";
+import { parseLegalPages } from "./legal";
+
+const context = { documentId: "document", versionId: "version", title: "Ketentuan Ekspor", identifier: "155/PMK.04/2022", guidance: false };
+const count = (text: string) => text.match(/\S+/g)?.length ?? 0;
+const faqUrl = "https://www.beacukai.go.id/faq-tatalaksana-ekspor";
+
+function page(number: number, content: string[], needsOcr = false): PdfPage {
+  return { number, needsOcr, original: content.join("\n"),
+    lines: content.map((text) => ({ text, columns: text.split("\t"), gapBefore: false })) };
+}
+
+test("keeps an article across pages and preserves exceptions, thresholds and footnotes", () => {
+  const parsed = parseLegalPages([
+    page(2, ["- 2 -", "BABI", "Ketentuan Umum", "Pasal 1", "( 1) Barang tidak dapat diekspor"]),
+    page(3, ["- 3 -", "kecuali memenuhi batas 10 kg.", "Pasal 2 ayat (1) tetap berlaku.", "* Berlaku sejak 1 Mei 2026.", "Pasal 2", "(1) Ketentuan lain."]),
+    page(4, [], true),
+    page(5, ["LAMPIRAN I", "Pos Tarif/HS\tUraian Barang\tPersyaratan", "1006.30\tBeras\tPersetujuan Ekspor"]),
+  ]);
+  const chunks = chunkEvidence(parsed.sections, context, count);
+  const article = chunks.find((chunk) => chunk.article === "1");
+  assert.equal(article?.page_start, 2);
+  assert.equal(article?.page_end, 3);
+  assert.match(article!.cleaned_text, /tidak dapat diekspor\s+kecuali memenuhi batas 10 kg/);
+  assert.match(article!.cleaned_text, /Pasal 2 ayat \(1\).*1 Mei 2026/);
+  assert.deepEqual(parsed.ocrPages, [4]);
+  assert.deepEqual(parsed.tablePages, [5]);
+  assert.ok(chunks.every((chunk) => !chunk.original_text.includes("1006.30")));
+  assert.deepEqual(chunks, chunkEvidence(parsed.sections, context, count));
+});
+
+test("splits an oversized provision at source boundaries and retains the tail", () => {
+  const text = Array.from({ length: 1000 }, (_, index) => `kata${index}`).join(" ");
+  const chunks = chunkEvidence([{ article: "1", parts: [{ original: text, text, page: 8 }] }], context, count);
+  assert.ok(chunks.length > 2);
+  assert.ok(chunks.every((chunk) => chunk.token_count <= maxTokens && chunk.page_start === 8));
+  assert.ok(chunks.at(-1)!.original_text.endsWith("kata999"));
+  assert.deepEqual(new Set(chunks.flatMap((chunk) => chunk.original_text.split(" "))), new Set(text.split(" ")));
+});
+
+test("keeps official FAQ questions with answers and links, and labels simple table rows", async () => {
+  const fixture = new URL("../crawler/fixtures/djbc-faq.html", import.meta.url);
+  const faq = extractHtml(await readFile(fixture, "utf8"), faqUrl);
+  const chunks = chunkEvidence(faq.sections, { ...context, guidance: true }, count);
+  assert.equal(chunks.length, 2);
+  assert.match(chunks[0].embedding_text, /Bagaimana prosedur pembetulan data PEB\?[\s\S]+Pembetulan diajukan melalui SKP/);
+  assert.equal(chunks[0].locator.links?.[0].url, "https://www.beacukai.go.id/tata-laksana-ekspor");
+  const table = extractHtml("<main><table><tr><th>HS</th><th>Barang</th></tr><tr><td>1006.30</td><td>Beras</td></tr></table></main>", faqUrl);
+  assert.equal(table.sections[0].parts[1].text, "HS: 1006.30 | Barang: Beras");
+  assert.ok(table.sections[0].parts[1].atomic);
+});
+
+test("extracts the previously captured official PDFs with the actual E5 tokenizer", {
+  skip: !process.env.REGULATION_TEST_SAMPLES || !process.env.REGULATION_E5_TOKENIZER,
+}, async () => {
+  const countE5 = await loadE5Counter(process.env.REGULATION_E5_TOKENIZER!);
+  for (const [file, expectedPages, expectedArticle] of [
+    ["bpk-pdf.body", 30, "1"], ["amendment-pdf.body", 500, "51B"], ["djbc-pdf.body", 98, "2A"],
+  ] as const) {
+    const { pages } = await extractPdf(await readFile(join(process.env.REGULATION_TEST_SAMPLES!, file)));
+    const parsed = parseLegalPages(pages);
+    const chunks = chunkEvidence(parsed.sections, context, countE5);
+    assert.equal(pages.length, expectedPages);
+    assert.ok(chunks.some((chunk) => chunk.article === expectedArticle && chunk.page_start));
+    assert.ok(chunks.every((chunk) => chunk.token_count === countE5(chunk.embedding_text) && chunk.token_count <= maxTokens));
+    if (file === "amendment-pdf.body") {
+      assert.ok(parsed.tablePages.includes(9));
+      assert.ok(!chunks.some((chunk) => chunk.page_start === 9));
+    }
+  }
+});
