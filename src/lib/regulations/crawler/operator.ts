@@ -7,6 +7,7 @@ import { beacukai } from "./adapters/beacukai";
 import { kemendag } from "./adapters/kemendag";
 import { approvedUrl } from "./filters";
 import { crawlSource, initialProgress, progressSchema, type CrawlCandidate, type CrawlProgress } from "./index";
+import { compareObservations, observationFields, type LegalObservation } from "./observations";
 import { CrawlFailure, type NetworkRequest } from "./transport";
 import { sourceIds, type LegalRelationship, type SourceAdapter } from "./types";
 
@@ -84,7 +85,30 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     "source_lookup_failed");
   if (!current.enabled) throw new CrawlFailure("source_disabled");
   const observedAt = new Date().toISOString();
-  const raw = { ...document.raw, related: document.relationships, attachment_urls: candidate.pdfUrls };
+  const observation: LegalObservation = {
+    identityKey: identity, legalStatus: document.legalStatus ?? null, effectiveOn: document.effectiveOn ?? null,
+  };
+  const raw = {
+    ...document.raw,
+    observation, observed_at: observedAt, source_institution: document.sourceInstitution ?? null,
+    related: document.relationships, attachment_urls: candidate.pdfUrls,
+    annex_urls: document.annexLinks?.flatMap((href) => approvedUrl(adapter, href, url, "pdf")?.href ?? []) ?? [],
+  };
+  const bound = await db.from("regulation_source_references").select("id,document_id,raw_metadata")
+    .eq("source_id", adapter.id).eq("official_url", url).maybeSingle();
+  if (bound.error) throw new CrawlFailure("reference_lookup_failed", true);
+  if (bound.data) {
+    const existing = unwrap(await db.from("regulation_documents").select("identity_key")
+      .eq("id", bound.data.document_id).single(), "document_lookup_failed");
+    if (existing.identity_key !== identity) {
+      const prior = z.record(z.string(), z.json()).parse(bound.data.raw_metadata);
+      unwrap(await db.from("regulation_source_references").update({ last_checked_at: observedAt, raw_metadata: {
+        ...prior, conflicting_observation: raw,
+        observation_conflicts: compareObservations(observation, { ...observation, identityKey: existing.identity_key }),
+      } }).eq("id", bound.data.id).select("id").single(), "reference_conflict_write_failed");
+      throw new CrawlFailure("document_identity_conflict");
+    }
+  }
   const instrument = await repo.registerDocument({
     identity_key: identity, title: document.title, category: document.category, regulation_type: document.type,
     regulation_number: document.number, regulation_year: document.year, issuing_authority: document.authority,
@@ -97,8 +121,20 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     document_id: instrument.id, source_id: adapter.id, official_url: url,
     official_pdf_url: pdfUrl, external_id: externalId, raw_metadata: raw,
   });
+  const peers = unwrap(await db.from("regulation_source_references").select("source_id,official_url,raw_metadata")
+    .eq("document_id", instrument.id).neq("source_id", adapter.id), "reference_comparison_failed");
+  const conflicts = peers.flatMap((peer) => compareObservations(observation, observationFields(peer.raw_metadata, identity))
+    .map((conflict) => ({ ...conflict, source: peer.source_id, url: peer.official_url })));
+  const possibleIdentityConflicts = [];
+  if (document.category === "legislation") {
+    const similar = unwrap(await db.from("regulation_documents").select("identity_key,official_url")
+      .eq("category", "legislation").eq("title", document.title).neq("id", instrument.id).limit(20),
+    "document_comparison_failed");
+    possibleIdentityConflicts.push(...similar);
+  }
   unwrap(await db.from("regulation_source_references").update({
-    last_checked_at: observedAt, official_pdf_url: pdfUrl ?? null, raw_metadata: raw,
+    last_checked_at: observedAt, official_pdf_url: pdfUrl ?? null,
+    raw_metadata: { ...raw, observation_conflicts: conflicts, possible_identity_conflicts: possibleIdentityConflicts },
   }).eq("id", reference.id).select("id").single(), "reference_refresh_failed");
   unwrap(await db.from("regulation_documents").update({ last_checked_at: observedAt })
     .eq("id", instrument.id).select("id").single(), "document_refresh_failed");

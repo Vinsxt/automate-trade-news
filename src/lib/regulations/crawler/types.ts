@@ -33,6 +33,7 @@ export type DiscoveredDocument = {
   legalStatus?: string;
   raw: Record<string, string>;
   pdfLinks: string[];
+  annexLinks?: string[];
   relationships: LegalRelationship[];
   guidance?: string;
 };
