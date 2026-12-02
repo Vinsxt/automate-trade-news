@@ -218,7 +218,10 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
       const relevant = document && adapter.categories.includes(document.category) &&
         isRelevant(document, related) && (related || matchesTopic(document, options.topic));
 
-      for (const link of links) {
+      const listingYear = (title?: string) => Number(/\btahun\s+(\d{4})\b/i.exec(title ?? "")?.[1] ?? 0);
+      const discovered = links.filter((link) => link.kind === "REGULATION_DETAIL")
+        .sort((a, b) => listingYear(b.title) - listingYear(a.title));
+      for (const link of [...links.filter((item) => item.kind !== "REGULATION_DETAIL"), ...discovered]) {
         if (link.kind === "RELATED_REGULATION" && !relevant) continue;
         await enqueue({ url: link.href, kind: link.kind, depth: job.depth + 1 }, landed.job.url);
       }

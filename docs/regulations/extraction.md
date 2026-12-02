@@ -80,3 +80,6 @@ three locally captured official PDFs and the DJBC FAQ in the test suite.
 Expected names are `bpk-pdf.body`, `amendment-pdf.body`, `djbc-pdf.body`,
 and `djbc-faq.body`. Acquisition remains
 subject to [source access rules](source-research.md).
+
+See [regulatory validity](validity.md) for amendment evidence recorded during
+extraction and the status checks applied when retrieving chunks.

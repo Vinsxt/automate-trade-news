@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { createRegulationClient, createRegulationRepository, guidanceIdentity, legislationIdentity } from "../repository";
+import { jakartaDate } from "../validity/dates";
+import { normalizeLegalStatus, reportsInapplicable } from "../validity/status";
+import { relationshipScope } from "../validity/relationships";
 import { createDocumentDownloader } from "../documents/downloader";
 import { bpk } from "./adapters/bpk";
 import { beacukai } from "./adapters/beacukai";
@@ -95,6 +98,8 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     "source_lookup_failed");
   if (!current.enabled) throw new CrawlFailure("source_disabled");
   const observedAt = candidate.retrievedAt;
+  const normalized = normalizeLegalStatus(document.legalStatus);
+  const verification = normalized !== "UNKNOWN" || reportsInapplicable(document.legalStatus) ? jakartaDate(observedAt) : null;
   const observation: LegalObservation = {
     identityKey: identity, legalStatus: document.legalStatus ?? null, effectiveOn: document.effectiveOn ?? null,
   };
@@ -125,6 +130,7 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     regulation_number: document.number, regulation_year: document.year, issuing_authority: document.authority,
     subject: document.subject, official_url: url, official_pdf_url: pdfUrl,
     enacted_on: document.enactedOn, promulgated_on: document.promulgatedOn, effective_on: document.effectiveOn,
+    expires_on: document.expiresOn, status_verified_on: verification,
     official_legal_status: document.legalStatus, raw_metadata: document.raw,
   });
   const externalId = adapter.id === "bpk" ? /^\/details\/(\d+)(?:\/|$)/i.exec(new URL(url).pathname)?.[1] : undefined;
@@ -132,6 +138,18 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     document_id: instrument.id, source_id: adapter.id, official_url: url,
     official_pdf_url: pdfUrl, external_id: externalId, raw_metadata: raw,
   });
+  const facts = await db.from("regulation_status_observations").upsert({
+    document_id: instrument.id, source_reference_id: reference.id, observed_at: observedAt,
+    reported_status: document.legalStatus ?? null, normalized_status: normalized, verified_on: verification,
+    enacted_on: document.enactedOn, promulgated_on: document.promulgatedOn, effective_on: document.effectiveOn,
+    expires_on: document.expiresOn, published_on: document.publishedOn, updated_on: document.updatedOn,
+    raw_fields: document.raw,
+    relationships: document.relationships.map((related) => ({
+      ...related, scope: relationshipScope(related),
+      href: related.href && approvedUrl(adapter, related.href, url)?.href,
+    })),
+  }, { onConflict: "source_reference_id,observed_at", ignoreDuplicates: true });
+  if (facts.error) throw new CrawlFailure("status_observation_write_failed", true);
   const peers = unwrap(await db.from("regulation_source_references").select("source_id,official_url,raw_metadata")
     .eq("document_id", instrument.id).neq("source_id", adapter.id), "reference_comparison_failed");
   const conflicts = peers.flatMap((peer) => compareObservations(observation, observationFields(peer.raw_metadata, identity))
@@ -150,8 +168,22 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
       conflicting_observation: prior.conflicting_observation, identity_conflicts: prior.identity_conflicts,
     },
   }).eq("id", reference.id).select("id").single(), "reference_refresh_failed");
+  // Fill legacy identity fields on the first recognized source observation.
+  const missingInstrumentFields = instrument.category === "legislation" && !instrument.regulation_type && !instrument.regulation_number;
+  if (missingInstrumentFields) {
+    unwrap(await db.from("regulation_documents").update({
+      title: document.title, regulation_type: document.type, regulation_number: document.number, regulation_year: document.year,
+      issuing_authority: document.authority, official_url: document.category === "legislation" ? url : undefined,
+    }).eq("id", instrument.id).is("regulation_type", null).is("regulation_number", null).select("id"), "document_identity_refresh_failed");
+  }
   unwrap(await db.from("regulation_documents").update({ last_checked_at: observedAt })
-    .eq("id", instrument.id).select("id").single(), "document_refresh_failed");
+    .eq("id", instrument.id).lte("last_checked_at", observedAt).select("id"), "document_refresh_failed");
+
+  if (verification) {
+    unwrap(await db.from("regulation_documents").update({ status_verified_on: verification })
+      .eq("id", instrument.id).or(`status_verified_on.is.null,status_verified_on.lt.${verification}`).select("id"),
+    "document_verification_refresh_failed");
+  }
 
   for (const related of document.relationships) {
     const relatedUrl = related.href && approvedUrl(adapter, related.href, url)?.href;
@@ -174,7 +206,11 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
       target_document_id: forward ? instrument.id : target?.id,
       target_identifier: forward ? identity : target?.identity_key ?? relatedUrl ?? related.identifier,
       relationship_type: forward ?? related.type,
-      evidence_url: url, evidence_locator: related.locator,
+      evidence_url: url, evidence_locator: `${related.locator} — ${related.identifier}`,
+      affected_provisions: related.provisions?.length ? JSON.stringify(related.provisions)
+        : relationshipScope(related) === "partial" ? "Scope requires provision verification" : null,
+      effective_on: forward ? null : document.effectiveOn,
+      verification_status: "verified", verified_on: jakartaDate(observedAt),
     });
   }
 
@@ -276,6 +312,11 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
           if (kind === "REGULATION_DETAIL" || kind === "RELATED_REGULATION" || kind === "GUIDANCE_PAGE") counters.documents_failed++;
           errors.push({ code, url });
           if (db && run) {
+            if (/^(?:http_\d+|request_timeout|network_error|layout_unrecognized)$/.test(code)) {
+              const latest = await db.from("regulation_source_references").update({ last_checked_at: new Date().toISOString() })
+                .eq("source_id", id).eq("official_url", url);
+              if (latest.error) throw new CrawlFailure("source_check_timestamp_write_failed");
+            }
             const recorded = await db.from("regulation_processing_failures").upsert({
               failure_key: digest(`${run.id}\n${url}\n${code}`), run_id: run.id, error_code: code,
               stage: /^(storage_|stored_object_)/.test(code) ? "storage" : /pdf|download|body_too_large/.test(code) ? "download" : "discovery", summary: code,

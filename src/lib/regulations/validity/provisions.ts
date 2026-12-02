@@ -5,6 +5,8 @@ import { amendmentTitleReference, type ProvisionChange } from "./relationships";
 
 const date = "(\\d{1,2} [a-z]+ \\d{4})";
 const explicitStart = new RegExp(`\\bPeraturan (?:Menteri(?: [A-Z][a-z]+)?|Pemerintah|Presiden) ini mulai berlaku pada tanggal ${date}\\b`, "gi");
+const signedEnactment = new RegExp(`\\bDitetapkan di [^.!?]{1,80}? pada tanggal ${date}\\b`, "i");
+const signedExpiration = new RegExp(`\\bPeraturan (?:Menteri(?: [A-Z][a-z]+)?|Pemerintah|Presiden) ini berlaku sampai dengan tanggal ${date}\\b`, "i");
 const signedDate = new RegExp(`\\bDiundangkan di [^.!?]{1,80}? pada tanggal ${date}\\b`, "i");
 
 export function legalPdfEvidence(title: string, pages: PdfPage[], tablePages: number[]) {
@@ -26,6 +28,14 @@ export function legalPdfEvidence(title: string, pages: PdfPage[], tablePages: nu
   const text = body.join(" ");
   const pageAt = (index: number) => offsets.findLast((entry) => entry.start <= index)?.number;
   const promulgation = signedDate.exec(text);
+  const otherDates = ([
+    ["enactedOn", signedEnactment.exec(text)],
+    ["promulgatedOn", promulgation],
+    ["expiresOn", signedExpiration.exec(text)],
+  ] as const).flatMap(([field, match]) => {
+    const value = parseLegalDate(match?.[1]);
+    return match && value ? [{ field, value, page: pageAt(match.index), wording: match[0] }] : [];
+  });
   const starts = [...text.matchAll(explicitStart)].flatMap((match) => {
     const effectiveOn = parseLegalDate(match[1]);
     return effectiveOn ? [{ effectiveOn, page: pageAt(match.index), wording: match[0] }] : [];
@@ -64,5 +74,5 @@ export function legalPdfEvidence(title: string, pages: PdfPage[], tablePages: nu
     if (expiresOn) review.push({ operation: "expire", article: match[1], paragraph: match[2], expiresOn });
   }
   if (/\bKETENTUAN PERALIHAN\b/.test(text)) review.push({ operation: "transition" });
-  return { starts, relationships, review };
+  return { starts, otherDates, relationships, review };
 }

@@ -683,6 +683,65 @@ export type RegulationDatabase = {
           },
         ];
       };
+      regulation_status_observations: {
+        Row: {
+          document_id: string;
+          effective_on: string | null;
+          enacted_on: string | null;
+          expires_on: string | null;
+          normalized_status: string;
+          observed_at: string;
+          promulgated_on: string | null;
+          published_on: string | null;
+          raw_fields: Json;
+          relationships: Json;
+          reported_status: string | null;
+          source_reference_id: string;
+          updated_on: string | null;
+          verified_on: string | null;
+        };
+        Insert: {
+          document_id: string;
+          effective_on?: string | null;
+          enacted_on?: string | null;
+          expires_on?: string | null;
+          normalized_status: string;
+          observed_at: string;
+          promulgated_on?: string | null;
+          published_on?: string | null;
+          raw_fields: Json;
+          relationships: Json;
+          reported_status?: string | null;
+          source_reference_id: string;
+          updated_on?: string | null;
+          verified_on?: string | null;
+        };
+        Update: {
+          document_id?: string;
+          effective_on?: string | null;
+          enacted_on?: string | null;
+          expires_on?: string | null;
+          normalized_status?: string;
+          observed_at?: string;
+          promulgated_on?: string | null;
+          published_on?: string | null;
+          raw_fields?: Json;
+          relationships?: Json;
+          reported_status?: string | null;
+          source_reference_id?: string;
+          updated_on?: string | null;
+          verified_on?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "regulation_status_observation_document_id_source_reference_fkey";
+            columns: ["document_id", "source_reference_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_source_references";
+            referencedColumns: ["document_id", "id"];
+          },
+        ];
+      };
       regulation_sources: {
         Row: {
           base_url: string;
@@ -722,6 +781,10 @@ export type RegulationDatabase = {
       };
     };
     Views: {
+      regulation_latest_status_observations: {
+        Row: RegulationDatabase["public"]["Tables"]["regulation_status_observations"]["Row"];
+        Relationships: RegulationDatabase["public"]["Tables"]["regulation_status_observations"]["Relationships"];
+      };
       regulation_embedding_queue: {
         Row: RegulationDatabase["public"]["Tables"]["regulation_chunks"]["Row"];
         Relationships: RegulationDatabase["public"]["Tables"]["regulation_chunks"]["Relationships"];

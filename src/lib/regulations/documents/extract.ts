@@ -4,6 +4,7 @@ import { chunkEvidence, chunkerVersion, type CountTokens } from "./chunk";
 import { extractHtml } from "./extract-html";
 import { extractPdf } from "./extract-pdf";
 import { parseLegalPages } from "./legal";
+import { legalPdfEvidence } from "../validity/provisions";
 
 type Options = { count: CountTokens; limit: number; versionId?: string };
 const storageUrl = z.object({ finalUrl: z.url({ protocol: /^https$/ }) });
@@ -82,6 +83,7 @@ export async function extractRegulationOriginals(
         ocrPages: legal.ocrPages,
         tablePages: legal.tablePages,
         warnings,
+        legalEvidence: pdf && category === "legislation" ? legalPdfEvidence(title, pages, legal.tablePages) : null,
       };
 
       failure = "extraction_persistence_failed";

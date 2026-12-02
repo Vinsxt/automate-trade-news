@@ -16,6 +16,7 @@ export const bpk: SourceAdapter = {
     `${base}/Details/260195/permendag-no-23-tahun-2023`,
     `${base}/Details/230762/pmk-no-155pmk042022`,
     `${base}/Details/351348/permendag-no-15-tahun-2026`,
+    `${base}/Details/204854/permendag-no-19-tahun-2021`,
     `${base}/Jenis/2`,
   ],
   categories: ["legislation"],
