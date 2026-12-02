@@ -326,6 +326,8 @@ export type RegulationDatabase = {
       };
       regulation_ingestion_runs: {
         Row: {
+          checkpoint_revision: number;
+          crawl_checkpoint: Json | null;
           completed_at: string | null;
           documents_discovered: number;
           documents_downloaded: number;
@@ -341,6 +343,8 @@ export type RegulationDatabase = {
         };
         ComputedFields: never;
         Insert: {
+          checkpoint_revision?: number;
+          crawl_checkpoint?: Json | null;
           completed_at?: string | null;
           documents_discovered?: number;
           documents_downloaded?: number;
@@ -355,6 +359,8 @@ export type RegulationDatabase = {
           status?: string;
         };
         Update: {
+          checkpoint_revision?: number;
+          crawl_checkpoint?: Json | null;
           completed_at?: string | null;
           documents_discovered?: number;
           documents_downloaded?: number;

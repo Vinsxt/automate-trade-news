@@ -51,12 +51,12 @@ function read<T>(result: { data: T; error: unknown }, failure: string): T {
   return result.data;
 }
 
-function required<T>(row: T | null, failure: string): T {
-  if (row === null) throw new Error(failure);
+function required<T>(row: T, failure: string): NonNullable<T> {
+  if (row == null) throw new Error(failure);
   return row;
 }
 
-function readRow<T>(result: { data: T | null; error: unknown }, failure: string): T {
+function readRow<T>(result: { data: T; error: unknown }, failure: string): NonNullable<T> {
   return required(read(result, failure), failure);
 }
 

@@ -105,3 +105,6 @@ migrations and tests use the same database and roles.
 regulation-table subset of `supabase gen types --schema public` run against
 the applied local database. Refresh the subset when changing the regulation
 schema.
+
+The [crawler runbook](crawler.md) describes the separate migration that adds
+durable request progress and resume support to ingestion runs.

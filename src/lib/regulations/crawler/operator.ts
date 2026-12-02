@@ -1,0 +1,265 @@
+import { createHash } from "node:crypto";
+import { parseArgs } from "node:util";
+import { z } from "zod";
+import { createRegulationClient, createRegulationRepository, guidanceIdentity, legislationIdentity } from "../repository";
+import { bpk } from "./adapters/bpk";
+import { beacukai } from "./adapters/beacukai";
+import { kemendag } from "./adapters/kemendag";
+import { approvedUrl } from "./filters";
+import { crawlSource, initialProgress, progressSchema, type CrawlCandidate, type CrawlProgress } from "./index";
+import { CrawlFailure, type NetworkRequest } from "./transport";
+import { sourceIds, type LegalRelationship, type SourceAdapter } from "./types";
+
+const adapters = { bpk, djbc: beacukai, kemendag };
+const inverseRelationships: Partial<Record<LegalRelationship["type"], string>> = {
+  amended_by: "amends", revoked_by: "revokes", replaced_by: "replaces",
+};
+
+const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable() });
+const cliSchema = z.object({
+  source: z.enum(["all", ...sourceIds]).default("all"),
+  limit: z.coerce.number().int().min(1).max(20).default(20),
+  requests: z.coerce.number().int().min(1).max(200).default(120),
+  "delay-ms": z.coerce.number().int().min(2000).max(30_000).default(2000),
+  "timeout-ms": z.coerce.number().int().min(1000).max(30_000).default(15_000),
+  retries: z.coerce.number().int().min(0).max(3).default(2),
+  "dry-run": z.boolean().default(false),
+  topic: z.string().trim().min(2).max(100).regex(/^[\p{L}\p{N} .()/-]+$/u).optional(),
+  resume: z.uuid().optional(),
+  help: z.boolean().default(false),
+}).refine((options) => !options.resume || (!options["dry-run"] && options.source !== "all" && !options.topic),
+  "Resume requires one source and uses the saved topic");
+
+type WorkerOptions = z.infer<typeof cliSchema>;
+type WorkerEvent = (event: Record<string, unknown>) => void;
+type RegulationClient = ReturnType<typeof createRegulationClient>;
+type Run = Awaited<ReturnType<typeof openRun>>;
+type RunCounters = Pick<Run, "documents_discovered" | "documents_downloaded" | "documents_updated" | "documents_skipped" | "documents_failed">;
+
+export function parseRegulationArgs(args: string[]) {
+  const { values } = parseArgs({ args, options: {
+    source: { type: "string" }, limit: { type: "string" }, requests: { type: "string" },
+    "delay-ms": { type: "string" }, "timeout-ms": { type: "string" }, retries: { type: "string" },
+    "dry-run": { type: "boolean" }, topic: { type: "string" }, resume: { type: "string" }, help: { type: "boolean" },
+  } });
+  return cliSchema.parse(values);
+}
+
+function unwrap<T>(response: { data: T; error: unknown }, code: string): NonNullable<T> {
+  if (response.error || response.data == null) throw new CrawlFailure(code);
+  return response.data;
+}
+
+async function openRun(db: RegulationClient, adapter: SourceAdapter, options: WorkerOptions) {
+  if (options.resume) {
+    const run = unwrap(await db.from("regulation_ingestion_runs").select().eq("id", options.resume)
+      .eq("source_id", adapter.id).maybeSingle(), "resume_run_missing");
+    if (run.status === "succeeded" || !run.crawl_checkpoint) throw new CrawlFailure("resume_not_available");
+    return run;
+  }
+  return unwrap(await db.from("regulation_ingestion_runs").insert({
+    source_id: adapter.id,
+    crawl_checkpoint: { frontier: initialProgress(adapter, options.topic), topic: options.topic ?? null },
+  }).select().single(), "run_creation_failed");
+}
+
+function digest(value: string | Buffer) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, candidate: CrawlCandidate) {
+  const repo = createRegulationRepository(db);
+  const { document, url, pdfUrl } = candidate;
+  let identity: string;
+  if (document.category === "legislation") {
+    if (!document.authority || !document.type || !document.number || !document.year) {
+      throw new CrawlFailure("document_identity_missing");
+    }
+    identity = legislationIdentity(document.authority, document.type, document.number, document.year);
+  } else {
+    identity = guidanceIdentity(url);
+  }
+
+  const current = unwrap(await db.from("regulation_sources").select("enabled").eq("id", adapter.id).single(),
+    "source_lookup_failed");
+  if (!current.enabled) throw new CrawlFailure("source_disabled");
+  const observedAt = new Date().toISOString();
+  const raw = { ...document.raw, related: document.relationships, attachment_urls: candidate.pdfUrls };
+  const instrument = await repo.registerDocument({
+    identity_key: identity, title: document.title, category: document.category, regulation_type: document.type,
+    regulation_number: document.number, regulation_year: document.year, issuing_authority: document.authority,
+    subject: document.subject, official_url: url, official_pdf_url: pdfUrl,
+    enacted_on: document.enactedOn, promulgated_on: document.promulgatedOn, effective_on: document.effectiveOn,
+    official_legal_status: document.legalStatus, raw_metadata: document.raw,
+  });
+  const externalId = adapter.id === "bpk" ? /^\/details\/(\d+)(?:\/|$)/i.exec(new URL(url).pathname)?.[1] : undefined;
+  const reference = await repo.attachSource({
+    document_id: instrument.id, source_id: adapter.id, official_url: url,
+    official_pdf_url: pdfUrl, external_id: externalId, raw_metadata: raw,
+  });
+  unwrap(await db.from("regulation_source_references").update({
+    last_checked_at: observedAt, official_pdf_url: pdfUrl ?? null, raw_metadata: raw,
+  }).eq("id", reference.id).select("id").single(), "reference_refresh_failed");
+  unwrap(await db.from("regulation_documents").update({ last_checked_at: observedAt })
+    .eq("id", instrument.id).select("id").single(), "document_refresh_failed");
+
+  for (const related of document.relationships) {
+    const relatedUrl = related.href && approvedUrl(adapter, related.href, url)?.href;
+    if (relatedUrl === url) continue;
+    let target: { id: string; identity_key: string } | null = null;
+    if (relatedUrl) {
+      const found = await db.from("regulation_source_references").select("document_id")
+        .eq("source_id", adapter.id).eq("official_url", relatedUrl).maybeSingle();
+      if (found.error) throw new CrawlFailure("related_document_lookup_failed");
+      if (found.data) {
+        target = unwrap(await db.from("regulation_documents").select("id,identity_key")
+          .eq("id", found.data.document_id).single(), "related_document_lookup_failed");
+      }
+    }
+    if (target?.id === instrument.id) continue;
+    const forward = inverseRelationships[related.type];
+    if (forward && !target) continue;
+    await repo.attachRelationship({
+      source_document_id: forward ? target!.id : instrument.id,
+      target_document_id: forward ? instrument.id : target?.id,
+      target_identifier: forward ? identity : target?.identity_key ?? relatedUrl ?? related.identifier,
+      relationship_type: forward ?? related.type,
+      evidence_url: url, evidence_locator: related.locator,
+    });
+  }
+
+  const original = await candidate.readOriginal();
+  if (!original) return "skipped";
+  const hashes = unwrap(await db.from("regulation_document_versions").select("content_sha256")
+    .eq("document_id", instrument.id).order("downloaded_at", { ascending: false }).limit(1), "version_lookup_failed");
+  const version = await repo.storeOriginal({ documentId: instrument.id, sourceReferenceId: reference.id, ...original });
+  return hashes[0] && hashes[0].content_sha256 !== version.content_sha256 ? "updated" : "downloaded";
+}
+
+export async function runRegulations(options: WorkerOptions, report: WorkerEvent, dependencies: {
+  db?: RegulationClient;
+  network?: NetworkRequest;
+  approvedSources?: string;
+} = {}) {
+  const approved = new Set(z.array(z.enum(sourceIds)).parse(
+    (dependencies.approvedSources ?? process.env.REGULATIONS_APPROVED_SOURCES ?? "bpk").split(",").map((source) => source.trim()),
+  ));
+  const dryRun = options["dry-run"];
+  const db = dryRun ? undefined : dependencies.db ?? createRegulationClient();
+  const enabled = db ? new Set(unwrap(await db.from("regulation_sources").select("id").eq("enabled", true),
+    "enabled_sources_unavailable").map((item) => item.id)) : approved;
+  if (options.source !== "all" && (!approved.has(options.source) || !enabled.has(options.source))) {
+    report({ event: "source_rejected", source: options.source, code: "source_not_enabled_or_approved" });
+    return false;
+  }
+  const sources = (options.source === "all" ? sourceIds : [options.source]).filter((id) => approved.has(id) && enabled.has(id));
+  if (!sources.length) {
+    report({ event: "source_rejected", code: "no_enabled_sources" });
+    return false;
+  }
+
+  let successful = true;
+  for (const id of sources) {
+    const adapter = adapters[id];
+    let run: Run | undefined;
+    let revision = 0;
+    let frontier = initialProgress(adapter, options.topic);
+    let topic = options.topic;
+    const counters: RunCounters = {
+      documents_discovered: 0, documents_downloaded: 0, documents_updated: 0, documents_skipped: 0, documents_failed: 0,
+    };
+    const errors: { code: string; url: string }[] = [];
+
+    async function checkpoint(status: "running" | "succeeded" | "failed" | "partial" = "running") {
+      if (!db || !run) return;
+      unwrap(await db.from("regulation_ingestion_runs").update({
+        ...counters, checkpoint_revision: revision + 1, status,
+        completed_at: status === "running" ? null : new Date().toISOString(),
+        crawl_checkpoint: { frontier, topic: topic ?? null }, error_summaries: errors.slice(-20),
+      }).eq("id", run.id).eq("checkpoint_revision", revision).select("id").maybeSingle(), "checkpoint_write_failed");
+      revision++;
+    }
+
+    async function saveProgress(progress: CrawlProgress) {
+      frontier = progress;
+      await checkpoint();
+    }
+
+    try {
+      if (db) {
+        run = await openRun(db, adapter, options);
+        revision = run.checkpoint_revision;
+        const saved = checkpointSchema.parse(run.crawl_checkpoint);
+        frontier = saved.frontier;
+        topic = saved.topic ?? undefined;
+        for (const key of Object.keys(counters) as (keyof RunCounters)[]) counters[key] = run[key];
+        const previousErrors = z.array(z.object({ code: z.string(), url: z.string() })).safeParse(run.error_summaries);
+        if (previousErrors.success) errors.push(...previousErrors.data);
+        await checkpoint();
+        unwrap(await db.from("regulation_sources").update({ last_attempted_crawl_at: new Date().toISOString() })
+          .eq("id", id).select("id").single(), "source_refresh_failed");
+      }
+      report({ event: "crawl_started", source: id, runId: run?.id, dryRun });
+
+      const result = await crawlSource(adapter, {
+        requestLimit: options.requests, documentLimit: options.limit, delayMs: options["delay-ms"],
+        timeoutMs: options["timeout-ms"], retries: options.retries, topic, progress: frontier, network: dependencies.network,
+        onProgress: saveProgress,
+        report: (event) => report({ event: event.code, source: id, ...event }),
+        onDocument: async (candidate) => {
+          report({ event: "candidate", source: id, url: candidate.url, title: candidate.document.title.slice(0, 240),
+            category: candidate.document.category, pdfUrls: candidate.pdfUrls, related: candidate.document.relationships.length });
+          if (db) {
+            const outcome = await storeCandidate(db, adapter, candidate).catch((error: unknown) => {
+              if (error instanceof CrawlFailure) throw error;
+              throw new CrawlFailure("document_persistence_failed", true);
+            });
+            if (outcome === "skipped") counters.documents_skipped++;
+            else {
+              counters.documents_downloaded++;
+              if (outcome === "updated") counters.documents_updated++;
+            }
+          }
+          counters.documents_discovered++;
+        },
+        onFailure: async ({ url, code, kind }) => {
+          if (kind === "REGULATION_DETAIL" || kind === "RELATED_REGULATION" || kind === "GUIDANCE_PAGE") counters.documents_failed++;
+          errors.push({ code, url });
+          if (db && run) {
+            const recorded = await db.from("regulation_processing_failures").upsert({
+              failure_key: digest(`${run.id}\n${url}\n${code}`), run_id: run.id, error_code: code,
+              stage: code.includes("pdf") ? "download" : "discovery", summary: code,
+              needs_manual_review: code === "document_identity_missing" || code === "document_layout_unrecognized",
+            }, { onConflict: "failure_key", ignoreDuplicates: true });
+            if (recorded.error) throw new CrawlFailure("failure_record_write_failed");
+          }
+        },
+      });
+      frontier = result.progress;
+      const bounded = result.stopReason === "request_limit" || result.stopReason === "document_limit";
+      const ok = !result.failed && (!result.stopReason || bounded);
+      if (!ok && result.stopReason) errors.push({ code: result.stopReason, url: adapter.seeds[0] });
+      if (!ok) successful = false;
+      await checkpoint(ok && frontier.pending.length === 0 ? "succeeded" : "partial");
+      if (db) {
+        unwrap(await db.from("regulation_sources").update({
+          health: ok ? "healthy" : result.stopReason === "source_access_denied" ? "blocked" : "degraded",
+          ...(ok ? { last_successful_crawl_at: new Date().toISOString() } : {}),
+        }).eq("id", id).select("id").single(), "source_refresh_failed");
+      }
+      report({ event: "crawl_finished", source: id, runId: run?.id, dryRun, candidates: result.candidates,
+        requests: result.requests, failed: result.failed, pending: frontier.pending.length, stopReason: result.stopReason, ...counters });
+    } catch (error) {
+      successful = false;
+      const code = error instanceof CrawlFailure ? error.code : "source_run_failed";
+      errors.push({ code, url: adapter.seeds[0] });
+      try {
+        await checkpoint("failed");
+      } catch {
+        report({ event: "checkpoint_failed", source: id, runId: run?.id });
+      }
+      report({ event: "crawl_failed", source: id, runId: run?.id, code });
+    }
+  }
+  return successful;
+}

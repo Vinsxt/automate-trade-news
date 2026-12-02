@@ -21,6 +21,7 @@ export type CrawlCandidate = {
   url: string;
   document: DiscoveredDocument;
   pdfUrl?: string;
+  pdfUrls: string[];
   readOriginal(): Promise<{ bytes: Buffer; mimeType: "application/pdf" | "text/html"; sourceUpdatedAt?: string } | undefined>;
 };
 export type CrawlEvent = (details: { url: string; code: string; kind: CrawlJob["kind"]; retries?: number }) => void;
@@ -76,6 +77,13 @@ function dateHeader(value: string | string[] | undefined) {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : undefined;
 }
 
+function matchesTopic(document: DiscoveredDocument, topic?: string) {
+  if (!topic) return true;
+  const text = [document.title, document.subject, document.description, document.guidance, document.number]
+    .filter(Boolean).join(" ").toLowerCase();
+  return topic.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+}
+
 export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits & {
   documentLimit: number;
   topic?: string;
@@ -104,7 +112,7 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
   const queue = await RequestQueue.open(`regulations-${adapter.id}`, { config: configuration });
 
   async function enqueue(job: CrawlJob, base?: string) {
-    if (job.depth > 4 || pending.size >= 400 || seen.size >= 2000) return;
+    if (job.depth > 4 || pending.size >= 400 || pending.size + seen.size >= 2000) return;
     const next = normalizedJob(adapter, job, base);
     if (!next || pending.has(next.key) || seen.has(next.key)) return;
     await queue.addRequest({ url: next.job.url, uniqueKey: next.key, userData: next.job });
@@ -209,16 +217,20 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
       }
       const { links, document } = adapter.inspect($, response.finalUrl, landed.job.kind);
       options.report?.({ url: landed.job.url, kind: landed.job.kind, code: "page_read" });
+      const related = landed.job.kind === "RELATED_REGULATION";
+      const relevant = document && adapter.categories.includes(document.category) &&
+        isRelevant(document, related) && (related || matchesTopic(document, options.topic));
 
       for (const link of links) {
+        if (link.kind === "RELATED_REGULATION" && !relevant) continue;
         await enqueue({ url: link.href, kind: link.kind, depth: job.depth + 1 }, landed.job.url);
       }
 
-      if (document && adapter.categories.includes(document.category) &&
-          !candidates.has(landed.key) && isRelevant(document, landed.job.kind === "RELATED_REGULATION")) {
-        const pdfUrl = document.pdfLinks.flatMap((href) => approvedUrl(adapter, href, landed.job.url, "pdf")?.href ?? [])[0];
+      if (document && relevant && !candidates.has(landed.key)) {
+        const pdfUrls = [...new Set(document.pdfLinks.flatMap((href) => approvedUrl(adapter, href, landed.job.url, "pdf")?.href ?? []))];
+        const [pdfUrl] = pdfUrls;
         const candidate: CrawlCandidate = {
-          url: landed.job.url, document, pdfUrl,
+          url: landed.job.url, document, pdfUrl, pdfUrls,
           async readOriginal() {
             if (pdfUrl) {
               const download = await transport.downloadPdf(pdfUrl, landed.job.url);
@@ -241,7 +253,7 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
         await fail(job, "document_layout_unrecognized");
         return;
       }
-      if (landed.key !== request.uniqueKey) {
+      if (landed.key !== request.uniqueKey && (pending.has(landed.key) || pending.size + seen.size < 2000)) {
         seen.add(landed.key);
         pending.delete(landed.key);
       }
