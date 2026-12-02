@@ -3,6 +3,10 @@
 import { ArrowRight, ClipboardList, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { blankPlan, coffeeBudget, coffeeNextStep, coffeeSources, planSchema, type CoffeePlan } from "@/lib/export-plan/coffee";
+import { destinationWithArticle } from "@/lib/trade/coffee-comparison";
+import { FreightQuoteReview } from "./freight-quote-review";
+import { BuyerOfferReview } from "./buyer-offer-review";
+import { ShipmentReadiness } from "./shipment-readiness";
 
 const storageKey = "trade:first-export-plan:090111:v1";
 const rupiah = new Intl.NumberFormat("en-ID", { maximumFractionDigits: 2 });
@@ -34,8 +38,9 @@ function Amount({ label, value, onChange }: { label: string; value: string; onCh
   </label>;
 }
 
-export function FirstExportPlan({ destinations, selected, period }: {
+export function FirstExportPlan({ destinations, selected, period, scenario }: {
   destinations: Destination[]; selected?: string; period?: string;
+  scenario?: Pick<CoffeePlan, "shipment" | "buyer">;
 }) {
   const [plan, setPlan] = useState<CoffeePlan | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -68,19 +73,23 @@ export function FirstExportPlan({ destinations, selected, period }: {
     } catch {
       setSaveFailed(true);
     }
-    if (saved && destinations.some(item => item.id === saved.destination) && (!selected || selected === saved.destination)) {
+    if (saved && (!saved.destination || destinations.some(item => item.id === saved.destination)) &&
+        (!selected || selected === saved.destination)) {
       setPlan(saved);
     } else {
-      setPlan({ ...blankPlan, destination: selected ?? "" });
+      setPlan({ ...blankPlan, ...scenario, destination: selected ?? "" });
     }
   }
 
+  const selectedMarket = scenario && destinations.find(item => item.id === selected);
   if (!plan) return <section id="first-export-plan" className="surface scroll-mt-6 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6" aria-labelledby="plan-title">
     <div className="flex items-start gap-3">
       <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-light text-brand-strong"><ClipboardList size={19} aria-hidden="true" /></span>
       <div className="space-y-1">
         <h2 id="plan-title" className="section-title">First Export Plan</h2>
-        <p className="text-sm text-secondary">Pick a destination and find your next step.</p>
+        <p className="text-sm text-secondary">{selectedMarket
+          ? `Continue planning your shipment to ${destinationWithArticle(selectedMarket.id, selectedMarket.name)}.`
+          : "Pick a destination and find your next step."}</p>
       </div>
     </div>
     <button className="action-primary inline-flex items-center gap-2" type="button" onClick={start}>
@@ -92,10 +101,11 @@ export function FirstExportPlan({ destinations, selected, period }: {
   const step = coffeeNextStep(plan);
   const [title, description] = guidance[step];
   const budget = coffeeBudget(plan);
+  const shipmentKey = JSON.stringify([plan.destination, plan.shipment, plan.size]);
   const shipment = plan.shipment === "sample" ? "Sample" : plan.shipment === "order" ? "Commercial order" : "[Sample or commercial order]";
   const buyerBrief = `Indonesian green coffee | ${destination?.name ?? "[Destination]"}
 Shipment: ${shipment}
-Origin and grade: [Region, variety, grade and processing method]
+Origin and grade: [Region, variety and processing method]${plan.grade ? ` · ${plan.grade}` : " · [Grade]"}
 Available quantity: ${plan.capacity ? `${plan.capacity} kg` : "[Confirm kg]"}
 Proposed shipment: ${plan.size ? `${plan.size} kg net` : "[Confirm net weight]"}
 Lead time: [Confirm date or lead time]
@@ -114,7 +124,9 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
     const reset = key === "destination" || key === "shipment" || key === "size";
     save({
       ...plan!,
-      ...(reset ? { checks: false, revenue: "", costs: "", earlyCosts: "", advance: "" } : {}),
+      ...(reset ? { checks: false, revenue: "", costs: "", earlyCosts: "", advance: "", freight: undefined, cashAvailable: undefined } : {}),
+      ...(reset || key === "revenue" || key === "advance" || key === "buyer" && value !== "yes"
+        ? { buyerTerms: undefined } : {}),
       ...(key === "destination" ? { buyer: "" as const } : {}),
       [key]: value,
     });
@@ -135,7 +147,7 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
       <p className="text-xs text-secondary">{saveFailed ? "Device storage is unavailable." : "Draft stays in this browser."}</p>
     </header>
     <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
-      <fieldset className="min-w-0 space-y-3">
+      <fieldset id="export-plan-shipment" tabIndex={-1} className="min-w-0 scroll-mt-6 space-y-3">
         <legend className="mb-2 font-semibold">Your shipment</legend>
         <label className="block text-sm font-medium">Destination
           <select className={field} value={plan.destination} onChange={e => update("destination", e.target.value)}>
@@ -160,6 +172,10 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
           </label>
           <Amount label="Available to supply (kg)" value={plan.capacity} onChange={value => update("capacity", value)} />
           <Amount label="Planned shipment (kg)" value={plan.size} onChange={value => update("size", value)} />
+          <label className="block text-sm font-medium">Planned coffee grade
+            <input className={`${field} bg-none px-3`} value={plan.grade ?? ""} maxLength={80}
+              onChange={event => update("grade", event.target.value)} />
+          </label>
         </div>
       </fieldset>
       <div className="self-start rounded-xl border border-line bg-brand-light p-4 sm:p-5">
@@ -216,11 +232,19 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
     <details id="export-plan-budget" className="scroll-mt-6 border-t border-line pt-2" ref={budgetPanel}>
       <summary className="min-h-11 cursor-pointer py-2 font-semibold">Shipment budget and profit estimate <span className="ml-2 text-xs font-normal text-secondary">Optional · IDR</span></summary>
       <p className="mb-3 text-sm text-secondary">Use your quote and agreed delivery and payment terms. Enter only documented costs your business must pay. Include an official charge only when it applies to this shipment and you’ve confirmed it with the relevant authority. Leave unknown amounts blank.</p>
+      <FreightQuoteReview key={`freight:${shipmentKey}`}
+        applied={plan.freight} hasManualCosts={Boolean(plan.costs.trim() || plan.earlyCosts.trim())}
+        onApply={freight => save({ ...plan, freight })} />
+      <BuyerOfferReview key={`offer:${shipmentKey}`}
+        plan={plan} onApply={details => save({ ...plan, ...details, buyer: "yes" })} />
+      {plan.freight && <p className="mb-3 text-sm text-secondary">
+        Your budget includes the confirmed freight charges. Use the other-cost fields for amounts outside this quote.
+      </p>}
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="sr-only">Estimated amounts in Indonesian rupiah</legend>
         <Amount label="Total buyer payment (IDR)" value={plan.revenue} onChange={value => update("revenue", value)} />
-        <Amount label="Total documented costs you pay (IDR)" value={plan.costs} onChange={value => update("costs", value)} />
-        <Amount label="Costs due before the final payment (IDR)" value={plan.earlyCosts} onChange={value => update("earlyCosts", value)} />
+        <Amount label={plan.freight ? "Other documented costs you pay (IDR)" : "Total documented costs you pay (IDR)"} value={plan.costs} onChange={value => update("costs", value)} />
+        <Amount label={plan.freight ? "Other costs due before the final payment (IDR)" : "Costs due before the final payment (IDR)"} value={plan.earlyCosts} onChange={value => update("earlyCosts", value)} />
         <Amount label="Buyer advance available before those costs (IDR)" value={plan.advance} onChange={value => update("advance", value)} />
       </fieldset>
       {budget.invalid && <p className="mt-3 text-sm text-ink" role="alert">Early costs and the advance must fit within their respective totals.</p>}
@@ -242,5 +266,6 @@ Please itemize the charges and exclusions, and confirm transit time, customs han
       </details>
       <p className="text-xs text-secondary"><Source href={coffeeSources.payment}>Trade payment and working capital guide</Source>{" · "}<Source href={coffeeSources.customs}>Bea Cukai export procedure</Source></p>
     </details>
+    <ShipmentReadiness key={`readiness:${shipmentKey}`} plan={plan} onCashAvailable={value => update("cashAvailable", value)} />
   </section>;
 }

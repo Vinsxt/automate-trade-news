@@ -13,9 +13,24 @@ products in the catalog and uses Indonesian goods exports from
   inspect values and weights in the corresponding data table.
 - Use the green coffee outlook to review BPS-based findings and the source period.
   Return validated, cached Gemini selections or a deterministic summary.
+- Compare two green coffee destinations in the latest common complete year.
+  Show BPS exports from Indonesia and destination-reported UN Comtrade imports
+  from all suppliers as separate measures. If the sources lack a common year,
+  show the latest complete BPS year and mark missing values. Use shipment type
+  and buyer contact to suggest one next action, then carry the selected
+  destination and scenario into the First Export Plan.
 - On green coffee, use the [First Export Plan](first-export-plan.md) to prepare a
   specific shipment, verify requirements with the relevant authorities, and
   estimate costs using seller inputs. Save one draft in the current browser.
+- Review one pasted freight quote in the green coffee budget. Show the
+  original wording beside potential charges and exclusions, suggest a
+  follow-up, and add only confirmed IDR totals and payment timing.
+- Check one pasted buyer offer against the green coffee plan and freight
+  quote. Show source wording, flag differences, and offer one clarification.
+  Use confirmed buyer amounts and existing costs to preview the budget.
+- Review fulfillment, funding, and outstanding verifications before
+  committing to a green coffee shipment. Compare available cash with the
+  budget estimate and suggest one action linked to the relevant step.
 
 ## Definitions and release criteria
 

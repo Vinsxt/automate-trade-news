@@ -3,7 +3,10 @@ import { fallbackCoffeeOutlook, traceCoffeeOutlook, type coffeeOutlookEvidence }
 
 type Evidence = ReturnType<typeof coffeeOutlookEvidence> & { start?: number };
 
-export type CoffeeAnalysisInput = { evidence: Evidence; snapshot: string; allowGenerate: boolean };
+export type CoffeeAnalysisInput = { evidence: Evidence; snapshot: string; allowGenerate: boolean; fallbackSections?: string[] };
+type CoffeeReservationInput = Pick<CoffeeAnalysisInput, "snapshot" | "allowGenerate"> & {
+  evidence: Pick<Evidence, "model" | "promptVersion" | "key">;
+};
 export type CoffeeAnalysisResponse = { ids: string[]; sections: string[] };
 type SavedAnalysis = { response: CoffeeAnalysisResponse; generatedAt: string; coverage: string };
 type Reservation = { state: "reserved"; attemptId: string } | { state: "running" | "ready" | "unavailable" };
@@ -19,7 +22,7 @@ export type CoffeeAnalysisView = {
 export interface CoffeeAnalysisStore {
   find(key: string): Promise<SavedAnalysis | null>;
   previous(end: number, key: string): Promise<SavedAnalysis | null>;
-  reserve(input: CoffeeAnalysisInput): Promise<Reservation>;
+  reserve(input: CoffeeReservationInput): Promise<Reservation>;
   save(key: string, input: CoffeeAnalysisInput, response: CoffeeAnalysisResponse): Promise<SavedAnalysis>;
   finish(attemptId: string, status: AttemptStatus): Promise<void>;
 }
@@ -38,6 +41,7 @@ export async function resolveCoffeeAnalysis(
     generatedAt: saved.generatedAt, coverage: saved.coverage,
   });
   const fallback = async (): Promise<CoffeeAnalysisView> => {
+    if (input.fallbackSections) return { state: "data", sections: input.fallbackSections, coverage: period, generatedAt: null };
     const prior = await store.previous(end, key).catch(() => null);
     return prior ? {
       state: "outdated", sections: prior.response.sections, generatedAt: prior.generatedAt, coverage: prior.coverage,

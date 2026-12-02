@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { FirstExportPlan } from "@/components/first-export-plan";
+import { CoffeeMarketComparison } from "@/components/coffee-market-comparison";
 import { AiAnalysisPanel } from "@/components/ai-analysis-panel";
 import { LazyImportValueChart } from "@/components/lazy-import-value-chart";
 import { RankingShell, SnapshotDate, formatNumber } from "@/components/ranking-shell";
@@ -14,19 +15,28 @@ import { bpsCoffeeEvidence } from "@/lib/bps/coffee";
 import { EXPLANATION_MODEL } from "@/lib/trade/ranked-explanation";
 import { fallbackCoffeeOutlook } from "@/lib/trade/coffee-outlook";
 import { PRODUCTS } from "@/lib/trade/cohort";
+import { coffeeComparisonMarkets, planBuyerChoice, REPORTER_MARKETS, shipmentChoice } from "@/lib/trade/coffee-comparison";
+import { readRankedImportSeries, readRankedRelease } from "@/lib/trade/ranked-reader";
 
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const compactDollars = new Intl.NumberFormat("en-US", {
   style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1,
 });
 const display = (value: number | null, formatter: Intl.NumberFormat) => value === null ? "—" : formatter.format(value);
-const legacyMarkets: Record<string, string> = {
-  "36": "AU", "156": "CN", "276": "DE", "392": "JP", "528": "NL",
-  "699": "IN", "702": "SG", "784": "AE", "826": "GB", "842": "US",
-};
 const columns = ["Destination", "FOB value (USD)", "Net weight (kg)", "Value change"];
 const cell = "px-3 py-2.5";
 type Props = PageProps<"/mulai/[hs6]">;
+
+async function CoffeeComparison({ product, snapshot, preferred }: {
+  product: BpsProduct; snapshot: string; preferred: string[];
+}) {
+  const published = await readRankedRelease("090111").then(async release => release && ({
+    series: await readRankedImportSeries(release.id), publishedAt: release.publishedAt,
+  })).catch(() => null);
+  const markets = coffeeComparisonMarkets(product, published?.series ?? new Map(), preferred);
+  if (markets.length < 2) return null;
+  return <CoffeeMarketComparison markets={markets} snapshot={snapshot} importPublishedAt={published?.publishedAt} />;
+}
 
 function History({ product, markets }: { product: BpsProduct; markets: string[] }) {
   const names = markets.map(id => product.countries[id]);
@@ -107,8 +117,12 @@ async function Research({ params, searchParams }: Props) {
   const sort = (query.sort ?? "value") as BpsSort;
   const { periods, destinations, comparable } = compareExportPeriods(product, year, sort);
   const markets = [...new Set([query.market, query.compare].filter((id): id is string => typeof id === "string" && Boolean(id))
-    .map(id => legacyMarkets[id] ?? id))];
+    .map(id => REPORTER_MARKETS[id] ?? id))];
   const validMarkets = markets.filter(id => Object.hasOwn(product.countries, id));
+  const planShipment = shipmentChoice.safeParse(query.planShipment);
+  const planBuyer = planBuyerChoice.safeParse(query.planBuyer);
+  const scenario = isCoffee && validMarkets[0] && planShipment.success && planBuyer.success
+    ? { shipment: planShipment.data, buyer: planBuyer.data } : undefined;
   const last = periods.at(-1);
   const earlierRelease = Boolean(snapshot && snapshot !== release.id);
   const newParams = (market: string) => new URLSearchParams({ snapshot: release.id, year, sort, market });
@@ -169,7 +183,12 @@ async function Research({ params, searchParams }: Props) {
       </ol>
       <a className="inline-flex min-h-11 items-center text-sm font-semibold underline" href="#destinations">See all destinations</a>
     </section>}
-    {isCoffee && <FirstExportPlan key={validMarkets[0] ?? "all"} selected={validMarkets[0]}
+    {isCoffee && <Suspense fallback={<p role="status" className="text-sm text-secondary">Loading market comparison…</p>}>
+      <CoffeeComparison key={`${release.id}:${validMarkets.join(",")}`} product={product} snapshot={release.id}
+        preferred={[...validMarkets, ...leaders.map(row => row.id)]} />
+    </Suspense>}
+    {isCoffee && <FirstExportPlan key={`${validMarkets[0] ?? "all"}:${scenario?.shipment ?? ""}:${scenario?.buyer ?? ""}`}
+      selected={validMarkets[0]} scenario={scenario}
       period={last ? (periods[0] === last ? formatBpsMonth(last) : `${formatBpsMonth(periods[0])}–${formatBpsMonth(last)}`) : undefined}
       destinations={displayedCountries.map(([id, name]) => {
         const value = coffeeValues.get(id);

@@ -14,3 +14,49 @@ The green coffee pilot starts from an existing BPS destination and helps sellers
 
 The regulatory references were reviewed on November 29, 2026. Follow the
 linked authorities for the current requirements before booking a shipment.
+
+## Review a freight quote
+
+Paste a text quote in the shipment budget. The browser flags possible charges,
+quoted totals, exclusions, and timing terms and shows the original lines.
+Gemini can prioritize one follow-up using only line numbers and anonymous
+categories. The same review works with a deterministic priority when Gemini or
+the shared quota is unavailable.
+
+Confirm the line total in IDR, who pays it, and when it is due before applying
+charges. Convert foreign-currency amounts separately and confirm totals for
+per-unit rates. Exclusions and subtotals stay out of the budget until confirmed
+as individual documented charges. Existing manual costs can remain as
+other costs. The plan saves the applied freight totals and any confirmed
+trade term and arrival date. The pasted quote and per-line review clear when
+the page is reloaded or the shipment changes.
+
+## Check a buyer offer
+
+Paste one email or purchase order in the shipment budget. Review the original
+grade, quantity, pricing, delivery, and payment wording beside the editable
+fields. Confirm the currency, full order total, and any ambiguous dates
+manually. A freight quote can carry a confirmed trade term and arrival date
+for this comparison.
+
+Differences in grade, quantity, trade term, or requested arrival block applying
+the offer to the budget. Confirm which costs still precede the new balance
+before using the cash estimate. Apply the confirmed IDR buyer total and
+advance when ready. The raw offer stays in browser memory. Gemini receives
+anonymous issue codes and can prioritize one question to ask the buyer.
+
+## Check shipment readiness
+
+Open the readiness check at the end of the plan. It compares the recorded
+shipment, stock, buyer terms, freight quote, budget, and requirements check.
+Use the issue links to return to the relevant step. Applying a freight quote
+can record that you reviewed its exclusions. Applying a buyer offer records
+the confirmed terms for later comparisons.
+
+Enter the cash available for this shipment. The budget already accounts for
+the buyer advance, and the shortfall is the remaining cash needed minus cash
+available, with a floor of zero. When any amount is unknown, the review shows
+what to fill in. Gemini can prioritize one open issue from anonymous codes,
+and the browser drafts an advance question when the selected issue is a cash
+shortfall. The checklist records your confirmations. Authorities determine
+shipment clearance.
