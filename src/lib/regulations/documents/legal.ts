@@ -20,12 +20,12 @@ export type EvidenceSection = {
   links?: { title: string; url: string }[];
 };
 
-const article = /^(?:Pasal|PASAL|pasal)\s+(\d+(?:\s?[A-Z]{1,3}(?![A-Za-z]))?|[IVXLCDM]+)(?=\s|$)(?!\s+(?:ayat|AYAT|huruf|HURUF|angka|ANGKA)\b)(?:\s+(?=[A-Z(]).*)?$/;
+const article = /^(?:Pasal|PASAL|pasal)\s+(\d+(?:[A-Z]{1,3}|\s[A-Z](?![A-Za-z]))?|[IVXLCDM]+)(?=\s|$)(?!\s+(?:ayat|Ayat|AYAT|huruf|Huruf|HURUF|angka|Angka|ANGKA)\b)(?:\s+(?=[A-Z(]).*)?$/;
 const chapter = /^BAB\s*[IVXLCDM\d]+\b/i;
 const annex = /^LAMPIRAN(?:\s+[IVXLCDM\d]+)?(?:\s+(?=PERATURAN|KEPUTUSAN).*)?$/i;
 const section = /^(?:Bagian\s+\w+|Paragraf\s+\d+|Ketentuan (?:Peralihan|Penutup)|Penjelasan(?:\s+(?:Umum|Pasal Demi Pasal))?)$/i;
 const numbered = /^((?:ayat\s+)?\(\s*\d+[a-z]?\s*\)|(?:huruf\s+)?[a-z]\.\s|(?:angka\s+)?\d+[a-z]?\.\s)/i;
-const marginNumber = /^(?:[-–]\s*\d+\s*[-–]|\d+)$/;
+const marginNumber = /^[-–]\s*\d+\s*[-–]$/;
 const tableHeader = /\b(?:pos tarif|kode\s+h\.?s\.?|hs\s*code|uraian barang)\b/i;
 const hs = /\b(?:\d{4}(?:\.\d{2}){1,3}|\d{2}\.\d{2}(?:\.\d{2}){0,3})\b/;
 
@@ -66,7 +66,7 @@ export function parseLegalPages(pages: PdfPage[]) {
     for (const [i, line] of page.lines.entries()) {
       const text = cleanText(line.text);
       const margin = i === 0 || i === page.lines.length - 1;
-      if (!text || (margin && ((marginNumber.test(text) && page.lines.length >= 3) || (recurring.get(line.text) ?? 0) >= 2))) continue;
+      if (!text || (margin && (((marginNumber.test(text) || text === String(page.number)) && page.lines.length >= 3) || (recurring.get(line.text) ?? 0) >= 2))) continue;
       const articleNumber = article.exec(text)?.[1];
       if (annex.test(text)) next({ annex: text, heading: text });
       else if (chapter.test(text)) {

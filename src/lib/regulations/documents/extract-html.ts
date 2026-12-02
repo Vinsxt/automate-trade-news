@@ -32,7 +32,7 @@ export function extractHtml(html: string, sourceUrl: string) {
       const question = cleanText(element.find(".accordion-header").first().text()).replace(/\s+/g, " ");
       current.heading = isFaq ? question : cleanText(element.text());
       current.question = isFaq ? question : undefined;
-      current.anchor = element.attr("id") ?? element.parents("section[id], details[id]").first().attr("id");
+      current.anchor = element.attr("id") ?? element.find(".accordion-collapse[id]").first().attr("id") ?? element.parents("section[id], details[id]").first().attr("id");
     }
     const content = isFaq ? element.find(".accordion-body").first() : element;
     const links = content.find("a[href]").add(content.filter("a[href]"));

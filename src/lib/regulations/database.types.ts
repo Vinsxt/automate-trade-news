@@ -50,6 +50,13 @@ export type RegulationDatabase = {
             referencedRelation: "regulation_chunks";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "regulation_chunk_embeddings_chunk_id_fkey";
+            columns: ["chunk_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_embedding_queue";
+            referencedColumns: ["id"];
+          },
         ];
       };
       regulation_chunks: {
@@ -58,9 +65,11 @@ export type RegulationDatabase = {
           article: string | null;
           chapter: string | null;
           chunker_version: string;
+          cleaned_text: string | null;
           content_sha256: string;
           document_id: string;
           document_version_id: string;
+          embedding_text: string | null;
           extraction_id: string;
           hs_codes: string[];
           hs_edition: string | null;
@@ -68,6 +77,8 @@ export type RegulationDatabase = {
           id: string;
           keywords: string[];
           legal_validity: string | null;
+          locator: Json | null;
+          normalized_sha256: string | null;
           original_text: string;
           page_end: number | null;
           page_start: number | null;
@@ -86,9 +97,11 @@ export type RegulationDatabase = {
           article?: string | null;
           chapter?: string | null;
           chunker_version: string;
+          cleaned_text?: string | null;
           content_sha256: string;
           document_id: string;
           document_version_id: string;
+          embedding_text?: string | null;
           extraction_id: string;
           hs_codes?: string[];
           hs_edition?: string | null;
@@ -96,6 +109,8 @@ export type RegulationDatabase = {
           id?: string;
           keywords?: string[];
           legal_validity?: string | null;
+          locator?: Json | null;
+          normalized_sha256?: string | null;
           original_text: string;
           page_end?: number | null;
           page_start?: number | null;
@@ -113,9 +128,11 @@ export type RegulationDatabase = {
           article?: string | null;
           chapter?: string | null;
           chunker_version?: string;
+          cleaned_text?: string | null;
           content_sha256?: string;
           document_id?: string;
           document_version_id?: string;
+          embedding_text?: string | null;
           extraction_id?: string;
           hs_codes?: string[];
           hs_edition?: string | null;
@@ -123,6 +140,8 @@ export type RegulationDatabase = {
           id?: string;
           keywords?: string[];
           legal_validity?: string | null;
+          locator?: Json | null;
+          normalized_sha256?: string | null;
           original_text?: string;
           page_end?: number | null;
           page_start?: number | null;
@@ -147,10 +166,13 @@ export type RegulationDatabase = {
       };
       regulation_document_versions: {
         Row: {
+          active_chunker_version: string | null;
+          active_extraction_id: string | null;
           byte_size: number;
           content_sha256: string;
           document_id: string;
           downloaded_at: string;
+          extraction_quality: Json | null;
           extraction_status: string;
           id: string;
           indexing_status: string;
@@ -162,10 +184,13 @@ export type RegulationDatabase = {
         };
         ComputedFields: never;
         Insert: {
+          active_chunker_version?: string | null;
+          active_extraction_id?: string | null;
           byte_size: number;
           content_sha256: string;
           document_id: string;
           downloaded_at?: string;
+          extraction_quality?: Json | null;
           extraction_status?: string;
           id?: string;
           indexing_status?: string;
@@ -176,10 +201,13 @@ export type RegulationDatabase = {
           storage_path?: never;
         };
         Update: {
+          active_chunker_version?: string | null;
+          active_extraction_id?: string | null;
           byte_size?: number;
           content_sha256?: string;
           document_id?: string;
           downloaded_at?: string;
+          extraction_quality?: Json | null;
           extraction_status?: string;
           id?: string;
           indexing_status?: string;
@@ -196,6 +224,13 @@ export type RegulationDatabase = {
             isOneToOne: false;
             referencedRelation: "regulation_documents";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "regulation_document_versions_document_id_id_active_extract_fkey";
+            columns: ["document_id", "id", "active_extraction_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_extractions";
+            referencedColumns: ["document_id", "document_version_id", "id"];
           },
           {
             foreignKeyName: "regulation_document_versions_document_id_source_reference__fkey";
@@ -350,6 +385,7 @@ export type RegulationDatabase = {
       };
       regulation_extractions: {
         Row: {
+          cleaned_text: string | null;
           content_sha256: string;
           document_id: string;
           document_version_id: string;
@@ -362,6 +398,7 @@ export type RegulationDatabase = {
         };
         ComputedFields: never;
         Insert: {
+          cleaned_text?: string | null;
           content_sha256: string;
           document_id: string;
           document_version_id: string;
@@ -373,6 +410,7 @@ export type RegulationDatabase = {
           storage_path?: never;
         };
         Update: {
+          cleaned_text?: string | null;
           content_sha256?: string;
           document_id?: string;
           document_version_id?: string;
@@ -684,6 +722,10 @@ export type RegulationDatabase = {
       };
     };
     Views: {
+      regulation_embedding_queue: {
+        Row: RegulationDatabase["public"]["Tables"]["regulation_chunks"]["Row"];
+        Relationships: RegulationDatabase["public"]["Tables"]["regulation_chunks"]["Relationships"];
+      };
       regulation_extraction_queue: {
         Row: {
           byte_size: number;
@@ -746,7 +788,22 @@ export type RegulationDatabase = {
         ];
       };
     };
-    Functions: Record<never, never>;
+    Functions: {
+      finish_regulation_extraction: {
+        Args: {
+          version_id: string;
+          method: string;
+          parser: string;
+          chunker: string;
+          source_text: string;
+          clean_text: string;
+          quality_report: Json;
+          chunks: Json;
+          force_reprocess?: boolean;
+        };
+        Returns: string;
+      };
+    };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;
   };

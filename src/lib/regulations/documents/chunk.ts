@@ -26,6 +26,7 @@ type Context = {
   title: string;
   identifier: string;
   guidance: boolean;
+  parserVersion?: string;
 };
 
 type Chunk = {
@@ -64,7 +65,7 @@ export function chunkEvidence(sections: EvidenceSection[], context: Context, cou
       const sequence = chunks.length;
       const contentHash = digest(cleaned.normalize("NFC"));
       const idHash = digest(JSON.stringify([
-        context.documentId, context.versionId, chunkerVersion, sectionIndex, sequence, pageStart, pageEnd, contentHash,
+        context.documentId, context.versionId, chunkerVersion, context.parserVersion, sectionIndex, sequence, pageStart, pageEnd, contentHash,
       ]));
       const id = `${idHash.slice(0, 8)}-${idHash.slice(8, 12)}-8${idHash.slice(13, 16)}-a${idHash.slice(17, 20)}-${idHash.slice(20, 32)}`;
       chunks.push({

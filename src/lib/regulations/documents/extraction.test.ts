@@ -56,6 +56,28 @@ test("keeps official FAQ questions with answers and links, and labels simple tab
   assert.ok(table.sections[0].parts[1].atomic);
 });
 
+test("image-only PDF pages are assigned to OCR without producing text chunks", async () => {
+  const stream = "q 200 0 0 200 0 0 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID ff0000> EI Q";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = objects.map((object, i) => {
+    const offset = body.length;
+    body += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(offset).padStart(10, "0")} 00000 n \n`;
+  });
+  const xref = body.length;
+  body += `xref\n0 5\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  const { pages } = await extractPdf(Buffer.from(body));
+  const result = parseLegalPages(pages);
+  assert.deepEqual(result.ocrPages, [1]);
+  assert.deepEqual(result.sections, []);
+});
+
 test("extracts the previously captured official PDFs with the actual E5 tokenizer", {
   skip: !process.env.REGULATION_TEST_SAMPLES || !process.env.REGULATION_E5_TOKENIZER,
 }, async () => {
@@ -74,4 +96,7 @@ test("extracts the previously captured official PDFs with the actual E5 tokenize
       assert.ok(!chunks.some((chunk) => chunk.page_start === 9));
     }
   }
+  const faq = extractHtml(await readFile(join(process.env.REGULATION_TEST_SAMPLES!, "djbc-faq.body"), "utf8"), faqUrl);
+  assert.ok(faq.sections.length >= 20);
+  assert.ok(faq.sections.every((section) => section.question && section.parts.length));
 });

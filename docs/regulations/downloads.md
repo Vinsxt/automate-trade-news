@@ -75,3 +75,6 @@ the staged receipt. If a receipt lost its object, the next crawl requests
 bytes again and uses the same version when the hash matches. Failed uploads,
 quota errors and interrupted downloads retain safe error codes for diagnosis.
 Historical files are never deleted by ingestion or reconciliation.
+
+The [extraction worker](extraction.md) consumes confirmed versions and prepares
+searchable, cited chunks for embedding.
