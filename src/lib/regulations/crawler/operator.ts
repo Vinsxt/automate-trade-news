@@ -84,7 +84,7 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
   const current = unwrap(await db.from("regulation_sources").select("enabled").eq("id", adapter.id).single(),
     "source_lookup_failed");
   if (!current.enabled) throw new CrawlFailure("source_disabled");
-  const observedAt = new Date().toISOString();
+  const observedAt = candidate.retrievedAt;
   const observation: LegalObservation = {
     identityKey: identity, legalStatus: document.legalStatus ?? null, effectiveOn: document.effectiveOn ?? null,
   };
@@ -93,18 +93,19 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     observation, observed_at: observedAt, source_institution: document.sourceInstitution ?? null,
     related: document.relationships, attachment_urls: candidate.pdfUrls,
     annex_urls: document.annexLinks?.flatMap((href) => approvedUrl(adapter, href, url, "pdf")?.href ?? []) ?? [],
+    guidance_content: document.guidanceContent ?? null,
   };
   const bound = await db.from("regulation_source_references").select("id,document_id,raw_metadata")
     .eq("source_id", adapter.id).eq("official_url", url).maybeSingle();
   if (bound.error) throw new CrawlFailure("reference_lookup_failed", true);
+  const prior = z.record(z.string(), z.json()).parse(bound.data?.raw_metadata ?? {});
   if (bound.data) {
     const existing = unwrap(await db.from("regulation_documents").select("identity_key")
       .eq("id", bound.data.document_id).single(), "document_lookup_failed");
     if (existing.identity_key !== identity) {
-      const prior = z.record(z.string(), z.json()).parse(bound.data.raw_metadata);
       unwrap(await db.from("regulation_source_references").update({ last_checked_at: observedAt, raw_metadata: {
         ...prior, conflicting_observation: raw,
-        observation_conflicts: compareObservations(observation, { ...observation, identityKey: existing.identity_key }),
+        identity_conflicts: compareObservations(observation, { ...observation, identityKey: existing.identity_key }),
       } }).eq("id", bound.data.id).select("id").single(), "reference_conflict_write_failed");
       throw new CrawlFailure("document_identity_conflict");
     }
@@ -134,7 +135,10 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
   }
   unwrap(await db.from("regulation_source_references").update({
     last_checked_at: observedAt, official_pdf_url: pdfUrl ?? null,
-    raw_metadata: { ...raw, observation_conflicts: conflicts, possible_identity_conflicts: possibleIdentityConflicts },
+    raw_metadata: {
+      ...raw, observation_conflicts: conflicts, possible_identity_conflicts: possibleIdentityConflicts,
+      conflicting_observation: prior.conflicting_observation, identity_conflicts: prior.identity_conflicts,
+    },
   }).eq("id", reference.id).select("id").single(), "reference_refresh_failed");
   unwrap(await db.from("regulation_documents").update({ last_checked_at: observedAt })
     .eq("id", instrument.id).select("id").single(), "document_refresh_failed");

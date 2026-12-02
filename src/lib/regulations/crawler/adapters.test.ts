@@ -58,8 +58,10 @@ test("Kemendag indexed structure and Bea Cukai FAQ can be parsed without browser
     <a href="/peraturan/download/3312/2">PDF</a>`), new URL(kemendag.seeds[1]), "REGULATION_DETAIL").document;
   assert.equal(kemendagDoc?.promulgatedOn, "2025-03-10");
   assert.deepEqual(kemendagDoc?.pdfLinks, ["/peraturan/download/3312/2"]);
-  const faq = beacukai.inspect(load("<header><h2>FAQ Ekspor</h2></header><section><div class='accordion-item'>Bagaimana menyampaikan PEB?</div></section>"),
+  const faq = beacukai.inspect(load(`<title>FAQ Ekspor</title><section><div id="accordionRental"><div class="accordion-item">
+    <h5 class="accordion-header"><button>Bagaimana menyampaikan PEB?</button></h5><div class="accordion-body">Lihat prosedur DJBC.</div>
+    </div></div></section>`),
     new URL(beacukai.seeds[2]), "GUIDANCE_PAGE").document;
   assert.equal(faq?.category, "faq");
-  assert.equal(faq?.guidance, "Bagaimana menyampaikan PEB?");
+  assert.equal(faq?.guidanceContent?.faq[0]?.question, "Bagaimana menyampaikan PEB?");
 });

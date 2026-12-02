@@ -145,3 +145,47 @@ publication, effective dates, last successful checks and file change signals
 distinct. This audit establishes repeatable public routes and representative
 fixtures. It leaves ongoing worker operation and full corpus accuracy to the
 implementation phase.
+
+## Task 05 discovery and coverage report
+
+The adapter checks replayed official responses permitted during Task 02. Listing
+candidates are pages to examine. Eligibility for article-level citations
+requires the detail record, main legal PDF, applicable provisions and amendment
+review. [Crawler runbook](crawler.md)
+
+### Extraction results
+
+| Source | Verified result |
+| --- | --- |
+| BPK | Eight captured searches yielded 61 distinct BPK detail IDs after deterministic relevance filtering and deduplication. The adapter read the next numbered page links from result markup and selected the trade and finance branches from the category listing. The Permendag 23/2023 detail supplied five linked amendments, including Permendag 12/2026. The replay confirmed the fifth amendment's reverse link, the main legal download, and a separate PMK partial-revocation observation with no fabricated target URL. The abstract modal and downloads outside the legal-file block are excluded from primary PDF selection. [Base record](https://peraturan.bpk.go.id/Details/260195/permendag-no-23-tahun-2023) · [Fifth amendment](https://peraturan.bpk.go.id/Details/351304/permendag-no-12-tahun-2026) · [Customs record](https://peraturan.bpk.go.id/Details/230762/pmk-no-155pmk042022) |
+| Kemendag JDIH | Indexed records verified the metadata labels, `MENGUBAH` direction, source issuer, separate enactment and promulgation dates, and the existence of annexes embedded in regulatory PDFs. A semantic fixture reconstructed the indexed rows because permitted raw detail HTML was unavailable. The parser distinguishes explicitly labelled annex links and excludes abstract and evaluation links. Standalone annex selectors and availability remain unverified in live responses. The indexed fifth amendment and BPK mirror reconcile on issuer, type, number and year. BPK supplies the available overlapping legal text. [Indexed base](https://jdih.kemendag.go.id/peraturan/peraturan-menteri-perdagangan-nomor-23-tahun-2023-tentang-kebijakan-dan-pengaturan-ekspor) · [Indexed fifth amendment](https://jdih.kemendag.go.id/peraturan/peraturan-menteri-perdagangan-republik-indonesia-nomor-12-tahun-2026-tentang-perubahan-kelima-atas-peraturan-menteri-perdagangan-nomor-23-tahun-2023-tentang-kebijakan-dan-pengaturan-ekspor) · [Indexed annex reference](https://jdih.kemendag.go.id/peraturan/download/3312/2#page=20) |
+| DJBC | Full capture replay extracted seven procedure sections and six legal-reference entries, 32 distinct export FAQ question-answer pairs, five registration sections, and eight supporting-document questions. The customs-law landing page exposed the verified extensionless PDF. The parser preserves guidance headings, questions, answers and official body links, while excluding menus, footers and the promotional FAQ block. Publication and update dates stayed null on the sampled pages. The worker records retrieval time independently. [Procedure](https://www.beacukai.go.id/tata-laksana-ekspor) · [FAQ](https://www.beacukai.go.id/faq-tatalaksana-ekspor) · [Registration](https://www.beacukai.go.id/registrasi-kepabeanan) · [Supporting paperwork](https://www.beacukai.go.id/mandatory-upload-dokap-peb) · [Customs-law attachment](https://onewebfile.beacukai.go.id/cdn/download/file/68635d70846e515ab1562f90) |
+
+### Topic coverage
+
+| Requested topics | Scope of the evidence |
+| --- | --- |
+| General procedure and exporter registration | DJBC guidance captures cover the procedure and access registration. They provide explanatory guidance with links or references to the legal basis. [Procedure](https://www.beacukai.go.id/tata-laksana-ekspor) · [Registration](https://www.beacukai.go.id/registrasi-kepabeanan) |
+| Export licensing, NIB and business registration | The export-policy base instrument and amendments are candidates. The registration guide covers the customs-access workflow. Verify NIB and business licensing applicability for the shipment and exporter. [Export policy](https://peraturan.bpk.go.id/Details/260195/permendag-no-23-tahun-2023) · [Registration](https://www.beacukai.go.id/registrasi-kepabeanan) |
+| PEB, commercial invoices, packing lists and supporting documents | The procedure, FAQ and supporting-document page cover PEB and its attachments. Consolidate filing timing and exceptions against the governing instruments before answering. [FAQ](https://www.beacukai.go.id/faq-tatalaksana-ekspor) · [Supporting paperwork](https://www.beacukai.go.id/mandatory-upload-dokap-peb) |
+| Export duties, prohibitions and restrictions | The BPK captures give duty and customs-control instrument candidates. Product exemptions, preferential rates and tariff-line applicability need provision-level checks. [Export duty record](https://peraturan.bpk.go.id/Details/216366/pmk-no-106pmk042022) · [Customs controls](https://peraturan.bpk.go.id/Details/148018/pmk-no-141pmk042020) |
+| Commodity-specific permits, SKA and Certificate of Origin | Export policy amendments and the SKA search identify review candidates. Specific commodity permits, applicable origin form and agreement conditions remain unverified. [Export-policy base](https://peraturan.bpk.go.id/Details/260195/permendag-no-23-tahun-2023) · [SKA search](https://peraturan.bpk.go.id/Search?keywords=Surat+Keterangan+Asal) |
+| Inspection, surveyor and HS requirements | The DJBC procedure includes physical inspection. Surveyor coverage and individual HS annex rows need additional approved-source evidence. [Procedure](https://www.beacukai.go.id/tata-laksana-ekspor) |
+| Amendments and transitional provisions | BPK verifies the linked amendment chain on the sampled records. Commencement and transitional clauses still require review of the actual legal text. [Base regulation](https://peraturan.bpk.go.id/Details/260195/permendag-no-23-tahun-2023) |
+
+### Access and conflicting records
+
+The Task 04 worker received an explicit BPK access denial during its robots.txt
+request and stopped. The Task 05 replay used the earlier permitted responses.
+A fresh 20-candidate live run remains unverified. Kemendag's earlier probes of
+`/peraturan` and the fifth amendment's `/peraturan/download/3352/2` returned
+the ministry's **Request Rejected** page. The HTTP status was unavailable from
+the web tool. No further automated probes were sent to those endpoints. The
+Kemendag and DJBC worker gates remain in place. [Kemendag robots](https://jdih.kemendag.go.id/robots.txt) · [Previously rejected download](https://jdih.kemendag.go.id/peraturan/download/3352/2) · [DJBC terms](https://www.beacukai.go.id/syarat-dan-ketentuan)
+
+Source references preserve separate observations and attachment URLs. Conflicting
+known status or effective-date values on a shared document are flagged with
+the peer source and URL. An identity mismatch on an already bound URL keeps
+both observations and leaves the existing reference attached to its original
+document. Identical titles with different identities are review candidates
+that remain separate. Missing values do not create conflict flags.

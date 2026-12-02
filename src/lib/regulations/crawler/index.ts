@@ -19,6 +19,7 @@ type CrawlJob = z.infer<typeof jobSchema>;
 
 export type CrawlCandidate = {
   url: string;
+  retrievedAt: string;
   document: DiscoveredDocument;
   pdfUrl?: string;
   pdfUrls: string[];
@@ -230,7 +231,7 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
         const pdfUrls = [...new Set(document.pdfLinks.flatMap((href) => approvedUrl(adapter, href, landed.job.url, "pdf")?.href ?? []))];
         const [pdfUrl] = pdfUrls;
         const candidate: CrawlCandidate = {
-          url: landed.job.url, document, pdfUrl, pdfUrls,
+          url: landed.job.url, retrievedAt: new Date().toISOString(), document, pdfUrl, pdfUrls,
           async readOriginal() {
             if (pdfUrl) {
               const download = await transport.downloadPdf(pdfUrl, landed.job.url);

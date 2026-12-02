@@ -17,6 +17,15 @@ export type LegalRelationship = {
   locator: string;
 };
 
+export type GuidanceContent = {
+  sourceUrl: string;
+  publishedAt: string | null;
+  updatedAt: string | null;
+  sections: { heading: string; text: string }[];
+  faq: { question: string; answer: string }[];
+  links: { title: string; url: string }[];
+};
+
 export type DiscoveredDocument = {
   title: string;
   category: "legislation" | "guidance" | "faq" | "procedure";
@@ -36,6 +45,7 @@ export type DiscoveredDocument = {
   annexLinks?: string[];
   relationships: LegalRelationship[];
   guidance?: string;
+  guidanceContent?: GuidanceContent;
 };
 
 export type SourceAdapter = {
