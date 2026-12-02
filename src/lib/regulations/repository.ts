@@ -14,8 +14,16 @@ type SourceReference = Insert<"regulation_source_references">;
 type Relationship = Insert<"regulation_relationships">;
 type Chunk = Omit<Insert<"regulation_chunks">, "id" | "content_sha256" | "search_vector">;
 
-function sha256(bytes: Uint8Array) {
+export function sha256(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+export function originalObjectPath(documentId: string, hash: string, mimeType: z.infer<typeof mimeTypeSchema>) {
+  return `originals/${documentId}/${hash}${mimeType === "application/pdf" ? ".pdf" : ".html"}`;
+}
+
+export class RegulationStorageError extends Error {
+  constructor(readonly code: string, readonly retryable = true) { super(code); }
 }
 
 function normalizeIdentifier(value: string) {
@@ -63,6 +71,16 @@ function readRow<T>(result: { data: T; error: unknown }, failure: string): NonNu
 export function createRegulationRepository(db = createRegulationClient()) {
   const bucket = db.storage.from(bucketName);
 
+  async function inspectOriginal(path: string, size: number) {
+    const result = await bucket.info(path);
+    if (result.error) {
+      if (result.error.statusCode === "NoSuchKey" || result.error.statusCode === "NotFound" ||
+          result.error.statusCode === "404" || (result.error.status === 404 && !result.error.statusCode)) return "missing" as const;
+      throw new RegulationStorageError("storage_inspection_failed");
+    }
+    return result.data.size === size ? "present" as const : "mismatch" as const;
+  }
+
   async function putArtifact(path: string, bytes: Buffer, hash: string, contentType: string) {
     if (bytes.byteLength < 1 || bytes.byteLength > maxArtifactBytes) {
       throw new Error("Regulation artifact size is outside the bucket limit");
@@ -74,11 +92,23 @@ export function createRegulationRepository(db = createRegulationClient()) {
     const stored = await bucket.download(path);
     if (stored.error || !stored.data || stored.data.size !== bytes.byteLength ||
         sha256(Buffer.from(await stored.data.arrayBuffer())) !== hash) {
-      throw new Error("Could not store regulation artifact");
+      const quota = error.status === 413 || error.status === 507 || /quota|sizelimit|entitytoolarge/i.test(error.statusCode ?? "");
+      throw new RegulationStorageError(quota ? "storage_quota_or_size_limit" : "storage_upload_failed");
     }
   }
 
   return {
+    inspectOriginal,
+    async readOriginalObject(path: string, size: number, hash: string) {
+      const state = await inspectOriginal(path, size);
+      if (state === "missing") return undefined;
+      if (state === "mismatch") throw new RegulationStorageError("stored_object_mismatch", false);
+      const fetched = await bucket.download(path);
+      if (fetched.error) throw new RegulationStorageError("storage_read_failed");
+      const bytes = Buffer.from(await fetched.data.arrayBuffer());
+      if (bytes.length !== size || sha256(bytes) !== hash) throw new RegulationStorageError("stored_object_mismatch", false);
+      return bytes;
+    },
     async registerDocument(document: Insert<"regulation_documents">) {
       const inserted = await db.from("regulation_documents").insert(document).select().single();
       if (inserted.error?.code === "23505") {
@@ -109,6 +139,7 @@ export function createRegulationRepository(db = createRegulationClient()) {
       bytes: Uint8Array;
       mimeType: z.infer<typeof mimeTypeSchema>;
       sourceUpdatedAt?: string;
+      downloadedAt?: string;
     }) {
       const documentId = z.uuid().parse(input.documentId);
       const referenceId = z.uuid().parse(input.sourceReferenceId);
@@ -125,11 +156,15 @@ export function createRegulationRepository(db = createRegulationClient()) {
         .eq("id", referenceId).eq("document_id", documentId).maybeSingle(), "Could not read artifact source"),
       "Artifact source does not belong to this regulation");
 
-      const path = `originals/${documentId}/${hash}${mimeType === "application/pdf" ? ".pdf" : ".html"}`;
+      const path = originalObjectPath(documentId, hash, mimeType);
       const existing = read(await db.from("regulation_document_versions").select()
         .eq("document_id", documentId).eq("content_sha256", hash).maybeSingle(), "Could not check regulation version");
       if (existing && existing.mime_type !== mimeType) throw new Error("Regulation MIME type conflicts with this version");
-
+      if (existing) {
+        const state = await inspectOriginal(path, bytes.byteLength);
+        if (state === "present") return existing;
+        if (state === "mismatch") throw new RegulationStorageError("stored_object_mismatch", false);
+      }
       await putArtifact(path, bytes, hash, mimeType);
       if (existing) return existing;
 
@@ -140,6 +175,7 @@ export function createRegulationRepository(db = createRegulationClient()) {
         mime_type: mimeType,
         byte_size: bytes.byteLength,
         source_updated_at: input.sourceUpdatedAt,
+        downloaded_at: input.downloadedAt,
       }, { onConflict: "document_id,content_sha256", ignoreDuplicates: true })
         .select().maybeSingle(), "Could not store regulation version");
       const stored = inserted ?? readRow(await db.from("regulation_document_versions").select()

@@ -279,6 +279,75 @@ export type RegulationDatabase = {
         };
         Relationships: [];
       };
+      regulation_download_receipts: {
+        Row: {
+          checked_at: string;
+          confirmed_run_id: string | null;
+          document_id: string;
+          last_error: string | null;
+          pending_receipt: Json | null;
+          source_reference_id: string;
+          source_url: string;
+          state: string;
+          stored_receipt: Json | null;
+          version_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          checked_at?: string;
+          confirmed_run_id?: string | null;
+          document_id: string;
+          last_error?: string | null;
+          pending_receipt?: Json | null;
+          source_reference_id: string;
+          source_url: string;
+          state?: string;
+          stored_receipt?: Json | null;
+          version_id?: string | null;
+        };
+        Update: {
+          checked_at?: string;
+          confirmed_run_id?: string | null;
+          document_id?: string;
+          last_error?: string | null;
+          pending_receipt?: Json | null;
+          source_reference_id?: string;
+          source_url?: string;
+          state?: string;
+          stored_receipt?: Json | null;
+          version_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "regulation_download_receipts_confirmed_run_id_fkey";
+            columns: ["confirmed_run_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_ingestion_runs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "regulation_download_receipts_document_id_source_reference__fkey";
+            columns: ["document_id", "source_reference_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_source_references";
+            referencedColumns: ["document_id", "id"];
+          },
+          {
+            foreignKeyName: "regulation_download_receipts_document_id_version_id_fkey";
+            columns: ["document_id", "version_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_document_versions";
+            referencedColumns: ["document_id", "id"];
+          },
+          {
+            foreignKeyName: "regulation_download_receipts_document_id_version_id_fkey";
+            columns: ["document_id", "version_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_extraction_queue";
+            referencedColumns: ["document_id", "id"];
+          },
+        ];
+      };
       regulation_extractions: {
         Row: {
           content_sha256: string;
@@ -322,13 +391,20 @@ export type RegulationDatabase = {
             referencedRelation: "regulation_document_versions";
             referencedColumns: ["document_id", "id"];
           },
+          {
+            foreignKeyName: "regulation_extractions_document_id_document_version_id_fkey";
+            columns: ["document_id", "document_version_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_extraction_queue";
+            referencedColumns: ["document_id", "id"];
+          },
         ];
       };
       regulation_ingestion_runs: {
         Row: {
           checkpoint_revision: number;
-          crawl_checkpoint: Json | null;
           completed_at: string | null;
+          crawl_checkpoint: Json | null;
           documents_discovered: number;
           documents_downloaded: number;
           documents_failed: number;
@@ -344,8 +420,8 @@ export type RegulationDatabase = {
         ComputedFields: never;
         Insert: {
           checkpoint_revision?: number;
-          crawl_checkpoint?: Json | null;
           completed_at?: string | null;
+          crawl_checkpoint?: Json | null;
           documents_discovered?: number;
           documents_downloaded?: number;
           documents_failed?: number;
@@ -360,8 +436,8 @@ export type RegulationDatabase = {
         };
         Update: {
           checkpoint_revision?: number;
-          crawl_checkpoint?: Json | null;
           completed_at?: string | null;
+          crawl_checkpoint?: Json | null;
           documents_discovered?: number;
           documents_downloaded?: number;
           documents_failed?: number;
@@ -434,6 +510,13 @@ export type RegulationDatabase = {
             columns: ["document_id", "document_version_id"];
             isOneToOne: false;
             referencedRelation: "regulation_document_versions";
+            referencedColumns: ["document_id", "id"];
+          },
+          {
+            foreignKeyName: "regulation_processing_failure_document_id_document_version_fkey";
+            columns: ["document_id", "document_version_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_extraction_queue";
             referencedColumns: ["document_id", "id"];
           },
           {
@@ -600,7 +683,69 @@ export type RegulationDatabase = {
         Relationships: [];
       };
     };
-    Views: Record<never, never>;
+    Views: {
+      regulation_extraction_queue: {
+        Row: {
+          byte_size: number;
+          content_sha256: string;
+          document_id: string;
+          downloaded_at: string;
+          extraction_status: string;
+          id: string;
+          indexing_status: string;
+          mime_type: string;
+          processing_status: string;
+          source_reference_id: string;
+          source_updated_at: string | null;
+          storage_path: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          byte_size?: number | null;
+          content_sha256?: string | null;
+          document_id?: string | null;
+          downloaded_at?: string | null;
+          extraction_status?: string | null;
+          id?: string | null;
+          indexing_status?: string | null;
+          mime_type?: string | null;
+          processing_status?: string | null;
+          source_reference_id?: string | null;
+          source_updated_at?: string | null;
+          storage_path?: string | null;
+        };
+        Update: {
+          byte_size?: number | null;
+          content_sha256?: string | null;
+          document_id?: string | null;
+          downloaded_at?: string | null;
+          extraction_status?: string | null;
+          id?: string | null;
+          indexing_status?: string | null;
+          mime_type?: string | null;
+          processing_status?: string | null;
+          source_reference_id?: string | null;
+          source_updated_at?: string | null;
+          storage_path?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "regulation_document_versions_document_id_fkey";
+            columns: ["document_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_documents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "regulation_document_versions_document_id_source_reference__fkey";
+            columns: ["document_id", "source_reference_id"];
+            isOneToOne: false;
+            referencedRelation: "regulation_source_references";
+            referencedColumns: ["document_id", "id"];
+          },
+        ];
+      };
+    };
     Functions: Record<never, never>;
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;

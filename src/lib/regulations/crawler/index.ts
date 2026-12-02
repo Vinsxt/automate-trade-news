@@ -23,7 +23,9 @@ export type CrawlCandidate = {
   document: DiscoveredDocument;
   pdfUrl?: string;
   pdfUrls: string[];
-  readOriginal(): Promise<{ bytes: Buffer; mimeType: "application/pdf" | "text/html"; sourceUpdatedAt?: string } | undefined>;
+  annexUrls: string[];
+  fetchPdf: ReturnType<typeof createTransport>["downloadPdf"];
+  html?: { requestedUrl: string; finalUrl: URL; body: Buffer; status: number; headers: Record<string, string | string[] | undefined> };
 };
 export type CrawlEvent = (details: { url: string; code: string; kind: CrawlJob["kind"]; retries?: number }) => void;
 
@@ -70,12 +72,6 @@ export function initialProgress(adapter: SourceAdapter, topic?: string): CrawlPr
 
 function failureCode(error: unknown) {
   return error instanceof CrawlFailure || error instanceof NonRetryableError ? error.message : "page_processing_failed";
-}
-
-function dateHeader(value: string | string[] | undefined) {
-  if (typeof value !== "string") return undefined;
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : undefined;
 }
 
 function matchesTopic(document: DiscoveredDocument, topic?: string) {
@@ -167,7 +163,7 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
   };
 
   async function fail(job: CrawlJob, code: string, retries?: number, preserve = false) {
-    const suspended = transport.stopped();
+    const suspended = transport.stopped() ?? (code === "download_limit" ? code : undefined);
     const event = { url: job.url, code: suspended ?? code, kind: job.kind, retries };
     options.report?.(event);
     if (suspended) {
@@ -193,7 +189,7 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
     maxRequestRetries: options.retries,
     maxRequestsPerCrawl: options.requestLimit,
     navigationTimeoutSecs: (options.timeoutMs + 31_000) / 1000 * 4,
-    requestHandlerTimeoutSecs: 180,
+    requestHandlerTimeoutSecs: options.requestLimit * 63 + 180,
     onSkippedRequest: async ({ url, reason }) => {
       const approved = approvedUrl(adapter, url);
       const job = approved && pending.get(requestKey(adapter, approved));
@@ -230,17 +226,12 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
       if (document && relevant && !candidates.has(landed.key)) {
         const pdfUrls = [...new Set(document.pdfLinks.flatMap((href) => approvedUrl(adapter, href, landed.job.url, "pdf")?.href ?? []))];
         const [pdfUrl] = pdfUrls;
+        const annexUrls = [...new Set((document.annexLinks ?? []).flatMap((href) =>
+          approvedUrl(adapter, href, landed.job.url, "pdf")?.href ?? []))];
         const candidate: CrawlCandidate = {
-          url: landed.job.url, retrievedAt: new Date().toISOString(), document, pdfUrl, pdfUrls,
-          async readOriginal() {
-            if (pdfUrl) {
-              const download = await transport.downloadPdf(pdfUrl, landed.job.url);
-              return { bytes: download.body, mimeType: "application/pdf", sourceUpdatedAt: dateHeader(download.headers["last-modified"]) };
-            }
-            if (document.category !== "legislation") {
-              return { bytes: response.body, mimeType: "text/html", sourceUpdatedAt: dateHeader(response.headers["last-modified"]) };
-            }
-          },
+          url: landed.job.url, retrievedAt: new Date().toISOString(), document, pdfUrl, pdfUrls, annexUrls,
+          fetchPdf: transport.downloadPdf,
+          html: document.category === "legislation" ? undefined : { ...response, requestedUrl: job.url },
         };
         try {
           await options.onDocument(candidate);

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { createRegulationClient, createRegulationRepository, guidanceIdentity, legislationIdentity } from "../repository";
+import { createDocumentDownloader } from "../documents/downloader";
 import { bpk } from "./adapters/bpk";
 import { beacukai } from "./adapters/beacukai";
 import { kemendag } from "./adapters/kemendag";
@@ -24,6 +25,12 @@ const cliSchema = z.object({
   "delay-ms": z.coerce.number().int().min(2000).max(30_000).default(2000),
   "timeout-ms": z.coerce.number().int().min(1000).max(30_000).default(15_000),
   retries: z.coerce.number().int().min(0).max(3).default(2),
+  "max-file-mb": z.coerce.number().int().min(1).max(50).default(25),
+  downloads: z.coerce.number().int().min(1).max(200).default(20),
+  "download-concurrency": z.coerce.number().int().min(1).max(2).default(1),
+  "download-timeout-ms": z.coerce.number().int().min(1000).max(60_000).default(30_000),
+  "download-retries": z.coerce.number().int().min(0).max(3).default(2),
+  "download-redirects": z.coerce.number().int().min(0).max(5).default(3),
   "dry-run": z.boolean().default(false),
   topic: z.string().trim().min(2).max(100).regex(/^[\p{L}\p{N} .()/-]+$/u).optional(),
   resume: z.uuid().optional(),
@@ -42,6 +49,8 @@ export function parseRegulationArgs(args: string[]) {
     source: { type: "string" }, limit: { type: "string" }, requests: { type: "string" },
     "delay-ms": { type: "string" }, "timeout-ms": { type: "string" }, retries: { type: "string" },
     "dry-run": { type: "boolean" }, topic: { type: "string" }, resume: { type: "string" }, help: { type: "boolean" },
+    "max-file-mb": { type: "string" }, downloads: { type: "string" }, "download-concurrency": { type: "string" },
+    "download-timeout-ms": { type: "string" }, "download-retries": { type: "string" }, "download-redirects": { type: "string" },
   } });
   return cliSchema.parse(values);
 }
@@ -68,7 +77,8 @@ function digest(value: string | Buffer) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, candidate: CrawlCandidate) {
+async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, candidate: CrawlCandidate,
+  download: ReturnType<typeof createDocumentDownloader>) {
   const repo = createRegulationRepository(db);
   const { document, url, pdfUrl } = candidate;
   let identity: string;
@@ -92,7 +102,7 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     ...document.raw,
     observation, observed_at: observedAt, source_institution: document.sourceInstitution ?? null,
     related: document.relationships, attachment_urls: candidate.pdfUrls,
-    annex_urls: document.annexLinks?.flatMap((href) => approvedUrl(adapter, href, url, "pdf")?.href ?? []) ?? [],
+    annex_urls: candidate.annexUrls,
     guidance_content: document.guidanceContent ?? null,
   };
   const bound = await db.from("regulation_source_references").select("id,document_id,raw_metadata")
@@ -168,12 +178,7 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     });
   }
 
-  const original = await candidate.readOriginal();
-  if (!original) return "skipped";
-  const hashes = unwrap(await db.from("regulation_document_versions").select("content_sha256")
-    .eq("document_id", instrument.id).order("downloaded_at", { ascending: false }).limit(1), "version_lookup_failed");
-  const version = await repo.storeOriginal({ documentId: instrument.id, sourceReferenceId: reference.id, ...original });
-  return hashes[0] && hashes[0].content_sha256 !== version.content_sha256 ? "updated" : "downloaded";
+  return download(candidate, instrument.id, reference.id);
 }
 
 export async function runRegulations(options: WorkerOptions, report: WorkerEvent, dependencies: {
@@ -201,6 +206,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
   let successful = true;
   for (const id of sources) {
     const adapter = adapters[id];
+    let download: ReturnType<typeof createDocumentDownloader> | undefined;
     let run: Run | undefined;
     let revision = 0;
     let frontier = initialProgress(adapter, options.topic);
@@ -228,6 +234,10 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
     try {
       if (db) {
         run = await openRun(db, adapter, options);
+        download = createDocumentDownloader(db, {
+          maxBytes: options["max-file-mb"] * 1_000_000, maxDownloads: options.downloads, concurrency: options["download-concurrency"],
+          timeoutMs: options["download-timeout-ms"], retries: options["download-retries"], redirects: options["download-redirects"],
+        }, run.id);
         revision = run.checkpoint_revision;
         const saved = checkpointSchema.parse(run.crawl_checkpoint);
         frontier = saved.frontier;
@@ -248,13 +258,13 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
         report: (event) => report({ event: event.code, source: id, ...event }),
         onDocument: async (candidate) => {
           report({ event: "candidate", source: id, url: candidate.url, title: candidate.document.title.slice(0, 240),
-            category: candidate.document.category, pdfUrls: candidate.pdfUrls, related: candidate.document.relationships.length });
-          if (db) {
-            const outcome = await storeCandidate(db, adapter, candidate).catch((error: unknown) => {
+            category: candidate.document.category, pdfUrls: candidate.pdfUrls, annexUrls: candidate.annexUrls, related: candidate.document.relationships.length });
+          if (db && download) {
+            const outcome = await storeCandidate(db, adapter, candidate, download).catch((error: unknown) => {
               if (error instanceof CrawlFailure) throw error;
               throw new CrawlFailure("document_persistence_failed", true);
             });
-            if (outcome === "skipped") counters.documents_skipped++;
+            if (outcome === "skipped" || outcome === "unchanged") counters.documents_skipped++;
             else {
               counters.documents_downloaded++;
               if (outcome === "updated") counters.documents_updated++;
@@ -268,15 +278,15 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
           if (db && run) {
             const recorded = await db.from("regulation_processing_failures").upsert({
               failure_key: digest(`${run.id}\n${url}\n${code}`), run_id: run.id, error_code: code,
-              stage: code.includes("pdf") ? "download" : "discovery", summary: code,
-              needs_manual_review: code === "document_identity_missing" || code === "document_layout_unrecognized",
+              stage: /pdf|download|body_too_large/.test(code) ? "download" : code.startsWith("storage_") ? "storage" : "discovery", summary: code,
+              needs_manual_review: /identity_missing|layout_unrecognized|body_too_large|quota|stored_object_mismatch|pdf_parser_rejected/.test(code),
             }, { onConflict: "failure_key", ignoreDuplicates: true });
             if (recorded.error) throw new CrawlFailure("failure_record_write_failed");
           }
         },
       });
       frontier = result.progress;
-      const bounded = result.stopReason === "request_limit" || result.stopReason === "document_limit";
+      const bounded = ["request_limit", "document_limit", "download_limit"].includes(result.stopReason ?? "");
       const ok = !result.failed && (!result.stopReason || bounded);
       if (!ok && result.stopReason) errors.push({ code: result.stopReason, url: adapter.seeds[0] });
       if (!ok) successful = false;
