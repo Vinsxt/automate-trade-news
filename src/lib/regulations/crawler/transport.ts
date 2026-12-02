@@ -41,16 +41,20 @@ export type NetworkResponse = {
   body: Buffer;
 };
 
-export type NetworkRequest = (url: URL, timeoutMs: number, maxBytes: number) => Promise<NetworkResponse>;
+export type ConditionalHeaders = { "if-none-match"?: string; "if-modified-since"?: string };
+export type NetworkRequest = (url: URL, timeoutMs: number, maxBytes: number, conditional?: ConditionalHeaders) => Promise<NetworkResponse>;
+export type DownloadPolicy = { maxBytes: number; timeoutMs: number; retries: number; redirects: number };
+export const defaultDownloadPolicy: DownloadPolicy = { maxBytes: 25_000_000, timeoutMs: 30_000, retries: 2, redirects: 3 };
+export type DownloadValidators = { finalUrl: string; etag: string | null; lastModified: string | null };
 
-function requestNative(url: URL, timeoutMs: number, maxBytes: number): Promise<NetworkResponse> {
+function requestNative(url: URL, timeoutMs: number, maxBytes: number, conditional?: ConditionalHeaders): Promise<NetworkResponse> {
   return new Promise((resolve, reject) => {
     const signal = AbortSignal.timeout(timeoutMs);
     const options: RequestOptions & Pick<TcpNetConnectOpts, "autoSelectFamily"> = {
       agent: false,
       autoSelectFamily: false,
       signal,
-      headers: { "user-agent": userAgent, "accept-encoding": "identity", accept: "*/*" },
+      headers: { "user-agent": userAgent, "accept-encoding": "identity", accept: "*/*", ...conditional },
       lookup(host, _options, callback) {
         lookup(host, { all: true }, (error, addresses) => {
           if (error) return callback(error, "", 0);
@@ -112,20 +116,29 @@ export function createTransport(adapter: SourceAdapter, limits: CrawlLimits, net
   let lastStarted = 0;
   let delayMs = limits.delayMs;
   let stopReason: string | undefined;
+  let requestStarts = Promise.resolve();
 
   function stop(code: string): never {
     stopReason = code;
     throw new CrawlFailure(code);
   }
 
-  async function request(url: URL, maxBytes: number) {
-    if (stopReason) throw new CrawlFailure(stopReason);
-    if (attempts >= limits.requestLimit) stop("request_limit");
-    const delay = Math.max(lastStarted + delayMs, resumeAt) - Date.now();
-    if (delay > 0) await sleep(delay);
-    attempts++;
-    lastStarted = Date.now();
-    const result = await network(url, limits.timeoutMs, maxBytes);
+  async function request(url: URL, maxBytes: number, timeoutMs: number, conditional?: ConditionalHeaders) {
+    const ready = requestStarts.then(async () => {
+      while (!stopReason) {
+        const delay = Math.max(lastStarted + delayMs, resumeAt) - Date.now();
+        if (delay <= 0) break;
+        await sleep(delay);
+      }
+      if (stopReason) throw new CrawlFailure(stopReason);
+      if (attempts >= limits.requestLimit) stop("request_limit");
+      attempts++;
+      lastStarted = Date.now();
+    });
+    requestStarts = ready.catch(() => {});
+    await ready;
+    const result = await network(url, timeoutMs, maxBytes, conditional);
+    if (result.body.length > maxBytes) throw new CrawlFailure("body_too_large");
 
     if (result.status === 401 || result.status === 403 || result.headers["cf-mitigated"] === "challenge") {
       stop("source_access_denied");
@@ -140,25 +153,34 @@ export function createTransport(adapter: SourceAdapter, limits: CrawlLimits, net
     return result;
   }
 
-  async function withRetry<T>(work: () => Promise<T>) {
+  async function withRetry<T>(work: () => Promise<T>, retries = limits.retries) {
     for (let retry = 0; ; retry++) {
       try { return await work(); } catch (error) {
-        if (!(error instanceof CrawlFailure) || !error.retryable || retry >= limits.retries) throw error;
+        if (!(error instanceof CrawlFailure) || !error.retryable || retry >= retries) throw error;
       }
     }
   }
 
-  async function follow(url: URL, purpose: "page" | "pdf" | "robots", maxBytes: number) {
+  async function follow(url: URL, purpose: "page" | "pdf" | "robots", maxBytes: number,
+    policy?: DownloadPolicy, validators?: DownloadValidators) {
     let current = url;
-    for (let redirects = 0; redirects <= 3; redirects++) {
+    const maximumRedirects = policy?.redirects ?? 3;
+    for (let redirects = 0; redirects <= maximumRedirects; redirects++) {
       if (purpose !== "robots" && !(await robots(current)).isAllowed(current.href, robotAgent)) {
         throw new CrawlFailure("robots_disallowed");
       }
-      const result = await request(current, maxBytes);
-      if (!redirectCodes.has(result.status)) return { ...result, finalUrl: current };
+      const conditional: ConditionalHeaders = {};
+      if (validators?.finalUrl === current.href) {
+        if (validators.etag && /^(?:W\/)?"[^"\r\n]{0,512}"$/.test(validators.etag)) conditional["if-none-match"] = validators.etag;
+        if (validators.lastModified && Number.isFinite(Date.parse(validators.lastModified))) {
+          conditional["if-modified-since"] = new Date(validators.lastModified).toUTCString();
+        }
+      }
+      const result = await request(current, maxBytes, policy?.timeoutMs ?? limits.timeoutMs, conditional);
+      if (!redirectCodes.has(result.status)) return { ...result, finalUrl: current, conditional: Object.keys(conditional).length > 0 };
       const location = result.headers.location;
       const next = typeof location === "string" && approvedUrl(adapter, location, current.href, purpose);
-      if (!next || current.href === next.href || redirects === 3) throw new CrawlFailure("redirect_rejected");
+      if (!next || current.href === next.href || redirects === maximumRedirects) throw new CrawlFailure("redirect_rejected");
       current = next;
     }
     throw new CrawlFailure("redirect_rejected");
@@ -209,10 +231,11 @@ export function createTransport(adapter: SourceAdapter, limits: CrawlLimits, net
     return result;
   }
 
-  async function downloadPdf(input: string, base: string) {
+  async function downloadPdf(input: string, base: string, policy = defaultDownloadPolicy, validators?: DownloadValidators) {
     const url = approvedUrl(adapter, input, base, "pdf");
     if (!url) throw new CrawlFailure("download_url_rejected");
-    const result = await withRetry(() => follow(url, "pdf", 50_000_000));
+    const result = await withRetry(() => follow(url, "pdf", policy.maxBytes, policy, validators), policy.retries);
+    if (result.status === 304 && result.conditional) return result;
     if (result.status !== 200) throw new CrawlFailure(`http_${result.status}`);
     checkHtmlBlock(result);
     const mime = String(result.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
