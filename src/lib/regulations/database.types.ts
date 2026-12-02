@@ -957,6 +957,11 @@ export type RegulationDatabase = {
       };
     };
     Functions: {
+      read_regulation_answer: { Args: { key: string }; Returns: string | null };
+      reserve_regulation_answer: { Args: { cap: number }; Returns: boolean };
+      finish_regulation_answer: {
+        Args: { key: string; selected: string | null; prompt_tokens: number; completion_tokens: number }; Returns: undefined;
+      };
       admit_regulation_search: { Args: Record<never, never>; Returns: boolean };
       reserve_regulation_search_usage: {
         Args: { tokens: number; searches: number; billed_tokens: number; billed_reads: number }; Returns: boolean;
