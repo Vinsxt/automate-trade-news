@@ -15,6 +15,9 @@ export type LegalRelationship = {
   identifier: string;
   type: "amends" | "amended_by" | "revokes" | "revoked_by" | "replaces" | "replaced_by" | "implements" | "references";
   locator: string;
+  scope?: "document" | "partial" | "unknown";
+  provisions?: import("../validity/relationships").ProvisionChange[];
+  evidence?: string;
 };
 
 export type GuidanceContent = {
@@ -40,6 +43,9 @@ export type DiscoveredDocument = {
   promulgatedOn?: string;
   effectiveOn?: string;
   legalStatus?: string;
+  expiresOn?: string;
+  publishedOn?: string;
+  updatedOn?: string;
   raw: Record<string, string>;
   pdfLinks: string[];
   annexLinks?: string[];

@@ -1,5 +1,6 @@
 import { approvedUrl, titleText, isRelevant } from "../filters";
 import type { DiscoveryLink, LegalRelationship, SourceAdapter } from "../types";
+import { scopedRepealFromNote } from "../../validity/relationships";
 import { legislation, relationshipType } from "./common";
 
 const base = "https://peraturan.bpk.go.id";
@@ -14,6 +15,7 @@ export const bpk: SourceAdapter = {
     `${base}/Search?keywords=Kepabeanan+Ekspor`,
     `${base}/Details/260195/permendag-no-23-tahun-2023`,
     `${base}/Details/230762/pmk-no-155pmk042022`,
+    `${base}/Details/351348/permendag-no-15-tahun-2026`,
     `${base}/Jenis/2`,
   ],
   categories: ["legislation"],
@@ -74,6 +76,15 @@ export const bpk: SourceAdapter = {
           const href = $(item).find("a[href^='/Details/']").first().attr("href");
           if (identifier) relationships.push({ type, locator, identifier, href });
           if (href) links.push({ href, kind: "RELATED_REGULATION", title: identifier });
+        });
+      });
+    $("h5.modal-title").filter((_, heading) => /^abstrak peraturan$/i.test(titleText($(heading).text())))
+      .closest(".modal-content").find("tr").each((_, row) => {
+        const cells = $(row).children("td");
+        if (!/^catatan:?$/i.test(titleText(cells.first().text()))) return;
+        cells.eq(1).find("li").each((_, note) => {
+          const relation = scopedRepealFromNote(titleText($(note).text()));
+          if (relation) relationships.push(relation);
         });
       });
     const pdfLinks = $("h4").filter((_, element) => /^file-file peraturan$/i.test(titleText($(element).text())))

@@ -1,5 +1,6 @@
 import { approvedUrl, isRelevant, titleText } from "../filters";
 import type { DiscoveryLink, LegalRelationship, SourceAdapter } from "../types";
+import { instrumentKey } from "../../validity/relationships";
 import { legislation, relationshipType } from "./common";
 
 const base = "https://jdih.kemendag.go.id";
@@ -49,15 +50,18 @@ export const kemendag: SourceAdapter = {
       const type = /^keterangan status$/i.test(label) ? relationshipType(value) : relationshipType(label);
       if (!type) return;
       const related = cells.eq(1).find("a[href]").length ? cells.eq(1).find("a[href]") : $(row).nextAll().first().find("a[href]");
+      let found = false;
       related.each((_, anchor) => {
         const href = $(anchor).attr("href")!;
         const identifier = titleText($(anchor).text());
         const target = approvedUrl(kemendag, href, url.href);
         if (identifier && target && kemendag.classify(target) === "REGULATION_DETAIL") {
+          found = true;
           relationships.push({ href: target.href, identifier, type, locator: `${label} (${value})` });
           links.push({ href: target.href, kind: "RELATED_REGULATION", title: identifier });
         }
       });
+      if (!found && relationshipType(label) && instrumentKey(value)) relationships.push({ identifier: value, type, locator: label });
     });
     const pdfLinks: string[] = [];
     const annexLinks: string[] = [];

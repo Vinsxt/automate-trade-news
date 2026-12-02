@@ -1,3 +1,4 @@
+import { officialDate } from "../../validity/dates";
 import type { CheerioAPI } from "cheerio";
 import { approvedUrl, titleText } from "../filters";
 import type { DiscoveryLink, GuidanceContent, LegalRelationship, SourceAdapter } from "../types";
@@ -102,12 +103,20 @@ export const beacukai: SourceAdapter = {
       ...faq.map(({ question, answer }) => `${question}\n${answer}`),
     ].join("\n\n");
     if (!category || !title || (!guidance && pdfLinks.length === 0)) return { links };
+    const published = $('meta[property="article:published_time"], meta[itemprop="datePublished"]').first().attr("content")
+      ?? $("time[itemprop=datePublished]").first().attr("datetime");
+    const updated = $('meta[property="article:modified_time"], meta[itemprop="dateModified"]').first().attr("content")
+      ?? $("time[itemprop=dateModified]").first().attr("datetime");
+    const publishedOn = officialDate(published);
+    const updatedOn = officialDate(updated);
     return {
       links,
       document: {
-        title, category, guidance, raw: {}, relationships, pdfLinks, authority: institution, sourceInstitution: institution,
+        title, category, guidance, relationships,
+        publishedOn: publishedOn ?? undefined, updatedOn: updatedOn ?? undefined,
+        raw: { ...(published && { source_published: published }), ...(updated && { source_updated: updated }) }, pdfLinks, authority: institution, sourceInstitution: institution,
         guidanceContent: {
-          sourceUrl: url.href, publishedAt: null, updatedAt: null, sections, faq,
+          sourceUrl: url.href, publishedAt: publishedOn, updatedAt: updatedOn, sections, faq,
           links: [...hyperlinks].map(([url, title]) => ({ title, url })),
         },
       },
