@@ -117,9 +117,13 @@ export async function openPinecone(config: VectorConfig, create = false, fetchAp
     deletionProtection: "enabled", waitUntilReady: true, timeout: 60_000,
   }), 1);
   validateIndex(description, config.index);
-  const index = pc.index({ host: description.host, namespace: config.namespace });
+  const host = new URL(`https://${description.host}`);
+  if (!host.hostname.endsWith(".pinecone.io") || host.username || host.password || host.port ||
+      host.pathname !== "/" || host.search || host.hash) throw new VectorFailure("pinecone_index_host_invalid");
+  const index = pc.index({ host: host.hostname, namespace: config.namespace });
   const maximum = Math.min(inferenceBatchLimit, model.maxBatchSize ?? inferenceBatchLimit);
   return {
+    indexKey: `${config.index}@${host.hostname}`,
     async embed(inputs: string[], kind: "query" | "passage") {
       if (!inputs.length || inputs.length > maximum) throw new VectorFailure("pinecone_embedding_batch_size");
       const result = await pc.inference.embed({ model: config.model, inputs, parameters: { inputType: kind, truncate: "NONE" } });

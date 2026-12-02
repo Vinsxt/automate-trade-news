@@ -12,6 +12,11 @@ export type RegulationDatabase = {
     Tables: {
       regulation_chunk_embeddings: {
         Row: {
+          indexing_version: string;
+          input_hash: string | null;
+          metadata_hash: string | null;
+          revision_key: string | null;
+          last_error: string | null;
           chunk_id: string;
           embedding_model: string;
           index_key: string;
@@ -23,6 +28,11 @@ export type RegulationDatabase = {
         };
         ComputedFields: never;
         Insert: {
+          indexing_version?: string;
+          input_hash?: string | null;
+          metadata_hash?: string | null;
+          revision_key?: string | null;
+          last_error?: string | null;
           chunk_id: string;
           embedding_model: string;
           index_key: string;
@@ -33,6 +43,11 @@ export type RegulationDatabase = {
           vector_id: string;
         };
         Update: {
+          indexing_version?: string;
+          input_hash?: string | null;
+          metadata_hash?: string | null;
+          revision_key?: string | null;
+          last_error?: string | null;
           chunk_id?: string;
           embedding_model?: string;
           index_key?: string;
@@ -779,6 +794,96 @@ export type RegulationDatabase = {
         };
         Relationships: [];
       };
+      regulation_vector_cache: {
+        Row: {
+          input_hash: string;
+          embedding_model: string;
+          embedding_config: string;
+          vector_values: number[];
+        };
+        Insert: {
+          input_hash: string;
+          embedding_model: string;
+          embedding_config: string;
+          vector_values: number[];
+        };
+        Update: {
+          input_hash?: string;
+          embedding_model?: string;
+          embedding_config?: string;
+          vector_values?: number[];
+        };
+        Relationships: [];
+      };
+      regulation_vector_publications: {
+        Row: {
+          document_id: string;
+          index_key: string;
+          namespace: string;
+          embedding_model: string;
+          indexing_version: string;
+          chunk_ids: string[];
+          revisions: string[];
+          published_at: string;
+        };
+        Insert: {
+          document_id: string;
+          index_key: string;
+          namespace: string;
+          embedding_model: string;
+          indexing_version: string;
+          chunk_ids: string[];
+          revisions: string[];
+          published_at?: string;
+        };
+        Update: {
+          document_id?: string;
+          index_key?: string;
+          namespace?: string;
+          embedding_model?: string;
+          indexing_version?: string;
+          chunk_ids?: string[];
+          revisions?: string[];
+          published_at?: string;
+        };
+        Relationships: [];
+      };
+      regulation_vector_usage: {
+        Row: {
+          month: string;
+          model: string;
+          estimated_tokens: number;
+          actual_tokens: number;
+          embedding_requests: number;
+          upsert_requests: number;
+          upsert_vectors: number;
+          search_requests: number;
+          read_units: number;
+        };
+        Insert: {
+          month: string;
+          model: string;
+          estimated_tokens?: number;
+          actual_tokens?: number;
+          embedding_requests?: number;
+          upsert_requests?: number;
+          upsert_vectors?: number;
+          search_requests?: number;
+          read_units?: number;
+        };
+        Update: {
+          month?: string;
+          model?: string;
+          estimated_tokens?: number;
+          actual_tokens?: number;
+          embedding_requests?: number;
+          upsert_requests?: number;
+          upsert_vectors?: number;
+          search_requests?: number;
+          read_units?: number;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       regulation_latest_status_observations: {
@@ -852,6 +957,19 @@ export type RegulationDatabase = {
       };
     };
     Functions: {
+      save_regulation_vector_checkpoints: {
+        Args: { entries: Json };
+        Returns: RegulationDatabase["public"]["Tables"]["regulation_chunk_embeddings"]["Row"][];
+      };
+      publish_regulation_vectors: {
+        Args: { doc: string; destination: string; space: string; model_key: string; config_key: string; expected: string[] };
+        Returns: boolean;
+      };
+      reserve_regulation_vector_usage: {
+        Args: { billing_month: string; model_key: string; tokens: number; vectors: number; searches: number;
+          token_cap: number; vector_cap: number; search_cap: number; billed_tokens?: number; billed_reads?: number };
+        Returns: boolean;
+      };
       finish_regulation_extraction: {
         Args: {
           version_id: string;
