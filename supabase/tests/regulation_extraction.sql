@@ -10,7 +10,7 @@ declare
   revised_version uuid;
   extraction uuid;
   chunk uuid;
-  passage text := 'Pasal 3. Eksportir menyampaikan Pemberitahuan Pabean Ekspor.';
+  passage text := 'Eksportir wajib mengisi Pemberitahuan Pabean Ekspor dengan lengkap dan benar';
   digest text := encode(sha256(convert_to(passage, 'UTF8')), 'hex');
 begin
   insert into public.regulation_documents (identity_key, title, category)
