@@ -1,0 +1,65 @@
+import { isRelevant, titleText } from "../filters";
+import type { DiscoveryLink, LegalRelationship, SourceAdapter } from "../types";
+import { legislation, relationshipType } from "./common";
+
+const base = "https://jdih.kemendag.go.id";
+
+export const kemendag: SourceAdapter = {
+  id: "kemendag",
+  hosts: ["jdih.kemendag.go.id"],
+  seeds: [`${base}/peraturan`, `${base}/peraturan/peraturan-menteri-perdagangan-nomor-23-tahun-2023-tentang-kebijakan-dan-pengaturan-ekspor`],
+  categories: ["legislation"],
+  search: (topic) => `${base}/peraturan?${new URLSearchParams({ search: topic })}`,
+  classify(url) {
+    if (url.pathname === "/peraturan" && [...url.searchParams.keys()].every((key) => ["page", "search", "groupreg", "tematik"].includes(key))) {
+      return url.searchParams.has("search") ? "SEARCH_RESULTS" : "LISTING";
+    }
+    if (/^\/peraturan\/peraturan-[\w-]+$/i.test(url.pathname)) return "REGULATION_DETAIL";
+  },
+  isDownload: (url) => /^\/peraturan\/(?:download|stream)\/\d+\/\d+$/i.test(url.pathname) ||
+    /^\/pdf\/Regulasi\/.+\.pdf$/i.test(url.pathname),
+  inspect($, url, kind) {
+    const links: DiscoveryLink[] = [];
+    if (kind === "LISTING" || kind === "SEARCH_RESULTS") {
+      $("a[href]").each((_, anchor) => {
+        const href = $(anchor).attr("href")!;
+        let target: URL;
+        try { target = new URL(href, url); } catch { return; }
+        if (target.origin !== url.origin) return;
+        const targetKind = kemendag.classify(target);
+        if (!targetKind) return;
+        const title = titleText($(anchor).text());
+        if (targetKind === "REGULATION_DETAIL" ? isRelevant({ title }) :
+          Number(target.searchParams.get("page")) === Number(url.searchParams.get("page") ?? "1") + 1 &&
+          target.searchParams.get("search") === url.searchParams.get("search")) links.push({ href, kind: targetKind, title });
+      });
+      return { links };
+    }
+
+    const raw: Record<string, string> = {};
+    const relationships: LegalRelationship[] = [];
+    $("table tr").each((_, row) => {
+      const cells = $(row).children("th, td");
+      if (cells.length !== 2) return;
+      const label = titleText(cells.eq(0).text());
+      const value = titleText(cells.eq(1).text());
+      if (label && value) raw[label.toLowerCase()] = value;
+      const type = /^keterangan status$/i.test(label) ? relationshipType(value) : relationshipType(label);
+      if (!type) return;
+      const related = cells.eq(1).find("a[href]").length ? cells.eq(1).find("a[href]") : $(row).nextAll().first().find("a[href]");
+      related.each((_, anchor) => {
+        const href = $(anchor).attr("href")!;
+        const identifier = titleText($(anchor).text());
+        if (identifier) relationships.push({ href, identifier, type, locator: label });
+        links.push({ href, kind: "RELATED_REGULATION", title: identifier });
+      });
+    });
+    const pdfLinks = $("a[href]").map((_, anchor) => {
+      const href = $(anchor).attr("href")!;
+      let target: URL;
+      try { target = new URL(href, url); } catch { return; }
+      return target.origin === url.origin && kemendag.isDownload(target) ? href : undefined;
+    }).get();
+    return { links, document: legislation(raw, pdfLinks, relationships) };
+  },
+};
