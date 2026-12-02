@@ -58,3 +58,5 @@ or `year`. Bounds are 480 query characters, 60 candidates per channel,
 and 10 evidence chunks. Responses contain component scores and citation
 locators. They omit Pinecone vector IDs, usage internals, and raw upstream
 errors. [Supabase full-text ranking](https://supabase.com/docs/guides/database/full-text-search)
+
+See [regulation answers](answers.md) for evidence-backed questions and the research page.
