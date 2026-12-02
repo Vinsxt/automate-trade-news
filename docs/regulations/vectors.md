@@ -92,3 +92,6 @@ organization-wide traffic. Local defaults are 4M estimated or actual tokens,
 50,000 upsert vectors, and 25,000 search requests per month. Lower them with
 `PINECONE_MONTHLY_TOKEN_LIMIT`, `PINECONE_MONTHLY_VECTOR_LIMIT`, and
 `PINECONE_MONTHLY_SEARCH_LIMIT`.
+
+The [hybrid retrieval endpoint](hybrid.md) combines published vector
+matches with PostgreSQL text and exact identifier search.
