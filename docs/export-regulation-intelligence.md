@@ -31,6 +31,11 @@ can support the pilot while that decision is pending.
 
 ## Official source discovery and initial corpus
 
+[Task 02 source research](regulations/source-research.md) limits MVP ingestion
+to Database Peraturan BPK, JDIH Kementerian Perdagangan and DJBC. Start with
+BPK and vetted DJBC seeds. Keep the Kemendag adapter disabled pending source
+access clearance. The source survey below records the broader Task 01 research.
+
 | Source | Discovery path and real seed evidence |
 | --- | --- |
 | Kemendag JDIH | Traverse the regulation listing, bounded search results, detail pages, related-instrument links, and attachment links. Use Permendag 23/2023 as the base export-policy fixture, Permendag 12/2026 as an amendment fixture, and Permendag 6/2026 as a starting fixture for the separate prohibited-export instrument chain. These examples establish source types and relationships. Recheck the complete chains before answering. [Listing](https://jdih.kemendag.go.id/peraturan) · [Permendag 23/2023](https://jdih.kemendag.go.id/peraturan/peraturan-menteri-perdagangan-nomor-23-tahun-2023-tentang-kebijakan-dan-pengaturan-ekspor) · [Permendag 12/2026](https://jdih.kemendag.go.id/peraturan/peraturan-menteri-perdagangan-republik-indonesia-nomor-12-tahun-2026-tentang-perubahan-kelima-atas-peraturan-menteri-perdagangan-nomor-23-tahun-2023-tentang-kebijakan-dan-pengaturan-ekspor) · [Permendag 6/2026](https://jdih.kemendag.go.id/peraturan/peraturan-menteri-perdagangan-republik-indonesia-nomor-6-tahun-2026-tentang-perubahan-keempat-atas-peraturan-menteri-perdagangan-nomor-22-tahun-2023-tentang-barang-yang-dilarang-untuk-diekspor-2) |
@@ -225,11 +230,11 @@ from logs. Verify read access and denial of writes with the public reader key.
    and check Supabase storage and database headroom plus Gemini model quota.
    Record corpus sources and unresolved permissions before expanding adapters.
 2. **Prove a resumable ingestion slice.** Create scoped migrations and the
-   private bucket. Ingest one real Kemendag regulation and amendment, the
-   Kemenkeu customs PDF and one DJBC HTML page. Demonstrate preserved originals,
-   extraction locators, duplicate detection, restart after interruption,
-   updated bytes at the same URL and denial of access to staged records for
-   public roles.
+   private bucket. Ingest a trade regulation and amendment from BPK, the
+   BPK copy of the customs PDF and one permitted DJBC HTML page. Demonstrate
+   preserved originals, extraction locators, duplicate detection, restart
+   after interruption, updated bytes at the same URL and denial of access to
+   staged records for public roles.
 3. **Build and publish the pilot corpus.** Expand automatic discovery to
    approximately 30–50 distinct accepted documents. Review commencement,
    amendments, repeals and tariff annexes. Validate exact, keyword and vector
