@@ -38,7 +38,7 @@ export function legalPdfEvidence(title: string, pages: PdfPage[], tablePages: nu
   const effectiveOn = new Set(starts.map((start) => start.effectiveOn)).size === 1 ? starts[0]?.effectiveOn : undefined;
   const parent = amendmentTitleReference(title);
   const relationships: LegalRelationship[] = [];
-  const amendment = /^.*?\bPasal I\s+(?=Peraturan\b)(.*?)\bPasal II\b/is.exec(text)?.[1];
+  const amendment = /^.*?\bPasal I\s+(?=Peraturan\b)(.*?)\bPasal II\b/i.exec(text)?.[1];
   if (parent && amendment) {
     const patterns: { regex: RegExp; changes: (match: RegExpMatchArray) => ProvisionChange[] }[] = [
       { regex: /\bdisisipkan \d+ \([^)]+\) pasal,? (?:yakni|yaitu) ((?:Pasal \d+[A-Z]?(?:,? dan |, )?)+)/gi,
