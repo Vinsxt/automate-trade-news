@@ -33,8 +33,10 @@ on the search server. This role can read the regulatory corpus and invoke
 bounded quota functions. It has no permission to mutate corpus records or
 read the vector cache.
 
-Set a strong `REGULATION_SEARCH_ACCESS_KEY` in the server environment for
-trusted callers. Requests authenticate with `Authorization: Bearer <key>`.
+Set `REGULATION_SEARCH_ACCESS_KEY` to 32 cryptographically random bytes
+encoded as hex. Keep separate values in local `.env.local` and the deployed
+server's secret store. Give each environment's key to its trusted callers.
+Requests authenticate with `Authorization: Bearer <key>`.
 The route enforces one shared 30-request-per-minute limit in PostgreSQL.
 The deadline for upstream calls is 11 seconds. Do not attach the access key,
 JWT, or Pinecone credential to a browser bundle.
@@ -42,9 +44,24 @@ JWT, or Pinecone credential to a browser bundle.
 To enable semantic search, configure a separate server-side Pinecone key as
 `REGULATION_SEARCH_PINECONE_KEY`, plus the index, namespace, Starter plan,
 and pinned tokenizer settings from the [vector runbook](vectors.md).
-Keyword search remains available during semantic outages. An unavailable
-authoritative database produces an error. An empty result is labeled
-`insufficient_evidence`.
+The key needs index describe, model lookup, standalone inference, and vector
+query permissions. Pinecone currently offers only All permissions to
+Starter and Builder projects. Leave the route key blank when a scoped
+key is unavailable to run keyword-only search. Keep the ingestion key
+in the operator environment. [Pinecone API key permissions](https://docs.pinecone.io/admin/projects/manage-api-keys)
+
+To issue the Supabase token, use a project administrator's existing trusted
+signing workflow. Set the JWT's `role` to `regulation_search` and use a short
+expiration. Put the signed token in local `.env.local` or the deployed
+server's secret store and keep the signing key with the signer. Supabase's
+publishable or legacy anon key provides the gateway API key.
+[Supabase JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys)
+
+Keyword search remains available during semantic outages. A missing route
+configuration produces HTTP 503 with `regulation_search_not_configured`.
+With a configured route, a missing or wrong bearer token returns HTTP 401.
+An unavailable authoritative database produces an error. An empty result
+is labeled `insufficient_evidence`.
 
 Example request body
 
@@ -60,3 +77,4 @@ locators. They omit Pinecone vector IDs, usage internals, and raw upstream
 errors. [Supabase full-text ranking](https://supabase.com/docs/guides/database/full-text-search)
 
 See [regulation answers](answers.md) for evidence-backed questions and the research page.
+See the [live verification report](live-verification.md) for the hosted corpus and migration history checks.
