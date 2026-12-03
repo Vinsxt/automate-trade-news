@@ -8,6 +8,8 @@ import { relationshipScope } from "../validity/relationships";
 import { createDocumentDownloader } from "../documents/downloader";
 import { bpk } from "./adapters/bpk";
 import { beacukai } from "./adapters/beacukai";
+import { ditjenPp, registryTopics } from "./adapters/ditjen-pp";
+import { registryCandidate } from "./registry-review";
 import { kemendag } from "./adapters/kemendag";
 import { approvedUrl } from "./filters";
 import { crawlSource, initialProgress, progressSchema, type CrawlCandidate, type CrawlProgress } from "./index";
@@ -15,7 +17,7 @@ import { compareObservations, observationFields, type LegalObservation } from ".
 import { CrawlFailure, type NetworkRequest } from "./transport";
 import { sourceIds, type LegalRelationship, type SourceAdapter } from "./types";
 
-const adapters = { bpk, djbc: beacukai, kemendag };
+const adapters = { bpk, djbc: beacukai, kemendag, ditjen_pp: ditjenPp };
 const inverseRelationships: Partial<Record<LegalRelationship["type"], string>> = {
   amended_by: "amends", revoked_by: "revokes", replaced_by: "replaces",
 };
@@ -23,7 +25,7 @@ const inverseRelationships: Partial<Record<LegalRelationship["type"], string>> =
 const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable() });
 const cliSchema = z.object({
   source: z.enum(["all", ...sourceIds]).default("all"),
-  limit: z.coerce.number().int().min(1).max(20).default(20),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
   requests: z.coerce.number().int().min(1).max(200).default(120),
   "delay-ms": z.coerce.number().int().min(2000).max(30_000).default(2000),
   "timeout-ms": z.coerce.number().int().min(1000).max(30_000).default(15_000),
@@ -39,7 +41,9 @@ const cliSchema = z.object({
   resume: z.uuid().optional(),
   help: z.boolean().default(false),
 }).refine((options) => !options.resume || (!options["dry-run"] && options.source !== "all" && !options.topic),
-  "Resume requires one source and uses the saved topic");
+  "Resume requires one source and uses the saved topic")
+  .refine((options) => options.limit <= 20 || (options.source === "ditjen_pp" && options["dry-run"]),
+    "Only Ditjen PP discovery supports more than 20 candidates");
 
 type WorkerOptions = z.infer<typeof cliSchema>;
 type WorkerEvent = (event: Record<string, unknown>) => void;
@@ -223,10 +227,18 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
   approvedSources?: string;
 } = {}) {
   const approved = new Set(z.array(z.enum(sourceIds)).parse(
-    (dependencies.approvedSources ?? process.env.REGULATIONS_APPROVED_SOURCES ?? "bpk").split(",").map((source) => source.trim()),
+    (dependencies.approvedSources ?? process.env.REGULATIONS_APPROVED_SOURCES ?? "").split(",").map((source) => source.trim()).filter(Boolean),
   ));
   const dryRun = options["dry-run"];
-  const db = dryRun ? undefined : dependencies.db ?? createRegulationClient();
+  if (!dryRun && (options.source === "ditjen_pp" || (options.source === "all" && approved.has("ditjen_pp")))) {
+    report({ event: "source_rejected", source: "ditjen_pp", code: "registry_review_required" });
+    return false;
+  }
+  if (options.source !== "all" && !approved.has(options.source)) {
+    report({ event: "source_rejected", source: options.source, code: "source_not_enabled_or_approved" });
+    return false;
+  }
+  const db = dryRun || !approved.size ? undefined : dependencies.db ?? createRegulationClient();
   const enabled = db ? new Set(unwrap(await db.from("regulation_sources").select("id").eq("enabled", true),
     "enabled_sources_unavailable").map((item) => item.id)) : approved;
   if (options.source !== "all" && (!approved.has(options.source) || !enabled.has(options.source))) {
@@ -293,7 +305,14 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
         onProgress: saveProgress,
         report: (event) => report({ event: event.code, source: id, ...event }),
         onDocument: async (candidate) => {
-          report({ event: "candidate", source: id, url: candidate.url, title: candidate.document.title.slice(0, 240),
+          if (id === "ditjen_pp") {
+            const { document, url, pdfUrls, retrievedAt } = candidate;
+            report({ event: "candidate", source: id, url, title: document.title, pdfUrls, retrievedAt,
+              ...registryCandidate(document, pdfUrls), topics: registryTopics(document.subject ?? document.title),
+              issuer: document.authority, enactedOn: document.enactedOn, promulgatedOn: document.promulgatedOn,
+              effectiveOn: document.effectiveOn ?? null, gazette: document.raw["nomor pengundangan"] ?? null,
+              legalStatus: document.legalStatus ?? null, relationships: document.relationships, accessApproval: "pending" });
+          } else report({ event: "candidate", source: id, url: candidate.url, title: candidate.document.title.slice(0, 240),
             category: candidate.document.category, pdfUrls: candidate.pdfUrls, annexUrls: candidate.annexUrls, related: candidate.document.relationships.length });
           if (db && download) {
             const outcome = await storeCandidate(db, adapter, candidate, download).catch((error: unknown) => {
