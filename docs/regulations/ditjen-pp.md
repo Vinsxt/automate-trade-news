@@ -176,3 +176,81 @@ actual read-only results, including seven off-topic records for audit.
 PMK 68/2025 and PMK 80/2025 have draft-labelled registry titles and
 contrary issuer evidence. Preserve that discrepancy and the exact
 PDF evidence. Permission for recurring collection and commercial publication remains unconfirmed.
+
+## Task 09.4 live development results on 3 December 2026
+
+Task 09.4 authorized this development run in the existing project. The
+[visibility migration](../../supabase/migrations/20261203141757_regulation_development_visibility.sql)
+is applied. A hosted read under the `regulation_search` role returned zero
+Ditjen PP references. The originals bucket is private and the ordinary
+Ditjen PP crawler is disabled. All 585 published chunk IDs had an indexed
+checkpoint in Supabase, matching the Pinecone namespace count.
+
+| Measure | Result |
+| --- | ---: |
+| Distinct candidate pages across the acquisition passes | 60 |
+| Successfully validated PDF responses | 30 |
+| New private originals, versions and extractions | 29 each |
+| Total stored originals including the earlier smoke test | 30 |
+| Candidate quarantines during acquisition | 16 |
+| New pages processed | 1,380 |
+| New chunks persisted | 1,333 |
+| Documents held at extraction review | 18 |
+| Searchable documents including the smoke test | 12 |
+| New Pinecone vectors | 555 |
+| Total published Pinecone vectors | 585 |
+| Relationship records | 140 total, 2 verified |
+| Passage embedding tokens | 99,840 |
+| Evaluation query embedding tokens | 334 |
+| Total bytes in the regulatory originals bucket | 37,259,286 |
+
+The pilot stored five originals and all five needed extraction review.
+The bounded replacement pass validated and indexed two documents. The
+crawler then resumed from the checkpoint and a focused search added the
+general customs export regulation. Of 60 distinct candidate pages, 37
+also appeared in the earlier discovery manifest. Eleven candidates failed
+registry metadata validation and five failed PDF identity confirmation.
+Among the 18 held originals, overlapping warnings included 10 for OCR,
+eight for promulgation and three for tables.
+
+The [PMK 4/2025 original](https://peraturan.go.id/files/permenkeu-no-4+-tahun-2025.pdf)
+shows the printed promulgation date and gazette number on page 21 in
+signature appearances. The parser extracted the underlying template glyphs.
+[PMK 155/PMK.04/2022](https://peraturan.go.id/id/permenkeu-no-155-pmk-04-2022-tahun-2022)
+is stored with 30 processed pages and 77 chunks, pending OCR review. The
+20-document searchable minimum remains unmet.
+
+### Retrieval comparison
+
+The semantic column counts raw Pinecone candidates. Keyword and hybrid
+count evidence returned by the existing search engine. The retrieval limit
+was five evidence items per request.
+
+| Query | Semantic | Keyword | Hybrid | Finding |
+| --- | ---: | ---: | ---: | --- |
+| General export requirements | 20 | 5 | 5 | Led with origin rules and included customs evidence. It did not establish a general checklist. |
+| Required export documents | 20 | 5 | 5 | The lead citation was UU 10/1995 Pasal 28 on customs documents. |
+| Pemberitahuan Ekspor Barang | 20 | 5 | 5 | Retrieved customs provisions. The general export procedure in PMK 155 remains in review. |
+| Persetujuan Ekspor and registered exporters | 20 | 5 | 5 | The lead result concerned certificate-of-origin issuance. Export licensing coverage remains weak. |
+| Export duties | 20 | 5 | 5 | Led with a duty exemption in PMK 86/PMK.04/2016 Pasal 2A. |
+| Export restrictions | 20 | 5 | 5 | Led with Permendag 23/2022 on prohibited exports. |
+| PP 2/2026 Pasal 1 | 20 | 1 | 1 | The exact citation resolved to an explanatory excerpt. |
+| UU 10/1995 Pasal 11A | 20 | 0 | 0 | Insufficient evidence for that exact article. |
+| HS 090111 | 20 | 0 | 5 | Zero verified HS matches. Hybrid returned unrelated customs excerpts. |
+| Amendment to Permendag 23/2023 | 20 | 0 | 0 | Insufficient evidence. The downloaded fourth amendment remains in review. |
+| Surface area of Mars | 20 | 2 | 2 | Both retrieval paths returned irrelevant customs excerpts. |
+| Exporting moon rocks to Mars | 20 | 5 | 5 | Both retrieval paths returned irrelevant Indonesian export excerpts. |
+
+[UU 10/1995](https://peraturan.go.id/id/uu-no-10-tahun-1995) ·
+[PMK 86/PMK.04/2016](https://peraturan.go.id/id/permenkeu-no-86-pmk-04-2016-tahun-2016) ·
+[Permendag 23/2022](https://peraturan.go.id/id/permendag-no-23-tahun-2022)
+
+### Repeat verification
+
+The repeat crawl confirmed five unchanged PDFs and created zero new
+originals or versions. One other validated response stopped at the
+document-refresh step. Hosted counts for the seven sampled documents
+confirmed one version, one original and one extraction per document.
+Reprocessing the two indexed replacement documents produced the same
+extraction IDs and used zero embedding tokens and zero upserts. New
+source observations can still record later retrieval timestamps.
