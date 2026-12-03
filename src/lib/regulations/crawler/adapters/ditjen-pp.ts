@@ -26,11 +26,13 @@ const subjects = [
 ] as const;
 
 export function registryTopics(title: string) {
+  if (/\b(?:impor|importir)\b/i.test(title) && !/\b(?:ekspor|diekspor|eksportir)\b/i.test(title)) return [];
   return [...new Set(subjects.filter(([, , pattern]) => pattern.test(title)).map(([category]) => category))];
 }
 
 const query = (topic: string) => `${base}/cariglobal?${new URLSearchParams({ [keyword]: topic })}`;
 const detailPath = /^\/id\/[a-z0-9][a-z0-9._-]*\/?$/i;
+const foundationalInstruments = new Set(["uu:10:1995", "uu:17:2006", "uu:7:2014", "pp:29:2021"]);
 const additionalRelations: Record<string, LegalRelationship["type"]> = {
   "diubah oleh": "amended_by", "dicabut oleh": "revoked_by", "diganti oleh": "replaced_by",
   "melaksanakan amanat peraturan": "implements",
@@ -52,7 +54,7 @@ export const ditjenPp: SourceAdapter = {
     if (url.pathname === "/cariglobal" && [...url.searchParams.keys()].every((key) => key === keyword || key === "page") &&
         url.searchParams.getAll(keyword).length === 1 && topicPattern.test(url.searchParams.get(keyword)!) &&
         url.searchParams.getAll("page").length <= 1 && /^[12]$/.test(url.searchParams.get("page") ?? "1")) return "SEARCH_RESULTS";
-    if (!url.search && detailPath.test(url.pathname)) return "REGULATION_DETAIL";
+    if (!url.search && detailPath.test(url.pathname) && !/^\/id\/(?:perda|pergub|perbup|perwali)-/i.test(url.pathname)) return "REGULATION_DETAIL";
   },
   isDownload: (url) => !url.search && /^\/files\d*\/[^/]+\.pdf$/i.test(url.pathname),
   inspect($, url, kind) {
@@ -115,7 +117,8 @@ export const ditjenPp: SourceAdapter = {
     });
     const document = legislation(raw, [...new Set(pdfLinks)], relationships);
     const follow = relationships.filter((edge) => edge.href && ["amends", "amended_by", "revokes", "revoked_by", "replaces", "replaced_by"].includes(edge.type));
-    follow.push(...relationships.filter((edge) => edge.href && ["implements", "references"].includes(edge.type)));
+    follow.push(...relationships.filter((edge) => edge.href && ["implements", "references"].includes(edge.type) &&
+      (foundationalInstruments.has(instrumentKey(edge.identifier) ?? "") || registryTopics(edge.identifier).length > 0)));
     for (const edge of follow.slice(0, 3)) links.push({ href: edge.href!, kind: "RELATED_REGULATION", title: edge.identifier });
     return { links, document: document && { ...document, sourceInstitution: "Direktorat Jenderal Peraturan Perundang-undangan" } };
   },

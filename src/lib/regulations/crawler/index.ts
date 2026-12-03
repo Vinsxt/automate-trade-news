@@ -24,6 +24,7 @@ export type CrawlCandidate = {
   pdfUrl?: string;
   pdfUrls: string[];
   annexUrls: string[];
+  reviewedOriginalSha256?: string;
   fetchPdf: ReturnType<typeof createTransport>["downloadPdf"];
   html?: { requestedUrl: string; finalUrl: URL; body: Buffer; status: number; headers: Record<string, string | string[] | undefined> };
 };
