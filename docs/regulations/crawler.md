@@ -1,7 +1,7 @@
 # Regulation crawler
 
 The Node worker uses Crawlee's CheerioCrawler and request queue. The existing adapters follow the [source research](source-research.md).
-[Ditjen PP](ditjen-pp.md) adds paginated national-registry discovery and a reviewed batch workflow. BPK follows the
+[Ditjen PP](ditjen-pp.md) adds paginated national-registry discovery and isolated development ingestion. BPK follows the
 next numbered search page and scope-matched details, then legal links on
 accepted records. Kemendag handles the indexed listing and detail structures.
 DJBC follows verified guidance paths and extracts procedure and FAQ text.

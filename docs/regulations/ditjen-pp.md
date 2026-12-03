@@ -71,50 +71,108 @@ abstract or working-copy filenames, conflicting or missing metadata, and any
 uncertain main PDF are quarantined. Unavailable commencement dates remain
 unset.
 
-## Controlled batch after source clearance
+## Authorization and validation
 
-1. Confirm the owner-approved acquisition and reuse scope and record a
-   non-secret authorization reference. The intended hosted `ditjen_pp`
-   source row already exists. Enable it only after review and configure
-   `REGULATIONS_APPROVED_SOURCES=ditjen_pp` in the operator environment.
-2. Review up to five candidates against the gazette and issuing authority.
-   Select only authentic enacted originals whose identity matches the
-   registry, including their complete binding annexes. Confirm the PDF
-   SHA-256 from the reviewed bytes and the metadata SHA-256 from a current
-   dry run. Capture an authoritative gazette citation and confirmed
-   commencement date when available. Leave mismatches quarantined. A page
-   or filename that says draft remains quarantined until the source
-   metadata or original file selection can be resolved.
-3. Prepare a private local JSON file with `approvalReference` and a
-   `documents` array of up to five objects. Each object has
-   `registryUrl`, `pdfUrl`, `metadataSha256`, `pdfSha256`,
-   `gazetteUrl`, and optional ISO `effectiveOn`. Run the explicit write
-   command below. The worker limits the frontier to those registry URLs,
-   requires the enabled hosted source, and rechecks the metadata, exact
-   PDF URL, original SHA-256, PDF structure, and first-page legal heading
-   before attaching metadata or uploading originals. The receipt recovery
-   path only reuses bytes with the approved hash. Resume with the same
-   reviewed batch contents.
-4. Extract, index, and verify each approved version through the existing
-   workers. Compare canonical document IDs, original receipts and bytes,
-   pages, chunks, Pinecone checkpoints, publication and usage. Inspect
-   pending and failed operations and report unresolved amendments. Repeat
-   the approved batch and compare document and version counts and
-   embedding requests. Expand toward 20–30 only in reviewed batches
-   after the initial five pass.
+| State | Current evidence or control |
+| --- | --- |
+| Technical accessibility | The anonymous search and PDF paths succeeded in the bounded feasibility run. Recheck robots at the start of each run. |
+| Automated access policy | Public wildcard robots rules have no disallow for the tested paths. No explicit permission or prohibition for the proposed recurring access was found. Stop on challenge or access denial. |
+| Copyright and reuse | Pasal 42(b) excludes enacted legislation from copyright. Access controls and any applicable terms are separate. Editorial materials, FAQs and graphics are outside the development corpus. |
+| Internal development authorization | The operator records an assessment of the applicable policies and permitted scope in `REGULATION_DEV_ACCESS_REFERENCE`. This is an internal reference. Government source-owner permission remains unconfirmed. |
+| Production authorization | The development decision cannot enable production. Ditjen PP writes in ordinary operator mode remain disabled. Recurring collection and public commercial publication need a separate access and reuse review. |
+| Document validation | Routine validation is automatic. Ambiguity goes to the manual review queue. |
+
+Kemenkeu is an issuer evidence source only. Its terms require Bureau of Law
+permission for commercial use of site materials. The existing BPK, Kemendag
+and Bea Cukai gates still apply. The inquiry above is a draft for optional
+outreach. [Access investigation](source-access-investigation.md) ·
+[Kemenkeu terms](https://jdih.kemenkeu.go.id/prasyarat)
+
+## Isolated five-document development batch
+
+1. Review the applicable source policies for bounded internal use. Record
+   the assessment reference in the operator environment. Configure
+   `REGULATION_DEV_SUPABASE_URL` and
+   `REGULATION_DEV_SUPABASE_SERVICE_ROLE_KEY` for a separately migrated
+   hosted development project or local stack. Retain the normal app URL
+   as the comparison target. The runner rejects an identical project or
+   reused application service credential. Initialize and enable the
+   `ditjen_pp` source row in the development database only. It has source
+   type `legal_repository` and base URL `https://peraturan.go.id/`.
+2. Run bounded development acquisition. The example allows five
+   successful documents and explicitly budgets up to ten PDF attempts to
+   allow for quarantine. It prefers distinct topic categories for the
+   first five when no custom topic is supplied. The existing operator
+   credentials and source enables remain separate from the development
+   environment.
+3. The generated manifest joins events using registry URL. It includes
+   candidates and metadata checks, officially resolved PDF URLs, hashes,
+   byte counts, quarantines, saved document IDs and run totals. The
+   worker verifies PDF structure and first-page identity before document
+   writes, creates immutable versions only for changed bytes and retains
+   official source references. Known status or date conflicts go to
+   quarantine. Manual review can compare ambiguous records with the
+   gazette. Fetch only authorized sources for that comparison.
+4. Find the stored version UUID for each reported document in the development
+   database. Run extraction on each version. It checks signed
+   promulgation evidence, available date and gazette conflicts, OCR and
+   table quality. Versions with unresolved warnings stay in the isolated
+   review queue. Development indexing checks the document's version states
+   before embedding and requires an explicit document ID. Vectors go to
+   a separate namespace derived from the isolated project. Existing
+   indexes are reused. Keep the isolated project out of HTTP deployments.
 
 ```sh
-REGULATIONS_APPROVED_SOURCES=ditjen_pp npm run ingest:regulations -- \
-  --source=ditjen_pp --reviewed-batch=/absolute/private/ditjen-reviewed.json \
-  --limit=5 --downloads=5 --requests=20 --retries=0
+npm run ingest:regulations -- --source=ditjen_pp --development \
+  --limit=5 --downloads=10 --requests=85 --delay-ms=2200 --retries=0 \
+  --manifest=/absolute/private/ditjen-development-run.json
+
+npm run extract:regulations -- --development --version=<uuid>
+npm run regulations:embed -- --development --document-id=<uuid>
+npm run regulations:hybrid -- --development --query="Persetujuan Ekspor"
 ```
 
-The shared extraction worker can use `--version=<uuid>`; use
-`regulations:embed -- --document-id=<uuid>` for the approved document only.
-[Storage and receipts](downloads.md) · [Extraction](extraction.md) ·
-[Vector indexing and metering](vectors.md)
+Use a fresh manifest filename per run. Run one development worker at a
+time. An authorized repeat validates current contents and reuses the stored
+version when the hash matches. Expect zero new embeddings for unchanged
+published chunks. Verify originals, version identities, pages, chunks,
+vectors, relationship rows, processing failures and embedding usage from
+the isolated run. Expand toward 20–30 documents only after the first batch
+and its repeat pass.
 
-## Verification on 3 December 2026
+### Retrieval verification cases
+
+Run the semantic and hybrid CLI modes with `--development` and a
+representative query for each category. Verify results against official
+citations and use at least one known absence in the selected corpus.
+
+| Case | Example |
+| --- | --- |
+| General export policy | Kebijakan dan Pengaturan Ekspor |
+| Export licensing | Persetujuan Ekspor |
+| Export duty | Penetapan barang ekspor yang dikenakan Bea Keluar |
+| Documentation | Pemberitahuan Ekspor Barang |
+| Export restrictions | Barang yang dilarang untuk diekspor |
+| Commodity requirements | Ketentuan ekspor produk turunan kelapa sawit |
+| Exact instrument | Pasal I Permendag 12/2026 |
+| Amendment | Perubahan PP 36/2023 tentang Devisa Hasil Ekspor |
+| Outside corpus | Izin impor kopi ke Kanada |
+
+Check exact-law matches, supporting provisions and missing evidence.
+A loosely related semantic match alone is insufficient. The development
+command uses the existing retrieval engine and does not enable Gemini.
+
+### Task 09.3A verification
+
+The dev access reference and separate development Supabase credentials were
+absent in this workspace. The write command rejected both configurations
+before database access. A fresh public read-only run completed four requests,
+found one candidate and wrote a mode-0600 manifest. No five-document
+write, vector usage or multi-document ranking was claimed for this task. The preceding read-only
+manifest remains the candidate pool while authorization and isolation are
+being arranged.
+
+## Prior read-only verification on 3 December 2026
 
 | Measure | Result |
 | --- | --- |
