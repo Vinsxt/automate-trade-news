@@ -11,6 +11,7 @@ export function TradeHeader() {
       </Link>
       <nav aria-label="Main navigation" className="flex gap-x-1 text-xs font-medium text-secondary sm:gap-x-3 sm:text-sm">
         <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/#products">Catalog</Link>
+        <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/regulations">Regulations</Link>
         <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/methodology">Data guide</Link>
       </nav>
     </div>

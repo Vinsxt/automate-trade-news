@@ -1,0 +1,136 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { withMinimumLoading } from "@/lib/ai/minimum-loading";
+import type { answerFromEvidence } from "@/lib/regulations/answers/answer";
+
+type Answer = ReturnType<typeof answerFromEvidence>;
+const statusLabels: Record<Answer["evidenceStatus"], string> = {
+  supported: "Supported by retrieved evidence", partial: "Partial evidence", insufficient: "Insufficient evidence",
+  conflicting: "Conflicting official sources", requires_verification: "Verification needed",
+};
+const legalLabels: Record<string, string> = {
+  ACTIVE: "Active", REPEALED: "Repealed", EXPIRED: "Expired",
+  NOT_YET_EFFECTIVE: "Not yet effective", UNKNOWN: "Status unknown",
+};
+const warningLabels: Record<string, string> = {
+  conflicting_official_metadata: "Official sources disagree about one or more regulatory details.",
+  unresolved_relationship: "Part of the amendment chain is missing from the corpus.",
+  status_needs_reverification: "The legal status needs a fresh check.",
+  effective_date_unknown: "The effective date could not be established.",
+  status_unknown: "The legal status is unknown.",
+  provision_scope_requires_review: "Check which part of the provision is affected.",
+  transitional_rules_require_review: "Transitional provisions may affect applicability.",
+  guidance_cites_changed_law: "The guidance refers to legislation that has changed.",
+  relationship_effective_date_unknown: "The effective date of a related change is unknown.",
+  source_reports_inapplicable: "The official source reports the provision as inapplicable.",
+  destination_country_rules_outside_scope: "Destination-country import rules are outside this corpus.",
+  commodity_evidence_missing: "The corpus lacks verified evidence specific to this commodity.",
+  historical_date_unspecified: "No historical date was supplied.",
+  semantic_search_unavailable: "The search used keyword matches.",
+  evidence_only: "This response shows official excerpts for review.",
+};
+
+export function RegulationResearch() {
+  const [result, setResult] = useState<Answer>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  async function ask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (controller.current) return;
+    const query = String(new FormData(event.currentTarget).get("query") ?? "").trim();
+    if (query.length < 2) { setError("Enter a question with at least two characters."); return; }
+    const pending = new AbortController();
+    controller.current = pending;
+    setLoading(true);
+    setResult(undefined);
+    setError("");
+    try {
+      const answer = await withMinimumLoading(async () => {
+        const response = await fetch("/api/regulations/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query }), signal: pending.signal });
+        if (response.status === 429) throw new Error("The search limit was reached. Wait a minute and try again.");
+        if (!response.ok) throw new Error("Regulation search is temporarily unavailable. Try again.");
+        return await response.json() as Answer;
+      }, 2800, pending.signal);
+      setResult(answer);
+    } catch (cause) {
+      if (!pending.signal.aborted) setError(cause instanceof Error ? cause.message : "Regulation search is temporarily unavailable. Try again.");
+    } finally {
+      controller.current = null;
+      if (!pending.signal.aborted) setLoading(false);
+    }
+  }
+
+  const sources = new Map(result?.citations.map((citation) => [citation.id, citation]));
+  return <>
+    <search>
+      <form className="surface space-y-4 p-4 sm:p-6" action="/api/regulations/ask" method="post" onSubmit={ask}>
+        <div className="space-y-2">
+          <label htmlFor="regulation-question" className="block font-semibold">Your export question</label>
+          <textarea id="regulation-question" name="query" required minLength={2} maxLength={360} rows={3}
+            aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
+          <p id="question-help" className="text-sm text-secondary">Include a product name, HS code, or regulation number if you know it.</p>
+        </div>
+        <Button type="submit" size="lg" disabled={loading}>{loading ? "Checking sources…" : "Ask about regulations"}</Button>
+      </form>
+    </search>
+    <p role="status" aria-live="polite" className={loading ? "text-sm text-secondary" : "sr-only"}>
+      {loading ? "Retrieving official sources and checking their status." : result ? statusLabels[result.evidenceStatus] : ""}
+    </p>
+    {error && <p role="alert" className="surface p-4">{error}</p>}
+    {result && <section aria-labelledby="regulation-result" className="space-y-5">
+      <div className="surface space-y-3 p-4 sm:p-6">
+        <h2 id="regulation-result" className="section-title">{statusLabels[result.evidenceStatus]}</h2>
+        <p>{result.answer}</p>
+        <p className="text-sm text-secondary">
+          {result.coverage.jurisdiction} · {result.mode === "historical" ? "Historical as of" : "Checked for"} <time dateTime={result.asOf}>{result.asOf}</time>
+          {" · "}{result.coverage.latestRelevantVerification ? <>Latest verification <time dateTime={result.coverage.latestRelevantVerification}>{result.coverage.latestRelevantVerification}</time></> : "Verification date unavailable"}
+        </p>
+        {result.warnings.some((warning) => warningLabels[warning]) &&
+          <ul className="list-disc space-y-1 pl-5 text-sm text-secondary">
+            {result.warnings.flatMap((warning) => warningLabels[warning] ? [<li key={warning}>{warningLabels[warning]}</li>] : [])}
+          </ul>}
+      </div>
+      {result.sections.map((section, index) => <article key={index} className="surface space-y-3 p-4 sm:p-6">
+        <h3 className="section-title">{section.title}</h3>
+        {section.evidenceIds.flatMap((id) => {
+          const source = sources.get(id);
+          if (!source) return [];
+          return [<div key={id} className="space-y-1">
+            <p className="text-sm text-secondary">{source.binding ? "Legislation" : "Official guidance"}</p>
+            <blockquote className="whitespace-pre-line break-words border-l-2 border-line pl-3">{source.text}</blockquote>
+            <a className="inline-flex min-h-12 items-center underline" href={`#regulation-source-${id}`}>[{id}] Source details</a>
+          </div>];
+        })}
+      </article>)}
+      {result.citations.length > 0 && <section aria-labelledby="official-sources" className="surface space-y-3 p-4 sm:p-6">
+        <h3 id="official-sources" className="section-title">Official sources</h3>
+        {result.citations.map((source) => <article id={`regulation-source-${source.id}`} key={source.id} className="scroll-mt-4 space-y-2 border-t border-line pt-3">
+          <h4 className="font-semibold">[{source.id}] {source.title}</h4>
+          <p className="text-sm text-secondary">{[source.identifier, source.article ? `Pasal ${source.article}` : source.section, source.paragraph,
+            source.annex, source.pageStart ? `PDF p. ${source.pageStart}${source.pageEnd && source.pageEnd !== source.pageStart ? `–${source.pageEnd}` : ""}` : null].filter(Boolean).join(" · ")}</p>
+          <p className="text-sm text-secondary">Effective {source.effectiveDate ?? "date unavailable"} · Verified {source.verifiedOn ?? "date unavailable"}{source.legalStatus && ` · ${legalLabels[source.legalStatus] ?? "Status unknown"}`}</p>
+          {source.sourceUrls.map((url, i) => <a key={url} className="mr-4 inline-flex min-h-12 items-center underline" href={url}>
+            {i === 0 ? "Official record" : `Official attachment ${i}`}
+          </a>)}
+          <details>
+            <summary className="flex min-h-12 cursor-pointer items-center font-medium underline">Original excerpt and context</summary>
+            <div className="space-y-3 pb-3">
+              <blockquote className="whitespace-pre-line break-words">{source.text}</blockquote>
+              {source.context.map((entry, i) => <blockquote key={i} className="whitespace-pre-line break-words text-secondary">{entry.text}</blockquote>)}
+              {source.amendments.length > 0 && <ul className="list-disc pl-5 text-sm">{source.amendments.map((entry, i) =>
+                <li key={i}>{entry.kind} · {entry.identifier}{entry.unresolved ? " · Verification needed" : ""}
+                  {entry.sourceUrl && <> · <a className="underline" href={entry.sourceUrl}>Official amendment evidence</a></>}
+                </li>)}</ul>}
+            </div>
+          </details>
+        </article>)}
+      </section>}
+    </section>}
+  </>;
+}

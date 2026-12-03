@@ -15,7 +15,9 @@ product scope, schema semantics, or calculation definitions.
 - Restrict BPS access, privileged database writes and Gemini to the operator-run batch.
   Precompute in TypeScript using the existing analytics and validation modules.
   The green coffee outlook and market comparison may generate on an exact
-  cache miss using the shared operator quota. Freight quote, buyer offer, and
+  cache miss using the shared operator quota. The regulation research endpoint
+  may select cited excerpts through Gemini on an exact evidence-cache miss
+  under its dedicated quota. Freight quote, buyer offer, and
   shipment readiness checks use that quota to prioritize anonymous categories.
   Quote and offer text and amounts stay in the browser. The legacy ingestion
   and AI POST URLs return HTTP 410.
@@ -46,7 +48,7 @@ product scope, schema semantics, or calculation definitions.
 
 - Authorize pilot admin operations server-side. In the target deployment, grant the
   reader access only to published results. Keep batch secrets out of the web runtime except for the server-only
-  credentials required by the green coffee outlook.
+  credentials required by the green coffee outlook and regulation research.
   Apply and test RLS if user-owned records are introduced.
 - Keep raw upstream errors, sensitive headers, and stack traces out of client responses
   and logs. Limit collection of personal information.

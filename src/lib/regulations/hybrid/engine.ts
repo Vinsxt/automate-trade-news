@@ -117,7 +117,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
       Number(titleMatch) * 0.5 + Number(validity.usableForCurrentLaw) * 0.5 + Number(binding && !!doc.issuing_authority) * 0.2 -
       Number(version.processing_status === "needs_review") * 0.12) / input.rrfK;
     return [{ id: chunk.id, text: chunk.original_text, title: doc.title, identifier: identifier || null, documentId: doc.id,
-      category: doc.category, binding, article: chunk.article, paragraph: chunk.paragraph, annex: chunk.annex, section: chunk.section_heading,
+      category: doc.category, issuingAuthority: doc.issuing_authority, binding, article: chunk.article, paragraph: chunk.paragraph, annex: chunk.annex, section: chunk.section_heading,
       pageStart: chunk.page_start, pageEnd: chunk.page_end, sourceUrls: urls, effectiveDate: validity.dates.effectiveOn,
       legalStatus: validity.status, lastVerifiedOn: validity.lastVerifiedOn, lastCheckedAt: validity.lastCheckedAt,
       historical: options.mode === "historical", usableForCurrentLaw: validity.usableForCurrentLaw,

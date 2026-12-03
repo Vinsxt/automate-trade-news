@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -5,9 +6,12 @@ import { createRegulationClient, createRegulationRepository, guidanceIdentity, l
 import { jakartaDate } from "../validity/dates";
 import { normalizeLegalStatus, reportsInapplicable } from "../validity/status";
 import { relationshipScope } from "../validity/relationships";
+import { validatePdf } from "../documents/pdf";
 import { createDocumentDownloader } from "../documents/downloader";
 import { bpk } from "./adapters/bpk";
 import { beacukai } from "./adapters/beacukai";
+import { ditjenPp } from "./adapters/ditjen-pp";
+import { parseRegistryBatch, registrySnapshot, verifyRegistryCandidate, verifyRegistryOriginal, verifyRegistryPdfHeading } from "./registry-review";
 import { kemendag } from "./adapters/kemendag";
 import { approvedUrl } from "./filters";
 import { crawlSource, initialProgress, progressSchema, type CrawlCandidate, type CrawlProgress } from "./index";
@@ -15,15 +19,15 @@ import { compareObservations, observationFields, type LegalObservation } from ".
 import { CrawlFailure, type NetworkRequest } from "./transport";
 import { sourceIds, type LegalRelationship, type SourceAdapter } from "./types";
 
-const adapters = { bpk, djbc: beacukai, kemendag };
+const adapters = { bpk, djbc: beacukai, kemendag, ditjen_pp: ditjenPp };
 const inverseRelationships: Partial<Record<LegalRelationship["type"], string>> = {
   amended_by: "amends", revoked_by: "revokes", replaced_by: "replaces",
 };
 
-const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable() });
+const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable(), reviewHash: z.string().optional() });
 const cliSchema = z.object({
   source: z.enum(["all", ...sourceIds]).default("all"),
-  limit: z.coerce.number().int().min(1).max(20).default(20),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
   requests: z.coerce.number().int().min(1).max(200).default(120),
   "delay-ms": z.coerce.number().int().min(2000).max(30_000).default(2000),
   "timeout-ms": z.coerce.number().int().min(1000).max(30_000).default(15_000),
@@ -35,11 +39,16 @@ const cliSchema = z.object({
   "download-retries": z.coerce.number().int().min(0).max(3).default(2),
   "download-redirects": z.coerce.number().int().min(0).max(5).default(3),
   "dry-run": z.boolean().default(false),
+  "reviewed-batch": z.string().min(1).optional(),
   topic: z.string().trim().min(2).max(100).regex(/^[\p{L}\p{N} .()/-]+$/u).optional(),
   resume: z.uuid().optional(),
   help: z.boolean().default(false),
 }).refine((options) => !options.resume || (!options["dry-run"] && options.source !== "all" && !options.topic),
-  "Resume requires one source and uses the saved topic");
+  "Resume requires one source and uses the saved topic")
+  .refine((options) => options.limit <= 20 || (options.source === "ditjen_pp" && options["dry-run"]),
+    "Only Ditjen PP discovery supports more than 20 candidates")
+  .refine((options) => !options["reviewed-batch"] || (options.source === "ditjen_pp" && !options["dry-run"] && !options.topic),
+    "Reviewed batches require an explicit Ditjen PP write run");
 
 type WorkerOptions = z.infer<typeof cliSchema>;
 type WorkerEvent = (event: Record<string, unknown>) => void;
@@ -51,7 +60,7 @@ export function parseRegulationArgs(args: string[]) {
   const { values } = parseArgs({ args, options: {
     source: { type: "string" }, limit: { type: "string" }, requests: { type: "string" },
     "delay-ms": { type: "string" }, "timeout-ms": { type: "string" }, retries: { type: "string" },
-    "dry-run": { type: "boolean" }, topic: { type: "string" }, resume: { type: "string" }, help: { type: "boolean" },
+    "dry-run": { type: "boolean" }, "reviewed-batch": { type: "string" }, topic: { type: "string" }, resume: { type: "string" }, help: { type: "boolean" },
     "max-file-mb": { type: "string" }, downloads: { type: "string" }, "download-concurrency": { type: "string" },
     "download-timeout-ms": { type: "string" }, "download-retries": { type: "string" }, "download-redirects": { type: "string" },
   } });
@@ -63,7 +72,7 @@ function unwrap<T>(response: { data: T; error: unknown }, code: string): NonNull
   return response.data;
 }
 
-async function openRun(db: RegulationClient, adapter: SourceAdapter, options: WorkerOptions) {
+async function openRun(db: RegulationClient, adapter: SourceAdapter, options: WorkerOptions, reviewHash?: string) {
   if (options.resume) {
     const run = unwrap(await db.from("regulation_ingestion_runs").select().eq("id", options.resume)
       .eq("source_id", adapter.id).maybeSingle(), "resume_run_missing");
@@ -72,7 +81,7 @@ async function openRun(db: RegulationClient, adapter: SourceAdapter, options: Wo
   }
   return unwrap(await db.from("regulation_ingestion_runs").insert({
     source_id: adapter.id,
-    crawl_checkpoint: { frontier: initialProgress(adapter, options.topic), topic: options.topic ?? null },
+    crawl_checkpoint: { frontier: initialProgress(adapter, options.topic), topic: options.topic ?? null, reviewHash },
   }).select().single(), "run_creation_failed");
 }
 
@@ -201,6 +210,7 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     if (target?.id === instrument.id) continue;
     const forward = inverseRelationships[related.type];
     if (forward && !target) continue;
+    const observedRelationshipOnly = adapter.id === "ditjen_pp" && (!target || related.locator === "Judul");
     await repo.attachRelationship({
       source_document_id: forward ? target!.id : instrument.id,
       target_document_id: forward ? instrument.id : target?.id,
@@ -210,7 +220,8 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
       affected_provisions: related.provisions?.length ? JSON.stringify(related.provisions)
         : relationshipScope(related) === "partial" ? "Scope requires provision verification" : null,
       effective_on: forward ? null : document.effectiveOn,
-      verification_status: "verified", verified_on: jakartaDate(observedAt),
+      verification_status: observedRelationshipOnly ? "unverified" : "verified",
+      verified_on: observedRelationshipOnly ? null : jakartaDate(observedAt),
     });
   }
 
@@ -223,10 +234,26 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
   approvedSources?: string;
 } = {}) {
   const approved = new Set(z.array(z.enum(sourceIds)).parse(
-    (dependencies.approvedSources ?? process.env.REGULATIONS_APPROVED_SOURCES ?? "bpk").split(",").map((source) => source.trim()),
+    (dependencies.approvedSources ?? process.env.REGULATIONS_APPROVED_SOURCES ?? "").split(",").map((source) => source.trim()).filter(Boolean),
   ));
   const dryRun = options["dry-run"];
-  const db = dryRun ? undefined : dependencies.db ?? createRegulationClient();
+  if (!dryRun && ((options.source === "ditjen_pp" && !options["reviewed-batch"]) || (options.source === "all" && approved.has("ditjen_pp")))) {
+    report({ event: "source_rejected", source: "ditjen_pp", code: "registry_review_required" });
+    return false;
+  }
+  if (options.source !== "all" && !approved.has(options.source)) {
+    report({ event: "source_rejected", source: options.source, code: "source_not_enabled_or_approved" });
+    return false;
+  }
+  const review = options["reviewed-batch"]
+    ? parseRegistryBatch(JSON.parse(await readFile(options["reviewed-batch"], "utf8")))
+    : undefined;
+  if (review && review.documents.length > Math.min(options.limit, options.downloads)) {
+    report({ event: "source_rejected", source: "ditjen_pp", code: "registry_review_batch_exceeds_limits" });
+    return false;
+  }
+  const reviewHash = review && digest(JSON.stringify(review));
+  const db = dryRun || !approved.size ? undefined : dependencies.db ?? createRegulationClient();
   const enabled = db ? new Set(unwrap(await db.from("regulation_sources").select("id").eq("enabled", true),
     "enabled_sources_unavailable").map((item) => item.id)) : approved;
   if (options.source !== "all" && (!approved.has(options.source) || !enabled.has(options.source))) {
@@ -241,7 +268,13 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
 
   let successful = true;
   for (const id of sources) {
-    const adapter = adapters[id];
+    const adapter = review ? {
+      ...ditjenPp,
+      seeds: review.documents.map(({ registryUrl }) => registryUrl),
+      inspect(...args: Parameters<SourceAdapter["inspect"]>) {
+        return { ...ditjenPp.inspect(...args), links: [] };
+      },
+    } : adapters[id];
     let download: ReturnType<typeof createDocumentDownloader> | undefined;
     let run: Run | undefined;
     let revision = 0;
@@ -257,7 +290,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
       unwrap(await db.from("regulation_ingestion_runs").update({
         ...counters, checkpoint_revision: revision + 1, status,
         completed_at: status === "running" ? null : new Date().toISOString(),
-        crawl_checkpoint: { frontier, topic: topic ?? null }, error_summaries: errors.slice(-20),
+        crawl_checkpoint: { frontier, topic: topic ?? null, reviewHash }, error_summaries: errors.slice(-20),
       }).eq("id", run.id).eq("checkpoint_revision", revision).select("id").maybeSingle(), "checkpoint_write_failed");
       revision++;
     }
@@ -269,13 +302,17 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
 
     try {
       if (db) {
-        run = await openRun(db, adapter, options);
+        run = await openRun(db, adapter, options, reviewHash);
         download = createDocumentDownloader(db, {
           maxBytes: options["max-file-mb"] * 1_000_000, maxDownloads: options.downloads, concurrency: options["download-concurrency"],
           timeoutMs: options["download-timeout-ms"], retries: options["download-retries"], redirects: options["download-redirects"],
         }, run.id);
         revision = run.checkpoint_revision;
         const saved = checkpointSchema.parse(run.crawl_checkpoint);
+        if (saved.reviewHash !== reviewHash) {
+          run = undefined;
+          throw new CrawlFailure("registry_review_resume_mismatch");
+        }
         frontier = saved.frontier;
         topic = saved.topic ?? undefined;
         for (const key of Object.keys(counters) as (keyof RunCounters)[]) counters[key] = run[key];
@@ -288,13 +325,36 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
       report({ event: "crawl_started", source: id, runId: run?.id, dryRun });
 
       const result = await crawlSource(adapter, {
-        requestLimit: options.requests, documentLimit: options.limit, delayMs: options["delay-ms"],
+        requestLimit: options.requests, documentLimit: review ? review.documents.length : options.limit, delayMs: options["delay-ms"],
         timeoutMs: options["timeout-ms"], retries: options.retries, topic, progress: frontier, network: dependencies.network,
         onProgress: saveProgress,
         report: (event) => report({ event: event.code, source: id, ...event }),
         onDocument: async (candidate) => {
-          report({ event: "candidate", source: id, url: candidate.url, title: candidate.document.title.slice(0, 240),
+          if (id === "ditjen_pp") {
+            const { document, url, pdfUrls, retrievedAt } = candidate;
+            report({ event: "candidate", source: id, url, retrievedAt, ...registrySnapshot(document, pdfUrls),
+              accessApproval: review ? "operator_recorded" : "pending" });
+          } else report({ event: "candidate", source: id, url: candidate.url, title: candidate.document.title.slice(0, 240),
             category: candidate.document.category, pdfUrls: candidate.pdfUrls, annexUrls: candidate.annexUrls, related: candidate.document.relationships.length });
+          if (review) {
+            const { document } = candidate;
+            const entry = review.documents.find(({ registryUrl }) => registryUrl === candidate.url);
+            if (!entry) throw new CrawlFailure("registry_review_missing");
+            verifyRegistryCandidate(candidate.document, candidate.pdfUrls, entry);
+            const timeoutMs = options["download-timeout-ms"];
+            const original = await candidate.fetchPdf(entry.pdfUrl, candidate.url, {
+              maxBytes: options["max-file-mb"] * 1_000_000, timeoutMs, retries: options["download-retries"], redirects: 0,
+            });
+            verifyRegistryOriginal(original.finalUrl, original.body, entry);
+            await validatePdf(original.body, timeoutMs, (text) => verifyRegistryPdfHeading(text, document));
+            candidate = {
+              ...candidate, fetchPdf: async () => original, reviewedOriginalSha256: entry.pdfSha256,
+              document: { ...candidate.document, effectiveOn: entry.effectiveOn ?? candidate.document.effectiveOn, raw: { ...candidate.document.raw,
+                reviewed_effective_on: entry.effectiveOn ?? "", approval_reference: review.approvalReference, reviewed_gazette_url: entry.gazetteUrl,
+                reviewed_pdf_sha256: entry.pdfSha256, reviewed_metadata_sha256: entry.metadataSha256,
+              } },
+            };
+          }
           if (db && download) {
             const outcome = await storeCandidate(db, adapter, candidate, download).catch((error: unknown) => {
               if (error instanceof CrawlFailure) throw error;
@@ -320,7 +380,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
             const recorded = await db.from("regulation_processing_failures").upsert({
               failure_key: digest(`${run.id}\n${url}\n${code}`), run_id: run.id, error_code: code,
               stage: /^(storage_|stored_object_)/.test(code) ? "storage" : /pdf|download|body_too_large/.test(code) ? "download" : "discovery", summary: code,
-              needs_manual_review: /identity_missing|layout_unrecognized|body_too_large|quota|stored_object_mismatch|pdf_parser_rejected/.test(code),
+              needs_manual_review: /identity_missing|layout_unrecognized|body_too_large|quota|stored_object_mismatch|pdf_parser_rejected|registry_/.test(code),
             }, { onConflict: "failure_key", ignoreDuplicates: true });
             if (recorded.error) throw new CrawlFailure("failure_record_write_failed");
           }
@@ -328,7 +388,9 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
       });
       frontier = result.progress;
       const bounded = ["request_limit", "document_limit", "download_limit"].includes(result.stopReason ?? "");
-      const ok = !result.failed && (!result.stopReason || bounded);
+      const incompleteReview = review && !frontier.pending.length && counters.documents_discovered !== review.documents.length;
+      if (incompleteReview) errors.push({ code: "registry_review_batch_incomplete", url: adapter.seeds[0] });
+      const ok = !incompleteReview && !result.failed && (!result.stopReason || bounded);
       if (!ok && result.stopReason) errors.push({ code: result.stopReason, url: adapter.seeds[0] });
       if (!ok) successful = false;
       await checkpoint(ok && frontier.pending.length === 0 ? "succeeded" : "partial");

@@ -1,7 +1,7 @@
 # Regulation crawler
 
-The Node worker uses Crawlee's CheerioCrawler and request queue. The three
-adapters follow the [source research](source-research.md). BPK follows the
+The Node worker uses Crawlee's CheerioCrawler and request queue. The existing adapters follow the [source research](source-research.md).
+[Ditjen PP](ditjen-pp.md) adds paginated national-registry discovery and a reviewed batch workflow. BPK follows the
 next numbered search page and scope-matched details, then legal links on
 accepted records. Kemendag handles the indexed listing and detail structures.
 DJBC follows verified guidance paths and extracts procedure and FAQ text.
@@ -12,10 +12,10 @@ references. These pages have no confirmed need for a browsing engine.
 ## Run the worker
 
 ```sh
-npm run ingest:regulations -- --source=bpk --limit=5 --requests=20 --dry-run
-npm run ingest:regulations -- --source=bpk --dry-run --topic=Kepabeanan
-npm run ingest:regulations -- --source=bpk --limit=20
-npm run ingest:regulations -- --source=bpk --resume=<run-id>
+REGULATIONS_APPROVED_SOURCES=bpk npm run ingest:regulations -- --source=bpk --limit=5 --requests=20 --dry-run
+REGULATIONS_APPROVED_SOURCES=bpk npm run ingest:regulations -- --source=bpk --dry-run --topic=Kepabeanan
+REGULATIONS_APPROVED_SOURCES=bpk npm run ingest:regulations -- --source=bpk --limit=20
+REGULATIONS_APPROVED_SOURCES=bpk npm run ingest:regulations -- --source=bpk --resume=<run-id>
 ```
 
 Use Node 22.23.4 or later on the Node 22 line. The worker pins Crawlee 3.18.2

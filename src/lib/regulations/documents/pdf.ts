@@ -1,6 +1,6 @@
 import { CrawlFailure } from "../crawler/transport";
 
-export async function validatePdf(bytes: Uint8Array, timeoutMs: number) {
+export async function validatePdf(bytes: Uint8Array, timeoutMs: number, inspectFirstPage?: (text: string) => void) {
   if (Buffer.from(bytes.subarray(0, 5)).toString("latin1") !== "%PDF-" ||
       !/%%EOF\s*$/.test(Buffer.from(bytes.subarray(-2048)).toString("latin1"))) {
     throw new CrawlFailure("invalid_pdf_structure");
@@ -16,7 +16,11 @@ export async function validatePdf(bytes: Uint8Array, timeoutMs: number) {
       (async () => {
         const pdf = await task.promise;
         if (pdf.numPages < 1) throw new Error("Empty document");
-        await pdf.getPage(1);
+        const first = await pdf.getPage(1);
+        if (inspectFirstPage) {
+          const { items } = await first.getTextContent();
+          inspectFirstPage(items.flatMap((item) => "str" in item ? [item.str] : []).join(" "));
+        }
         if (pdf.numPages > 1) await pdf.getPage(pdf.numPages);
       })(),
       new Promise<never>((_, reject) => {

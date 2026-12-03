@@ -1,6 +1,6 @@
 import type { CheerioAPI } from "cheerio";
 
-export const sourceIds = ["bpk", "kemendag", "djbc"] as const;
+export const sourceIds = ["bpk", "kemendag", "djbc", "ditjen_pp"] as const;
 export type SourceId = (typeof sourceIds)[number];
 export type RequestKind = "LISTING" | "SEARCH_RESULTS" | "REGULATION_DETAIL" | "GUIDANCE_PAGE" | "RELATED_REGULATION";
 
@@ -60,6 +60,7 @@ export type SourceAdapter = {
   seeds: readonly string[];
   categories: readonly DiscoveredDocument["category"][];
   search?(topic: string): string;
+  candidateKey?(document: DiscoveredDocument): string | undefined;
   classify(url: URL): RequestKind | undefined;
   isDownload(url: URL): boolean;
   inspect($: CheerioAPI, url: URL, kind: RequestKind): { links: DiscoveryLink[]; document?: DiscoveredDocument };
