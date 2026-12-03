@@ -1,0 +1,162 @@
+import type { RegulationDatabase } from "../database.types";
+import { createRegulationClient } from "../repository";
+import { loadRegulationValidity, validityOptions } from "../validity/retrieval";
+import { instrumentKey } from "../validity/relationships";
+import { hydrate, read } from "../vectors/store";
+import { understandQuery, type SearchInput } from "./query";
+
+type Db = ReturnType<typeof createRegulationClient>;
+type Semantic = (query: string, count: number) => Promise<{ id: string; score?: number }[]>;
+
+export function fuseRanks(ranked: string[][], k: number) {
+  const scores = new Map<string, number>();
+  for (const channel of ranked) {
+    for (const [index, id] of [...new Set(channel)].entries()) {
+      scores.set(id, (scores.get(id) ?? 0) + 1 / (k + index + 1));
+    }
+  }
+  return scores;
+}
+
+function officialUrl(value?: string | null) {
+  if (!value) return [];
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+      (url.hostname === "go.id" || url.hostname.endsWith(".go.id")) ? [url.href] : [];
+  } catch { return []; }
+}
+
+export async function hybridSearch(input: SearchInput, db: Db, settings: {
+  index: string; namespace: string; semantic?: Semantic; freshnessDays?: number;
+}) {
+  const query = understandQuery(input.query);
+  const options = validityOptions.parse({ mode: input.mode ?? (query.historical || input.asOf ? "historical" : "current"),
+    asOf: input.asOf ?? query.asOf ?? undefined, freshnessDays: settings.freshnessDays });
+  const warnings = ["official_sources_in_corpus_only"];
+  if (query.destination) warnings.push("destination_country_rules_outside_scope");
+  if (options.mode === "historical" && !input.asOf && !query.asOf) warnings.push("historical_date_unspecified");
+  const [lawType, lawNumber, lawYear] = query.law?.split(":") ?? [];
+  const args: RegulationDatabase["public"]["Functions"]["search_regulation_chunks"]["Args"] = {
+    terms: query.terms, law_type: lawType ?? null, law_number: lawNumber ?? null, law_year: lawYear ? Number(lawYear) : null,
+    article_no: query.article, hs_code: query.hsCode, category_filter: input.filters.category ?? null, year_filter: input.filters.year ?? null,
+    historical: options.mode === "historical", candidate_limit: input.topK, index_name: settings.index, namespace_name: settings.namespace,
+  };
+  const lexical = async (extra: Partial<typeof args> = {}) =>
+    read(await db.rpc("search_regulation_chunks", { ...args, ...extra })) ?? [];
+  const semantic = options.mode === "current" && settings.semantic;
+  const [keyword, semanticResult, corpus] = await Promise.all([
+    lexical(), semantic ? semantic(query.normalized, input.topK).then((hits) => ({ hits, available: true }))
+      .catch(() => ({ hits: [], available: false })) : Promise.resolve({ hits: [], available: false }),
+    loadRegulationValidity(options, db),
+  ]);
+  if (options.mode === "current" && !semanticResult.available) warnings.push("semantic_search_unavailable");
+  const lexicalIds = new Set(keyword.map(({ chunk_id }) => chunk_id));
+  const semanticHits = semanticResult.hits.filter((hit) => lexicalIds.has(hit.id) || (hit.score ?? 0) >= 0.75);
+  const vectorScores = new Map(semanticHits.map(({ id, score }) => [id, score]));
+  const keywordScores = new Map(keyword.map(({ chunk_id, keyword_score }) => [chunk_id, keyword_score]));
+  const fused = fuseRanks([semanticHits.map(({ id }) => id), keyword.map(({ chunk_id }) => chunk_id)], input.rrfK);
+  const exactIds = new Set(keyword.filter((hit) => hit.exact_law).map((hit) => hit.chunk_id));
+  const primary = await hydrate(db, [...fused.keys()]);
+  const linked = new Set<string>();
+  const articles = new Set<string>();
+  for (const chunk of primary) {
+    if (!corpus.applicability(chunk.document_id, chunk)) continue;
+    if (query.law && !exactIds.has(chunk.id)) continue;
+    for (const id of corpus.relatedIds(chunk.document_id)) linked.add(id);
+    if (chunk.article) articles.add(chunk.article.toUpperCase());
+  }
+  const expanded = linked.size ? await lexical({ related_docs: [...linked].slice(0, 40), linked_articles: [...articles].slice(0, 40),
+    law_type: null, law_number: null, law_year: null, article_no: null, candidate_limit: Math.min(input.topK, 20) }) : [];
+  for (const [i, row] of expanded.entries()) if (!fused.has(row.chunk_id)) fused.set(row.chunk_id, 0.65 / (input.rrfK + i + 1));
+  const extra = await hydrate(db, expanded.map((row) => row.chunk_id).filter((id) => !primary.some((chunk) => chunk.id === id)));
+  const chunks = [...primary, ...extra];
+  const docIds = [...new Set(chunks.map((chunk) => chunk.document_id))];
+  const versionIds = [...new Set(chunks.map((chunk) => chunk.document_version_id))];
+  const [docs, versions] = docIds.length ? await Promise.all([
+    db.from("regulation_documents").select("id,title,subject,category,regulation_type,regulation_number,regulation_year,issuing_authority,official_url").in("id", docIds).then((r) => read(r)),
+    db.from("regulation_document_versions").select("id,downloaded_at,source_reference_id,processing_status").in("id", versionIds).then((r) => read(r)),
+  ]) : [[], []];
+  const referenceIds = [...new Set((versions ?? []).map((row) => row.source_reference_id))];
+  const [refs, receipts] = referenceIds.length ? await Promise.all([
+    db.from("regulation_source_references").select("id,official_url").in("id", referenceIds).then((r) => read(r)),
+    db.from("regulation_download_receipts").select("version_id,stored_receipt").in("version_id", versionIds)
+      .eq("state", "stored").order("source_reference_id").order("source_url").then((r) => read(r)),
+  ]) : [[], []];
+  const exactUrls = new Map<string, string[]>();
+  for (const receipt of receipts ?? []) {
+    const value = receipt.stored_receipt;
+    if (receipt.version_id && value && typeof value === "object" && !Array.isArray(value) && typeof value.finalUrl === "string") {
+      exactUrls.set(receipt.version_id, [...(exactUrls.get(receipt.version_id) ?? []), ...officialUrl(value.finalUrl)]);
+    }
+  }
+  const documents = new Map((docs ?? []).map((row) => [row.id, row]));
+  const sources = new Map((refs ?? []).map((row) => [row.id, row]));
+  const versionsById = new Map((versions ?? []).map((row) => [row.id, row]));
+
+  const candidates = chunks.flatMap((chunk) => {
+    const doc = documents.get(chunk.document_id);
+    const version = versionsById.get(chunk.document_version_id);
+    const validity = corpus.applicability(chunk.document_id, chunk);
+    if (!doc || !version || !validity || validity.excluded ||
+        (input.filters.category && doc.category !== input.filters.category) || (input.filters.year && doc.regulation_year !== input.filters.year)) return [];
+    const ref = sources.get(version.source_reference_id);
+    const urls = [...new Set([...officialUrl(ref?.official_url), ...(exactUrls.get(version.id) ?? []), ...officialUrl(doc.official_url)])];
+    if (!urls.length) return [];
+    const identifier = [doc.regulation_type, doc.regulation_number, doc.regulation_year && `Tahun ${doc.regulation_year}`].filter(Boolean).join(" ");
+    const exactLaw = !!query.law && instrumentKey(identifier) === query.law;
+    const related = linked.has(doc.id);
+    if (query.law && !exactLaw && !related) return [];
+    if (query.article && !related && chunk.article?.toUpperCase() !== query.article) return [];
+    const exactArticle = !!query.article && chunk.article?.toUpperCase() === query.article;
+    const exactHs = !!query.hsCode && chunk.hs_codes.includes(query.hsCode) && !!chunk.hs_verified_on;
+    const title = doc.title.normalize("NFKC").toLowerCase();
+    const titleMatch = query.terms.length > 0 && query.terms.length <= 5 && query.terms.every((term) => title.includes(term));
+    const binding = doc.category === "legislation";
+    const score = (fused.get(chunk.id) ?? 0) + (Number(exactLaw) * 1.5 + Number(exactArticle) + Number(exactHs) * 1.5 +
+      Number(titleMatch) * 0.5 + Number(validity.usableForCurrentLaw) * 0.5 + Number(binding && !!doc.issuing_authority) * 0.2 -
+      Number(version.processing_status === "needs_review") * 0.12) / input.rrfK;
+    return [{ id: chunk.id, text: chunk.original_text, title: doc.title, identifier: identifier || null, documentId: doc.id,
+      category: doc.category, binding, article: chunk.article, paragraph: chunk.paragraph, annex: chunk.annex, section: chunk.section_heading,
+      pageStart: chunk.page_start, pageEnd: chunk.page_end, sourceUrls: urls, effectiveDate: validity.dates.effectiveOn,
+      legalStatus: validity.status, lastVerifiedOn: validity.lastVerifiedOn, lastCheckedAt: validity.lastCheckedAt,
+      historical: options.mode === "historical", usableForCurrentLaw: validity.usableForCurrentLaw,
+      hsCodes: chunk.hs_codes, hsEdition: chunk.hs_edition, warnings: validity.warnings,
+      amendments: validity.related.filter((edge) => edge.kind === "amends" || edge.kind === "revokes" || edge.kind === "replaces")
+        .slice(0, 25).map((edge) => ({ kind: edge.kind, identifier: edge.identifier, scope: edge.scope,
+          sourceUrl: officialUrl(edge.evidenceUrl)[0] ?? null, unresolved: !edge.from || !edge.to })),
+      ranking: { score, exactLaw, exactArticle, exactHs, titleMatch, semantic: vectorScores.get(chunk.id), keyword: keywordScores.get(chunk.id) },
+      key: chunk.normalized_sha256 ?? chunk.content_sha256 }];
+  });
+  const seen = new Set<string>();
+  const selected = candidates.sort((a, b) => b.ranking.score - a.ranking.score || a.id.localeCompare(b.id)).filter((item) => {
+    const key = `${item.documentId}:${item.article ?? item.section ?? ""}:${item.key}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, input.limit) .map(({ key, ...item }) => { void key; return item; });
+  const anchors = new Map(chunks.map((chunk) => [chunk.id, chunk]));
+  const selectedChunks = selected.flatMap((item) => anchors.get(item.id) ?? []);
+  const neighbors = selectedChunks.length ? read(await db.from("regulation_chunks")
+    .select("id,original_text,sequence_no,extraction_id,chunker_version,document_id,article,annex,section_heading,page_start,page_end,paragraph")
+    .in("extraction_id", [...new Set(selectedChunks.map((chunk) => chunk.extraction_id))])
+    .in("sequence_no", [...new Set(selectedChunks.flatMap((chunk) => [chunk.sequence_no - 1, chunk.sequence_no + 1]).filter((n) => n >= 0))])
+    .order("sequence_no").limit(200)) ?? [] : [];
+  const evidence = selected.map((item) => {
+    const anchor = anchors.get(item.id)!;
+    const context = neighbors.filter((nearby) => nearby.extraction_id === anchor.extraction_id &&
+      nearby.chunker_version === anchor.chunker_version && Math.abs(nearby.sequence_no - anchor.sequence_no) === 1 &&
+      (anchor.article ? nearby.article === anchor.article : !!anchor.section_heading && nearby.section_heading === anchor.section_heading) &&
+      nearby.annex === anchor.annex && !corpus.applicability(nearby.document_id, nearby)?.excluded)
+      .slice(0, 2).map((nearby) => ({ text: nearby.original_text, pageStart: nearby.page_start, pageEnd: nearby.page_end }));
+    return { ...item, context };
+  });
+  return {
+    query: input.query, normalizedQuery: query.normalized, intent: query.intent,
+    understood: { language: query.language, commodity: query.commodity, hsCode: query.hsCode, hsInput: query.hsRaw,
+      law: query.law, article: query.article, procedure: query.procedure, origin: query.origin, destination: query.destination },
+    appliedFilters: input.filters, mode: options.mode, asOf: options.asOf,
+    retrieval: semanticResult.available ? "hybrid" : "keyword",
+    status: evidence.length ? "evidence" : "insufficient_evidence", warnings, evidence,
+  };
+}

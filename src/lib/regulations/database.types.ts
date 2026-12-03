@@ -957,6 +957,17 @@ export type RegulationDatabase = {
       };
     };
     Functions: {
+      admit_regulation_search: { Args: Record<never, never>; Returns: boolean };
+      reserve_regulation_search_usage: {
+        Args: { tokens: number; searches: number; billed_tokens: number; billed_reads: number }; Returns: boolean;
+      };
+      search_regulation_chunks: {
+        Args: { terms: string[]; law_type: string | null; law_number: string | null; law_year: number | null;
+          article_no: string | null; hs_code: string | null; category_filter: string | null; year_filter: number | null;
+          historical: boolean; candidate_limit: number; index_name: string; namespace_name: string;
+          related_docs?: string[]; linked_articles?: string[] };
+        Returns: { chunk_id: string; keyword_score: number; exact_law: boolean }[];
+      };
       save_regulation_vector_checkpoints: {
         Args: { entries: Json };
         Returns: RegulationDatabase["public"]["Tables"]["regulation_chunk_embeddings"]["Row"][];
