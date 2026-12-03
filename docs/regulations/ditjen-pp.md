@@ -77,7 +77,7 @@ unset.
 | Technical accessibility | The anonymous search and PDF paths succeeded in the bounded feasibility run. Recheck robots at the start of each run. |
 | Automated access policy | Public wildcard robots rules have no disallow for the tested paths. No explicit permission or prohibition for the proposed recurring access was found. Stop on challenge or access denial. |
 | Copyright and reuse | Pasal 42(b) excludes enacted legislation from copyright. Access controls and any applicable terms are separate. Editorial materials, FAQs and graphics are outside the development corpus. |
-| Development access | The explicit `--source=ditjen_pp --development` command selects bounded collection for internal verification. Source-owner permission for recurring access or commercial use remains unconfirmed. |
+| Development access | The explicit `--source=ditjen_pp --development` command selects bounded collection for internal verification. Task 09.4 authorizes this bounded development run in the main project. Source-owner permission for recurring access or commercial use remains unconfirmed. |
 | Production authorization | The development decision cannot enable production. Ditjen PP writes in ordinary operator mode remain disabled. Recurring collection and public commercial publication need a separate access and reuse review. |
 | Document validation | Routine validation is automatic. Ambiguity goes to the manual review queue. |
 
@@ -94,7 +94,7 @@ outreach. [Access investigation](source-access-investigation.md) ·
    `PINECONE_NAMESPACE` to `indonesia-export-regulations-dev` and configure
    the pinned E5 tokenizer. Confirm the main project has its existing
    `ditjen_pp` source row. Apply the
-   [development visibility migration](../../supabase/migrations/20261203140502_regulation_development_visibility.sql)
+   [development visibility migration](../../supabase/migrations/20261203141757_regulation_development_visibility.sql)
    before writing from the shared project. It keeps registry evidence out of
    HTTP search and keeps review-required registry chunks out of the
    embedding queue. Leave the ordinary crawler source disabled.
