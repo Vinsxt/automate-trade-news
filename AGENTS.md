@@ -22,6 +22,16 @@ engineering rules for the entire repository, including the
   report the PR link. Follow an explicit request to keep work local or defer a
   pull request.
 
+## End-of-task reporting
+
+- End every task response with one fenced `markdown` block headed
+  `## Work summary` so the user can copy it directly.
+- Summarize all meaningful actions taken during the task, including files
+  changed, decisions made, checks and their results, and any Git, PR, or
+  live service actions. Include errors, skipped checks, and remaining
+  blockers where applicable. Include the summary even if the work stopped
+  early or the task made no changes. Keep credentials out of the summary.
+
 ## UI and visual experience
 
 - Audit rendered pages and read the PRD before changing the UI. Preserve research
