@@ -83,3 +83,5 @@ subject to [source access rules](source-research.md).
 
 See [regulatory validity](validity.md) for amendment evidence recorded during
 extraction and the status checks applied when retrieving chunks.
+
+The [Pinecone operator](vectors.md) validates and publishes the eligible chunk revisions.
