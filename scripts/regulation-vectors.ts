@@ -1,6 +1,5 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { developmentClient, developmentVectorConfig } from "../src/lib/regulations/development";
 import { hybridSearch } from "../src/lib/regulations/hybrid/engine";
 import { searchInput } from "../src/lib/regulations/hybrid/query";
 import { loadE5Counter } from "../src/lib/regulations/documents/chunk";
@@ -27,9 +26,12 @@ async function main() {
       (values.development && (values["create-index"] || (!["search", "hybrid"].includes(mode) && !documentId)))) {
     throw new VectorFailure("invalid_regulation_development_vector_options");
   }
-  const config = values.development ? developmentVectorConfig() : vectorConfig();
+  const config = vectorConfig();
+  if (values.development && config.namespace !== "indonesia-export-regulations-dev") {
+    throw new VectorFailure("invalid_regulation_development_namespace");
+  }
   const count = await loadE5Counter(z.string().min(1).parse(values.tokenizer));
-  const db = values.development ? developmentClient() : createRegulationClient();
+  const db = createRegulationClient();
   if (values.development && documentId && !["search", "hybrid"].includes(mode)) {
     const versions = await db.from("regulation_document_versions").select("id,processing_status").eq("document_id", documentId);
     if (versions.error || !versions.data?.length || versions.data.some((version) => version.processing_status !== "succeeded")) {

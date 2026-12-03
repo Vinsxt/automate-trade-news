@@ -5,6 +5,11 @@ declare
   ref uuid;
   ver uuid;
   chunk uuid := gen_random_uuid();
+  dev_doc uuid;
+  dev_ref uuid;
+  dev_ver uuid;
+  dev_chunk uuid := gen_random_uuid();
+  dev_url text := 'https://peraturan.go.id/id/test-hybrid-' || gen_random_uuid();
   base text := 'https://peraturan.bpk.go.id/Details/test-hybrid-' || gen_random_uuid();
   clause text := 'Persetujuan Ekspor dan dokumen pelengkap untuk kopi.';
 begin
@@ -21,7 +26,38 @@ begin
     jsonb_build_array(jsonb_build_object('id',chunk,'sequence_no',0,'original_text',clause,'cleaned_text',clause,
       'embedding_text','passage: ' || clause,'token_count',12,'article','5')));
   update public.regulation_chunks set hs_codes=array['090111'],hs_edition='2022',hs_verified_on='2026-12-01' where id=chunk;
+  insert into public.regulation_sources(id,institution,base_url,source_type,enabled)
+  values ('ditjen_pp','Ditjen PP','https://peraturan.go.id/','legal_repository',false) on conflict (id) do nothing;
+  insert into public.regulation_documents(identity_key,title,category,regulation_type,regulation_number,regulation_year)
+  values ('hybrid:' || gen_random_uuid(),'Ketentuan Ekspor','legislation','PP','948',2026) returning id into dev_doc;
+  insert into public.regulation_source_references(document_id,source_id,official_url)
+  values (dev_doc,'ditjen_pp',dev_url) returning id into dev_ref;
+  insert into public.regulation_document_versions(document_id,source_reference_id,content_sha256,mime_type,byte_size)
+  values (dev_doc,dev_ref,repeat('b',64),'application/pdf',100) returning id into dev_ver;
+  insert into public.regulation_download_receipts(source_reference_id,document_id,source_url,version_id,stored_receipt,state)
+  values (dev_ref,dev_doc,dev_url,dev_ver,'{}','stored');
+  perform public.finish_regulation_extraction(dev_ver,'pdf','parser','chunker',clause,clause,'{"warnings":["registry_gazette_conflict"]}',
+    jsonb_build_array(jsonb_build_object('id',dev_chunk,'sequence_no',0,'original_text',clause,'cleaned_text',clause,
+      'embedding_text','passage: ' || clause,'token_count',12,'article','5')));
+  if exists (select from public.regulation_embedding_queue where id=dev_chunk) then
+    raise exception 'Unreviewed registry chunk entered the indexing queue';
+  end if;
+  update public.regulation_document_versions set processing_status='succeeded' where id=dev_ver;
+  set local role service_role;
+  if not exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,false,10,'export','test')
+      where chunk_id=dev_chunk) then raise exception 'Registry evidence missing for operator'; end if;
   set local role regulation_search;
+  if exists (select from public.regulation_documents where id=dev_doc)
+     or exists (select from public.regulation_source_references where id=dev_ref)
+     or exists (select from public.regulation_document_versions where id=dev_ver)
+     or exists (select from public.regulation_download_receipts where version_id=dev_ver)
+     or exists (select from public.regulation_chunks where id=dev_chunk)
+     or exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,false,10,'export','test')
+       where chunk_id=dev_chunk)
+     or exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,true,10,'export','test')
+       where chunk_id=dev_chunk) then
+    raise exception 'Registry evidence visible to the HTTP search role';
+  end if;
   if not exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,false,10,'export','test')
       where chunk_id=chunk and keyword_score>0) then raise exception 'FTS missing'; end if;
   if not exists (select from public.search_regulation_chunks(array['kepabeanan'],null,null,null,null,null,null,null,false,10,'export','test')

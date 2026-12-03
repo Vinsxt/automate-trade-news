@@ -4,6 +4,7 @@ import { load } from "cheerio";
 import { ditjenPp } from "./adapters/ditjen-pp";
 import { registryCandidate } from "./registry-review";
 import { runRegulations, parseRegulationArgs } from "./operator";
+import type { createRegulationClient } from "../repository";
 
 const search = new URL("https://peraturan.go.id/cariglobal?PeraturanSearch%5Bidglobal%5D=Ekspor");
 const detail = new URL("https://peraturan.go.id/id/permendag-no-23-tahun-2023");
@@ -57,6 +58,22 @@ test("Ditjen PP production writes remain disabled even with crawler approval", a
   assert.equal(await runRegulations(parseRegulationArgs(["--source=ditjen_pp"]),
     (event) => events.push(event), { approvedSources: "ditjen_pp" }), false);
   assert.equal(events[0].code, "registry_production_disabled");
+});
+
+test("explicit Ditjen PP development checks the shared project source without requiring its production flag", async () => {
+  const events: Record<string, unknown>[] = [];
+  const db = {
+    from(table: string) {
+      assert.equal(table, "regulation_sources");
+      return { select: () => ({ eq: async (field: string, value: string) => {
+        assert.deepEqual([field, value], ["id", "ditjen_pp"]);
+        return { data: [], error: null };
+      } }) };
+    },
+  } as unknown as ReturnType<typeof createRegulationClient>;
+  assert.equal(await runRegulations(parseRegulationArgs(["--source=ditjen_pp", "--development"]),
+    (event) => events.push(event), { db, approvedSources: "" }), false);
+  assert.equal(events[0].code, "registry_source_missing");
 });
 
 test("original legal heading rejects abstracts and mismatched identities", async () => {

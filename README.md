@@ -27,6 +27,12 @@ Run `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` before
 releasing. Use `npm run build -- --webpack` where the local environment requires
 Webpack.
 
+## Regulatory ingestion
+
+Use the [crawler runbook](docs/regulations/crawler.md) and the
+[Ditjen PP workflow](docs/regulations/ditjen-pp.md). The development worker
+uses the main Supabase project and the existing Pinecone development namespace.
+
 ## Visual and accessibility checks
 
 Install a browser once with `npx playwright install chromium`, then run

@@ -1,6 +1,5 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { developmentClient } from "../src/lib/regulations/development";
 import { loadE5Counter } from "../src/lib/regulations/documents/chunk";
 import { extractRegulationOriginals } from "../src/lib/regulations/documents/extract";
 
@@ -15,9 +14,8 @@ async function main() {
   const path = z.string().min(1).parse(values.tokenizer);
   const count = await loadE5Counter(path);
   const report = (event: Record<string, unknown>) => console.log(JSON.stringify(event));
-  const db = values.development ? developmentClient() : undefined;
   if (values.development && !versionId) throw new Error("registry_development_version_required");
-  const result = await extractRegulationOriginals({ count, limit, versionId, development: values.development }, db, report);
+  const result = await extractRegulationOriginals({ count, limit, versionId, development: values.development }, undefined, report);
   report({ event: "extraction_finished", ...result });
   if (result.failed) process.exitCode = 1;
 }

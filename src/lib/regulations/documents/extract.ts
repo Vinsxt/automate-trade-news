@@ -35,7 +35,7 @@ export async function extractRegulationOriginals(
 
       failure = "extraction_metadata_unavailable";
       const document = await db.from("regulation_documents")
-        .select("id,title,category,regulation_type,regulation_number,regulation_year,enacted_on,promulgated_on,effective_on,raw_metadata").eq("id", row.document_id!).single();
+        .select("id,title,category,regulation_type,regulation_number,regulation_year,enacted_on,promulgated_on,effective_on").eq("id", row.document_id!).single();
       if (document.error || !document.data) throw new Error(failure);
 
       failure = "document_parse_failed";
@@ -70,14 +70,17 @@ export async function extractRegulationOriginals(
       }
 
       const legalEvidence = pdf && category === "legislation" ? legalPdfEvidence(title, pages, legal.tablePages) : null;
-      if (options.development) {
+      const source = await db.from("regulation_source_references").select("source_id,raw_metadata")
+        .eq("id", row.source_reference_id!).single();
+      if (source.error || !source.data) throw new Error("extraction_source_unavailable");
+      if (options.development || source.data.source_id === "ditjen_pp") {
         const metadata = document.data;
         const dateChecks = { enactedOn: metadata.enacted_on, promulgatedOn: metadata.promulgated_on, expiresOn: null };
         if (legalEvidence?.otherDates.some(({ field, value }) => dateChecks[field] && dateChecks[field] !== value) ||
             (metadata.effective_on && legalEvidence?.starts.some(({ effectiveOn }) => effectiveOn !== metadata.effective_on))) {
           warnings.push("registry_signed_date_conflict");
         }
-        const gazette = z.object({ "nomor pengundangan": z.string() }).safeParse(metadata.raw_metadata).data?.["nomor pengundangan"];
+        const gazette = z.object({ "nomor pengundangan": z.string() }).safeParse(source.data.raw_metadata).data?.["nomor pengundangan"];
         const colophons = [...raw.matchAll(/(?:BERITA|LEMBARAN) NEGARA REPUBLIK INDONESIA\s+TAHUN\s+(\d{4})\s+NOMOR\s+(\d+)/gi)];
         if (gazette && colophons.length === 1 && (colophons[0][2] !== gazette || Number(colophons[0][1]) !== regulation_year)) {
           warnings.push("registry_gazette_conflict");

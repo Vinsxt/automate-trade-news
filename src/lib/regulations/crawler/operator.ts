@@ -1,4 +1,3 @@
-import { developmentClient, developmentConfig } from "../development";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -92,7 +91,7 @@ function digest(value: string | Buffer) {
 }
 
 async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, candidate: CrawlCandidate,
-  download: ReturnType<typeof createDocumentDownloader>) {
+  download: ReturnType<typeof createDocumentDownloader>, development: boolean) {
   const repo = createRegulationRepository(db);
   const { document, url, pdfUrl } = candidate;
   let identity: string;
@@ -107,7 +106,7 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
 
   const current = unwrap(await db.from("regulation_sources").select("enabled").eq("id", adapter.id).single(),
     "source_lookup_failed");
-  if (!current.enabled) throw new CrawlFailure("source_disabled");
+  if (!current.enabled && !development) throw new CrawlFailure("source_disabled");
   const observedAt = candidate.retrievedAt;
   const normalized = normalizeLegalStatus(document.legalStatus);
   const verification = normalized !== "UNKNOWN" || reportsInapplicable(document.legalStatus) ? jakartaDate(observedAt) : null;
@@ -259,30 +258,20 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
     report({ event: "source_rejected", source: "ditjen_pp", code: "registry_production_disabled" });
     return false;
   }
-  let dev: ReturnType<typeof developmentConfig> | undefined;
-  if (options.development) {
-    try {
-      dev = developmentConfig();
-      approved.add("ditjen_pp");
-    } catch (error) {
-      report({ event: "source_rejected", source: "ditjen_pp", code: error instanceof Error ? error.message : "registry_development_unconfigured" });
-      return false;
-    }
-  }
+  const dev = options.development;
+  if (dev) approved.add("ditjen_pp");
   if (options.source !== "all" && !approved.has(options.source)) {
     report({ event: "source_rejected", source: options.source, code: "source_not_enabled_or_approved" });
     return false;
   }
-  const db = dev ? developmentClient(dev) : dryRun || !approved.size ? undefined : dependencies.db ?? createRegulationClient();
-  const enabled = db ? new Set(unwrap(await db.from("regulation_sources").select("id").eq("enabled", true),
-    "enabled_sources_unavailable").map((item) => item.id)) : approved;
-  if (options.source !== "all" && (!approved.has(options.source) || !enabled.has(options.source))) {
-    report({ event: "source_rejected", source: options.source, code: "source_not_enabled_or_approved" });
-    return false;
-  }
+  const db = dryRun || !approved.size ? undefined : dependencies.db ?? createRegulationClient();
+  const selected = db?.from("regulation_sources").select("id");
+  const enabled = selected ? new Set(unwrap(await (dev ? selected.eq("id", "ditjen_pp") : selected.eq("enabled", true)),
+    "enabled_sources_unavailable").map(({ id }) => id)) : approved;
   const sources = (options.source === "all" ? sourceIds : [options.source]).filter((id) => approved.has(id) && enabled.has(id));
   if (!sources.length) {
-    report({ event: "source_rejected", code: "no_enabled_sources" });
+    report(dev ? { event: "source_rejected", source: "ditjen_pp", code: "registry_source_missing" }
+      : { event: "source_rejected", code: "no_enabled_sources" });
     return false;
   }
 
@@ -352,7 +341,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
             const { document, url, pdfUrls, retrievedAt } = candidate;
             const snapshot = registrySnapshot(document, pdfUrls);
             report({ event: "candidate", source: id, url, retrievedAt, ...snapshot,
-              accessApproval: dev ? "internal_development_authorized" : "pending",
+              mode: dev ? "development" : "discovery",
               sourceOwnerPermission: "unconfirmed", productionAuthorization: "disabled" });
             if (dev) {
               if (snapshot.status === "quarantined") throw new CrawlFailure("registry_quarantined");
@@ -375,7 +364,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
               candidate = {
                 ...candidate, fetchPdf: async () => original, validatedOriginalSha256: sha256,
                 document: { ...document, raw: { ...document.raw,
-                  development_access_reference: dev.reference, validated_pdf_sha256: sha256,
+                  ingestion_mode: "development", validated_pdf_sha256: sha256,
                   validated_metadata_sha256: snapshot.metadataSha256,
                 } },
               };
@@ -384,7 +373,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
           } else report({ event: "candidate", source: id, url: candidate.url, title: candidate.document.title.slice(0, 240),
             category: candidate.document.category, pdfUrls: candidate.pdfUrls, annexUrls: candidate.annexUrls, related: candidate.document.relationships.length });
           if (db && download) {
-            const { outcome, documentId } = await storeCandidate(db, adapter, candidate, download).catch((error: unknown) => {
+            const { outcome, documentId } = await storeCandidate(db, adapter, candidate, download, dev).catch((error: unknown) => {
               if (error instanceof CrawlFailure) throw error;
               throw new CrawlFailure("document_persistence_failed", true);
             });

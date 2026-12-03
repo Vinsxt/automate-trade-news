@@ -1,7 +1,7 @@
 # Regulation crawler
 
 The Node worker uses Crawlee's CheerioCrawler and request queue. The existing adapters follow the [source research](source-research.md).
-[Ditjen PP](ditjen-pp.md) adds paginated national-registry discovery and isolated development ingestion. BPK follows the
+[Ditjen PP](ditjen-pp.md) adds paginated national-registry discovery and bounded development ingestion. BPK follows the
 next numbered search page and scope-matched details, then legal links on
 accepted records. Kemendag handles the indexed listing and detail structures.
 DJBC follows verified guidance paths and extracts procedure and FAQ text.
@@ -32,7 +32,8 @@ their titles omit that topic.
 
 With `--source=all`, the write worker uses the intersection of the approved
 source list and enabled Supabase rows. Dry mode uses the approved list and
-needs no Supabase connection. The default approval list contains BPK.
+needs no Supabase connection. The default list is empty. The explicit
+Ditjen PP development command uses the workflow in the registry runbook.
 Add `djbc` or `kemendag` to the comma-separated
 `REGULATIONS_APPROVED_SOURCES` worker setting only after securing the
 applicable approval. Enable the corresponding database row before writes.
@@ -66,8 +67,8 @@ hash. After a source denial, resume only once permitted access is restored.
 Successful documents use the typed repository and the
 [download lifecycle](downloads.md). The worker downloads approved primary and
 annex PDF links and retains the original HTML for permitted guidance. Observed
-legal relationship labels remain unverified until reviewed. Full text
-extraction and vector indexing are downstream work.
+legal relationship labels remain unverified until reviewed. Run the [extraction](extraction.md) and
+[vector indexing](vectors.md) workers after ingestion.
 
 ## Verification environment
 
