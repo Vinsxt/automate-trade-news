@@ -1,35 +1,60 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { developmentClient, developmentVectorConfig } from "../src/lib/regulations/development";
+import { hybridSearch } from "../src/lib/regulations/hybrid/engine";
+import { searchInput } from "../src/lib/regulations/hybrid/query";
 import { loadE5Counter } from "../src/lib/regulations/documents/chunk";
 import { createRegulationClient } from "../src/lib/regulations/repository";
 import { openPinecone, VectorFailure, vectorConfig } from "../src/lib/regulations/vectors/pinecone";
-import { searchRegulationVectors } from "../src/lib/regulations/vectors/search";
+import { queryPublishedVectors, searchRegulationVectors } from "../src/lib/regulations/vectors/search";
 import { indexRegulations } from "../src/lib/regulations/vectors/store";
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
-  const mode = z.enum(["embed", "reindex", "reconcile", "search"]).parse(command);
+  const mode = z.enum(["embed", "reindex", "reconcile", "search", "hybrid"]).parse(command);
   const { values } = parseArgs({ args, options: {
     limit: { type: "string", default: "100" }, batch: { type: "string", default: "32" },
     tokens: { type: "string", default: "50000" }, "document-id": { type: "string" },
     "create-index": { type: "boolean" }, repair: { type: "boolean" }, query: { type: "string" },
+    development: { type: "boolean" },
     tokenizer: { type: "string", default: process.env.REGULATION_E5_TOKENIZER },
   } });
   const documentId = z.uuid().optional().parse(values["document-id"]);
   if (mode === "reindex" && !documentId || values.repair && mode !== "reconcile" || values["create-index"] && mode !== "embed") {
     throw new VectorFailure("invalid_regulation_vector_options");
   }
-  const config = vectorConfig();
+  if ((mode === "hybrid" && !values.development) ||
+      (values.development && (values["create-index"] || (!["search", "hybrid"].includes(mode) && !documentId)))) {
+    throw new VectorFailure("invalid_regulation_development_vector_options");
+  }
+  const config = values.development ? developmentVectorConfig() : vectorConfig();
   const count = await loadE5Counter(z.string().min(1).parse(values.tokenizer));
-  const db = createRegulationClient();
+  const db = values.development ? developmentClient() : createRegulationClient();
+  if (values.development && documentId && !["search", "hybrid"].includes(mode)) {
+    const versions = await db.from("regulation_document_versions").select("id,processing_status").eq("document_id", documentId);
+    if (versions.error || !versions.data?.length || versions.data.some((version) => version.processing_status !== "succeeded")) {
+      throw new VectorFailure("registry_development_extraction_review_required");
+    }
+  }
   const limits = {
     limit: z.coerce.number().int().min(1).max(5000).parse(values.limit),
     batch: z.coerce.number().int().min(1).max(64).parse(values.batch),
     tokens: z.coerce.number().int().min(1).max(150_000).parse(values.tokens),
     documentId, audit: mode === "reconcile" || mode === "reindex", repair: mode === "reindex" || Boolean(values.repair),
   };
-  const query = mode === "search" ? z.string().trim().min(1).max(4000).parse(values.query) : null;
+  const query = ["search", "hybrid"].includes(mode) ? z.string().trim().min(1).max(4000).parse(values.query) : null;
   const provider = await openPinecone(config, values["create-index"]);
+  if (query && mode === "hybrid") {
+    console.log(JSON.stringify(await hybridSearch(searchInput.parse({ query }), db, {
+      index: config.index, namespace: config.namespace,
+      semantic: async (text, topK) => {
+        const result = await queryPublishedVectors(text, config, provider, count, db, topK);
+        if (!result.queried) throw new VectorFailure("registry_development_publication_unavailable");
+        return result.evidence.map(({ chunk, score }) => ({ id: chunk.id, score }));
+      },
+    })));
+    return;
+  }
   if (query) {
     const freshness = process.env.REGULATION_STATUS_FRESHNESS_DAYS;
     console.log(JSON.stringify(await searchRegulationVectors(query, config, provider, count, db,
@@ -41,7 +66,7 @@ async function main() {
   if (result.failed) process.exitCode = 1;
 }
 main().catch((error: unknown) => {
-  const code = error instanceof VectorFailure ? error.code : error instanceof z.ZodError ? "invalid_regulation_vector_options" : "regulation_vector_operation_failed";
+  const code = error instanceof VectorFailure ? error.code : error instanceof z.ZodError ? "invalid_regulation_vector_options" : error instanceof Error && /^registry_development_\w+$/.test(error.message) ? error.message : "regulation_vector_operation_failed";
   console.error(JSON.stringify({ event: "regulation_vector_operation_failed", code }));
   process.exitCode = 1;
 });

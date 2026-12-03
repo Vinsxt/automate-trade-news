@@ -120,6 +120,7 @@ export const ditjenPp: SourceAdapter = {
     follow.push(...relationships.filter((edge) => edge.href && ["implements", "references"].includes(edge.type) &&
       (foundationalInstruments.has(instrumentKey(edge.identifier) ?? "") || registryTopics(edge.identifier).length > 0)));
     for (const edge of follow.slice(0, 3)) links.push({ href: edge.href!, kind: "RELATED_REGULATION", title: edge.identifier });
-    return { links, document: document && { ...document, sourceInstitution: "Direktorat Jenderal Peraturan Perundang-undangan" } };
+    const legalStatus = /^tidak berlaku\s+dicabut oleh\b/i.test(document?.legalStatus ?? "") ? "Dicabut" : document?.legalStatus;
+    return { links, document: document && { ...document, legalStatus, sourceInstitution: "Direktorat Jenderal Peraturan Perundang-undangan" } };
   },
 };

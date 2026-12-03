@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { developmentClient, developmentConfig } from "../development";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -11,7 +11,7 @@ import { createDocumentDownloader } from "../documents/downloader";
 import { bpk } from "./adapters/bpk";
 import { beacukai } from "./adapters/beacukai";
 import { ditjenPp } from "./adapters/ditjen-pp";
-import { parseRegistryBatch, registrySnapshot, verifyRegistryCandidate, verifyRegistryOriginal, verifyRegistryPdfHeading } from "./registry-review";
+import { registrySnapshot, verifyRegistryPdfHeading } from "./registry-review";
 import { kemendag } from "./adapters/kemendag";
 import { approvedUrl } from "./filters";
 import { crawlSource, initialProgress, progressSchema, type CrawlCandidate, type CrawlProgress } from "./index";
@@ -24,12 +24,12 @@ const inverseRelationships: Partial<Record<LegalRelationship["type"], string>> =
   amended_by: "amends", revoked_by: "revokes", replaced_by: "replaces",
 };
 
-const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable(), reviewHash: z.string().optional() });
+const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable(), development: z.boolean().optional() });
 const cliSchema = z.object({
   source: z.enum(["all", ...sourceIds]).default("all"),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   requests: z.coerce.number().int().min(1).max(200).default(120),
-  "delay-ms": z.coerce.number().int().min(2000).max(30_000).default(2000),
+  "delay-ms": z.coerce.number().int().min(2000).max(30_000).default(2200),
   "timeout-ms": z.coerce.number().int().min(1000).max(30_000).default(15_000),
   retries: z.coerce.number().int().min(0).max(3).default(2),
   "max-file-mb": z.coerce.number().int().min(1).max(50).default(25),
@@ -39,7 +39,8 @@ const cliSchema = z.object({
   "download-retries": z.coerce.number().int().min(0).max(3).default(2),
   "download-redirects": z.coerce.number().int().min(0).max(5).default(3),
   "dry-run": z.boolean().default(false),
-  "reviewed-batch": z.string().min(1).optional(),
+  development: z.boolean().default(false),
+  manifest: z.string().min(1).optional(),
   topic: z.string().trim().min(2).max(100).regex(/^[\p{L}\p{N} .()/-]+$/u).optional(),
   resume: z.uuid().optional(),
   help: z.boolean().default(false),
@@ -47,8 +48,9 @@ const cliSchema = z.object({
   "Resume requires one source and uses the saved topic")
   .refine((options) => options.limit <= 20 || (options.source === "ditjen_pp" && options["dry-run"]),
     "Only Ditjen PP discovery supports more than 20 candidates")
-  .refine((options) => !options["reviewed-batch"] || (options.source === "ditjen_pp" && !options["dry-run"] && !options.topic),
-    "Reviewed batches require an explicit Ditjen PP write run");
+  .refine((options) => !options.development || (options.source === "ditjen_pp" && !options["dry-run"] &&
+    options["delay-ms"] >= 2200 && options["download-concurrency"] === 1),
+    "Development writes require Ditjen PP, one download at a time and at least 2200 ms between requests");
 
 type WorkerOptions = z.infer<typeof cliSchema>;
 type WorkerEvent = (event: Record<string, unknown>) => void;
@@ -60,7 +62,7 @@ export function parseRegulationArgs(args: string[]) {
   const { values } = parseArgs({ args, options: {
     source: { type: "string" }, limit: { type: "string" }, requests: { type: "string" },
     "delay-ms": { type: "string" }, "timeout-ms": { type: "string" }, retries: { type: "string" },
-    "dry-run": { type: "boolean" }, "reviewed-batch": { type: "string" }, topic: { type: "string" }, resume: { type: "string" }, help: { type: "boolean" },
+    "dry-run": { type: "boolean" }, development: { type: "boolean" }, manifest: { type: "string" }, topic: { type: "string" }, resume: { type: "string" }, help: { type: "boolean" },
     "max-file-mb": { type: "string" }, downloads: { type: "string" }, "download-concurrency": { type: "string" },
     "download-timeout-ms": { type: "string" }, "download-retries": { type: "string" }, "download-redirects": { type: "string" },
   } });
@@ -72,7 +74,7 @@ function unwrap<T>(response: { data: T; error: unknown }, code: string): NonNull
   return response.data;
 }
 
-async function openRun(db: RegulationClient, adapter: SourceAdapter, options: WorkerOptions, reviewHash?: string) {
+async function openRun(db: RegulationClient, adapter: SourceAdapter, options: WorkerOptions) {
   if (options.resume) {
     const run = unwrap(await db.from("regulation_ingestion_runs").select().eq("id", options.resume)
       .eq("source_id", adapter.id).maybeSingle(), "resume_run_missing");
@@ -81,7 +83,7 @@ async function openRun(db: RegulationClient, adapter: SourceAdapter, options: Wo
   }
   return unwrap(await db.from("regulation_ingestion_runs").insert({
     source_id: adapter.id,
-    crawl_checkpoint: { frontier: initialProgress(adapter, options.topic), topic: options.topic ?? null, reviewHash },
+    crawl_checkpoint: { frontier: initialProgress(adapter, options.topic), topic: options.topic ?? null, development: options.development },
   }).select().single(), "run_creation_failed");
 }
 
@@ -124,6 +126,10 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
   if (bound.error) throw new CrawlFailure("reference_lookup_failed", true);
   const prior = z.record(z.string(), z.json()).parse(bound.data?.raw_metadata ?? {});
   if (bound.data) {
+    if (adapter.id === "ditjen_pp" && compareObservations(observation, observationFields(prior, identity))
+      .some(({ field }) => field === "legalStatus" || field === "effectiveOn")) {
+      throw new CrawlFailure("registry_legal_metadata_conflict");
+    }
     const existing = unwrap(await db.from("regulation_documents").select("identity_key")
       .eq("id", bound.data.document_id).single(), "document_lookup_failed");
     if (existing.identity_key !== identity) {
@@ -132,6 +138,18 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
         identity_conflicts: compareObservations(observation, { ...observation, identityKey: existing.identity_key }),
       } }).eq("id", bound.data.id).select("id").single(), "reference_conflict_write_failed");
       throw new CrawlFailure("document_identity_conflict");
+    }
+  }
+  if (adapter.id === "ditjen_pp") {
+    const canonical = await db.from("regulation_documents").select("official_legal_status,effective_on,enacted_on,promulgated_on")
+      .eq("identity_key", identity).maybeSingle();
+    if (canonical.error) throw new CrawlFailure("document_lookup_failed", true);
+    const known = canonical.data;
+    if (known && (compareObservations(observation, { identityKey: identity, legalStatus: known.official_legal_status,
+      effectiveOn: known.effective_on }).length ||
+      (known.enacted_on && document.enactedOn && known.enacted_on !== document.enactedOn) ||
+      (known.promulgated_on && document.promulgatedOn && known.promulgated_on !== document.promulgatedOn))) {
+      throw new CrawlFailure("registry_legal_metadata_conflict");
     }
   }
   const instrument = await repo.registerDocument({
@@ -225,7 +243,7 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
     });
   }
 
-  return download(candidate, instrument.id, reference.id);
+  return { documentId: instrument.id, outcome: await download(candidate, instrument.id, reference.id) };
 }
 
 export async function runRegulations(options: WorkerOptions, report: WorkerEvent, dependencies: {
@@ -237,23 +255,25 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
     (dependencies.approvedSources ?? process.env.REGULATIONS_APPROVED_SOURCES ?? "").split(",").map((source) => source.trim()).filter(Boolean),
   ));
   const dryRun = options["dry-run"];
-  if (!dryRun && ((options.source === "ditjen_pp" && !options["reviewed-batch"]) || (options.source === "all" && approved.has("ditjen_pp")))) {
-    report({ event: "source_rejected", source: "ditjen_pp", code: "registry_review_required" });
+  if (!dryRun && !options.development && (options.source === "ditjen_pp" || (options.source === "all" && approved.has("ditjen_pp")))) {
+    report({ event: "source_rejected", source: "ditjen_pp", code: "registry_production_disabled" });
     return false;
+  }
+  let dev: ReturnType<typeof developmentConfig> | undefined;
+  if (options.development) {
+    try {
+      dev = developmentConfig();
+      approved.add("ditjen_pp");
+    } catch (error) {
+      report({ event: "source_rejected", source: "ditjen_pp", code: error instanceof Error ? error.message : "registry_development_unconfigured" });
+      return false;
+    }
   }
   if (options.source !== "all" && !approved.has(options.source)) {
     report({ event: "source_rejected", source: options.source, code: "source_not_enabled_or_approved" });
     return false;
   }
-  const review = options["reviewed-batch"]
-    ? parseRegistryBatch(JSON.parse(await readFile(options["reviewed-batch"], "utf8")))
-    : undefined;
-  if (review && review.documents.length > Math.min(options.limit, options.downloads)) {
-    report({ event: "source_rejected", source: "ditjen_pp", code: "registry_review_batch_exceeds_limits" });
-    return false;
-  }
-  const reviewHash = review && digest(JSON.stringify(review));
-  const db = dryRun || !approved.size ? undefined : dependencies.db ?? createRegulationClient();
+  const db = dev ? developmentClient(dev) : dryRun || !approved.size ? undefined : dependencies.db ?? createRegulationClient();
   const enabled = db ? new Set(unwrap(await db.from("regulation_sources").select("id").eq("enabled", true),
     "enabled_sources_unavailable").map((item) => item.id)) : approved;
   if (options.source !== "all" && (!approved.has(options.source) || !enabled.has(options.source))) {
@@ -268,13 +288,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
 
   let successful = true;
   for (const id of sources) {
-    const adapter = review ? {
-      ...ditjenPp,
-      seeds: review.documents.map(({ registryUrl }) => registryUrl),
-      inspect(...args: Parameters<SourceAdapter["inspect"]>) {
-        return { ...ditjenPp.inspect(...args), links: [] };
-      },
-    } : adapters[id];
+    const adapter = adapters[id];
     let download: ReturnType<typeof createDocumentDownloader> | undefined;
     let run: Run | undefined;
     let revision = 0;
@@ -284,13 +298,16 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
       documents_discovered: 0, documents_downloaded: 0, documents_updated: 0, documents_skipped: 0, documents_failed: 0,
     };
     const errors: { code: string; url: string }[] = [];
+    let attemptedDownloads = 0;
+    let quarantined = 0;
+    const usedTopics = new Set<string>();
 
     async function checkpoint(status: "running" | "succeeded" | "failed" | "partial" = "running") {
       if (!db || !run) return;
       unwrap(await db.from("regulation_ingestion_runs").update({
         ...counters, checkpoint_revision: revision + 1, status,
         completed_at: status === "running" ? null : new Date().toISOString(),
-        crawl_checkpoint: { frontier, topic: topic ?? null, reviewHash }, error_summaries: errors.slice(-20),
+        crawl_checkpoint: { frontier, topic: topic ?? null, development: options.development }, error_summaries: errors.slice(-20),
       }).eq("id", run.id).eq("checkpoint_revision", revision).select("id").maybeSingle(), "checkpoint_write_failed");
       revision++;
     }
@@ -302,16 +319,16 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
 
     try {
       if (db) {
-        run = await openRun(db, adapter, options, reviewHash);
+        run = await openRun(db, adapter, options);
         download = createDocumentDownloader(db, {
           maxBytes: options["max-file-mb"] * 1_000_000, maxDownloads: options.downloads, concurrency: options["download-concurrency"],
           timeoutMs: options["download-timeout-ms"], retries: options["download-retries"], redirects: options["download-redirects"],
         }, run.id);
         revision = run.checkpoint_revision;
         const saved = checkpointSchema.parse(run.crawl_checkpoint);
-        if (saved.reviewHash !== reviewHash) {
+        if (Boolean(saved.development) !== options.development) {
           run = undefined;
-          throw new CrawlFailure("registry_review_resume_mismatch");
+          throw new CrawlFailure("registry_development_resume_mismatch");
         }
         frontier = saved.frontier;
         topic = saved.topic ?? undefined;
@@ -325,52 +342,70 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
       report({ event: "crawl_started", source: id, runId: run?.id, dryRun });
 
       const result = await crawlSource(adapter, {
-        requestLimit: options.requests, documentLimit: review ? review.documents.length : options.limit, delayMs: options["delay-ms"],
+        requestLimit: options.requests, documentLimit: options.limit, delayMs: options["delay-ms"],
         timeoutMs: options["timeout-ms"], retries: options.retries, topic, progress: frontier, network: dependencies.network,
         onProgress: saveProgress,
         report: (event) => report({ event: event.code, source: id, ...event }),
         onDocument: async (candidate) => {
+          let acceptedTopic: string | undefined;
           if (id === "ditjen_pp") {
             const { document, url, pdfUrls, retrievedAt } = candidate;
-            report({ event: "candidate", source: id, url, retrievedAt, ...registrySnapshot(document, pdfUrls),
-              accessApproval: review ? "operator_recorded" : "pending" });
+            const snapshot = registrySnapshot(document, pdfUrls);
+            report({ event: "candidate", source: id, url, retrievedAt, ...snapshot,
+              accessApproval: dev ? "internal_development_authorized" : "pending",
+              sourceOwnerPermission: "unconfirmed", productionAuthorization: "disabled" });
+            if (dev) {
+              if (snapshot.status === "quarantined") throw new CrawlFailure("registry_quarantined");
+              if (!topic && options.limit <= 5 && !options.resume) {
+                acceptedTopic = snapshot.topics.find((category) => !usedTopics.has(category));
+                if (!acceptedTopic) {
+                  report({ event: "registry_candidate_skipped", url, code: "registry_topic_coverage" });
+                  return false;
+                }
+              }
+              if (attemptedDownloads >= options.downloads) throw new CrawlFailure("download_limit", true);
+              attemptedDownloads++;
+              const timeoutMs = options["download-timeout-ms"];
+              const original = await candidate.fetchPdf(pdfUrls[0], url, {
+                maxBytes: options["max-file-mb"] * 1_000_000, timeoutMs, retries: options["download-retries"], redirects: 0,
+              });
+              if (original.finalUrl.href !== pdfUrls[0]) throw new CrawlFailure("registry_pdf_url_changed");
+              await validatePdf(original.body, timeoutMs, (text) => verifyRegistryPdfHeading(text, document));
+              const sha256 = digest(original.body);
+              candidate = {
+                ...candidate, fetchPdf: async () => original, validatedOriginalSha256: sha256,
+                document: { ...document, raw: { ...document.raw,
+                  development_access_reference: dev.reference, validated_pdf_sha256: sha256,
+                  validated_metadata_sha256: snapshot.metadataSha256,
+                } },
+              };
+              report({ event: "registry_pdf_validated", url, pdfUrl: pdfUrls[0], sha256, bytes: original.body.length });
+            }
           } else report({ event: "candidate", source: id, url: candidate.url, title: candidate.document.title.slice(0, 240),
             category: candidate.document.category, pdfUrls: candidate.pdfUrls, annexUrls: candidate.annexUrls, related: candidate.document.relationships.length });
-          if (review) {
-            const { document } = candidate;
-            const entry = review.documents.find(({ registryUrl }) => registryUrl === candidate.url);
-            if (!entry) throw new CrawlFailure("registry_review_missing");
-            verifyRegistryCandidate(candidate.document, candidate.pdfUrls, entry);
-            const timeoutMs = options["download-timeout-ms"];
-            const original = await candidate.fetchPdf(entry.pdfUrl, candidate.url, {
-              maxBytes: options["max-file-mb"] * 1_000_000, timeoutMs, retries: options["download-retries"], redirects: 0,
-            });
-            verifyRegistryOriginal(original.finalUrl, original.body, entry);
-            await validatePdf(original.body, timeoutMs, (text) => verifyRegistryPdfHeading(text, document));
-            candidate = {
-              ...candidate, fetchPdf: async () => original, reviewedOriginalSha256: entry.pdfSha256,
-              document: { ...candidate.document, effectiveOn: entry.effectiveOn ?? candidate.document.effectiveOn, raw: { ...candidate.document.raw,
-                reviewed_effective_on: entry.effectiveOn ?? "", approval_reference: review.approvalReference, reviewed_gazette_url: entry.gazetteUrl,
-                reviewed_pdf_sha256: entry.pdfSha256, reviewed_metadata_sha256: entry.metadataSha256,
-              } },
-            };
-          }
           if (db && download) {
-            const outcome = await storeCandidate(db, adapter, candidate, download).catch((error: unknown) => {
+            const { outcome, documentId } = await storeCandidate(db, adapter, candidate, download).catch((error: unknown) => {
               if (error instanceof CrawlFailure) throw error;
               throw new CrawlFailure("document_persistence_failed", true);
             });
+            if (dev) report({ event: "registry_document_stored", url: candidate.url, documentId, outcome });
             if (outcome === "skipped" || outcome === "unchanged") counters.documents_skipped++;
             else {
               counters.documents_downloaded++;
               if (outcome === "updated") counters.documents_updated++;
             }
           }
+          if (acceptedTopic) usedTopics.add(acceptedTopic);
           counters.documents_discovered++;
         },
         onFailure: async ({ url, code, kind }) => {
           if (kind === "REGULATION_DETAIL" || kind === "RELATED_REGULATION" || kind === "GUIDANCE_PAGE") counters.documents_failed++;
           errors.push({ code, url });
+          const needsRegistryReview = Boolean(dev) && /^(registry_|invalid_pdf_|pdf_parser_|unexpected_pdf_|body_too_large)/.test(code);
+          if (needsRegistryReview) {
+            quarantined++;
+            report({ event: "registry_quarantined", url, code });
+          }
           if (db && run) {
             if (/^(?:http_\d+|request_timeout|network_error|layout_unrecognized)$/.test(code)) {
               const latest = await db.from("regulation_source_references").update({ last_checked_at: new Date().toISOString() })
@@ -380,7 +415,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
             const recorded = await db.from("regulation_processing_failures").upsert({
               failure_key: digest(`${run.id}\n${url}\n${code}`), run_id: run.id, error_code: code,
               stage: /^(storage_|stored_object_)/.test(code) ? "storage" : /pdf|download|body_too_large/.test(code) ? "download" : "discovery", summary: code,
-              needs_manual_review: /identity_missing|layout_unrecognized|body_too_large|quota|stored_object_mismatch|pdf_parser_rejected|registry_/.test(code),
+              needs_manual_review: needsRegistryReview || /identity_missing|layout_unrecognized|body_too_large|quota|stored_object_mismatch|pdf_parser_rejected/.test(code),
             }, { onConflict: "failure_key", ignoreDuplicates: true });
             if (recorded.error) throw new CrawlFailure("failure_record_write_failed");
           }
@@ -388,9 +423,8 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
       });
       frontier = result.progress;
       const bounded = ["request_limit", "document_limit", "download_limit"].includes(result.stopReason ?? "");
-      const incompleteReview = review && !frontier.pending.length && counters.documents_discovered !== review.documents.length;
-      if (incompleteReview) errors.push({ code: "registry_review_batch_incomplete", url: adapter.seeds[0] });
-      const ok = !incompleteReview && !result.failed && (!result.stopReason || bounded);
+      const ok = result.failed === quarantined && (!dev || counters.documents_discovered > 0) &&
+        (!result.stopReason || bounded);
       if (!ok && result.stopReason) errors.push({ code: result.stopReason, url: adapter.seeds[0] });
       if (!ok) successful = false;
       await checkpoint(ok && frontier.pending.length === 0 ? "succeeded" : "partial");
@@ -401,7 +435,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
         }).eq("id", id).select("id").single(), "source_refresh_failed");
       }
       report({ event: "crawl_finished", source: id, runId: run?.id, dryRun, candidates: result.candidates,
-        requests: result.requests, failed: result.failed, pending: frontier.pending.length, stopReason: result.stopReason, ...counters });
+        requests: result.requests, failed: result.failed, ...(dev && { quarantined }), pending: frontier.pending.length, stopReason: result.stopReason, ...counters });
     } catch (error) {
       successful = false;
       const code = error instanceof CrawlFailure ? error.code : "source_run_failed";

@@ -6,7 +6,7 @@ import { extractPdf } from "./extract-pdf";
 import { parseLegalPages } from "./legal";
 import { legalPdfEvidence } from "../validity/provisions";
 
-type Options = { count: CountTokens; limit: number; versionId?: string };
+type Options = { count: CountTokens; limit: number; versionId?: string; development?: boolean };
 const storageUrl = z.object({ finalUrl: z.url({ protocol: /^https$/ }) });
 const reviewableChunkErrors = ["chunk_context_too_long", "unsplittable_provision_token", "oversized_table_row"];
 
@@ -35,7 +35,7 @@ export async function extractRegulationOriginals(
 
       failure = "extraction_metadata_unavailable";
       const document = await db.from("regulation_documents")
-        .select("id,title,category,regulation_type,regulation_number,regulation_year").eq("id", row.document_id!).single();
+        .select("id,title,category,regulation_type,regulation_number,regulation_year,enacted_on,promulgated_on,effective_on,raw_metadata").eq("id", row.document_id!).single();
       if (document.error || !document.data) throw new Error(failure);
 
       failure = "document_parse_failed";
@@ -69,6 +69,21 @@ export async function extractRegulationOriginals(
         warnings.push(error.message);
       }
 
+      const legalEvidence = pdf && category === "legislation" ? legalPdfEvidence(title, pages, legal.tablePages) : null;
+      if (options.development) {
+        const metadata = document.data;
+        const dateChecks = { enactedOn: metadata.enacted_on, promulgatedOn: metadata.promulgated_on, expiresOn: null };
+        if (legalEvidence?.otherDates.some(({ field, value }) => dateChecks[field] && dateChecks[field] !== value) ||
+            (metadata.effective_on && legalEvidence?.starts.some(({ effectiveOn }) => effectiveOn !== metadata.effective_on))) {
+          warnings.push("registry_signed_date_conflict");
+        }
+        const gazette = z.object({ "nomor pengundangan": z.string() }).safeParse(metadata.raw_metadata).data?.["nomor pengundangan"];
+        const colophons = [...raw.matchAll(/(?:BERITA|LEMBARAN) NEGARA REPUBLIK INDONESIA\s+TAHUN\s+(\d{4})\s+NOMOR\s+(\d+)/gi)];
+        if (gazette && colophons.length === 1 && (colophons[0][2] !== gazette || Number(colophons[0][1]) !== regulation_year)) {
+          warnings.push("registry_gazette_conflict");
+        }
+        if (!legalEvidence?.otherDates.some(({ field }) => field === "promulgatedOn")) warnings.push("registry_signed_promulgation_unverified");
+      }
       const quality = {
         totalPages: pdf ? pages.length : null,
         extractedPages: pdf ? pages.length - legal.ocrPages.length : null,
@@ -83,7 +98,7 @@ export async function extractRegulationOriginals(
         ocrPages: legal.ocrPages,
         tablePages: legal.tablePages,
         warnings,
-        legalEvidence: pdf && category === "legislation" ? legalPdfEvidence(title, pages, legal.tablePages) : null,
+        legalEvidence,
       };
 
       failure = "extraction_persistence_failed";

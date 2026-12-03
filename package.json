@@ -25,6 +25,7 @@
     "regulations:embed": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts embed",
     "regulations:reindex": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reindex",
     "regulations:reconcile": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reconcile",
+    "regulations:hybrid": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts hybrid",
     "regulations:search": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts search"
   },
   "dependencies": {

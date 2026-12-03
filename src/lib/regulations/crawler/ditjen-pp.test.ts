@@ -47,33 +47,31 @@ test("Ditjen PP preserves raw legal evidence and quarantines a draft title", () 
   assert.equal(doc.relationships.length, 4);
   assert.deepEqual(clean.links.map(({ href }) => new URL(href).pathname), ["/id/permendag-no-19-tahun-2021", "/id/uu-no-10-tahun-1995"]);
   assert.equal(registryCandidate(doc, [pdf]).status, "metadata_checked");
+  assert.equal(registryCandidate(doc, ["https://peraturan.go.id/files/%64raft-23.pdf"]).status, "quarantined");
+  assert.equal(registryCandidate({ ...doc, legalStatus: "Berlaku / Dicabut" }, [pdf]).status, "quarantined");
   assert.equal(registryCandidate({ ...doc, title: doc.title + " Rancangan Peraturan" }, [pdf]).status, "quarantined");
 });
 
-test("Ditjen PP refuses a write without a reviewed batch even with source approval", async () => {
+test("Ditjen PP production writes remain disabled even with crawler approval", async () => {
   const events: Record<string, unknown>[] = [];
   assert.equal(await runRegulations(parseRegulationArgs(["--source=ditjen_pp"]),
     (event) => events.push(event), { approvedSources: "ditjen_pp" }), false);
-  assert.equal(events[0].code, "registry_review_required");
+  assert.equal(events[0].code, "registry_production_disabled");
 });
 
-test("reviewed batches require exact metadata, official evidence and unchanged PDF bytes", async () => {
-  const { createHash } = await import("node:crypto");
-  const { parseRegistryBatch, registrySnapshot, verifyRegistryCandidate, verifyRegistryOriginal, verifyRegistryPdfHeading } = await import("./registry-review");
+test("original legal heading rejects abstracts and mismatched identities", async () => {
+  const { verifyRegistryPdfHeading } = await import("./registry-review");
   const document = ditjenPp.inspect(table("Peraturan Menteri Perdagangan Nomor 23 Tahun 2023 tentang Kebijakan dan Pengaturan Ekspor"),
     detail, "REGULATION_DETAIL").document!;
-  const snapshot = registrySnapshot(document, [pdf]);
-  const body = Buffer.from("reviewed bytes");
-  const entry = { registryUrl: detail.href, pdfUrl: pdf, metadataSha256: snapshot.metadataSha256,
-    pdfSha256: createHash("sha256").update(body).digest("hex"), gazetteUrl: pdf };
-  const reviewed = parseRegistryBatch({ approvalReference: "operator local approval record", documents: [entry] }).documents[0];
-  assert.doesNotThrow(() => verifyRegistryCandidate(document, [pdf], reviewed));
-  assert.throws(() => verifyRegistryCandidate({ ...document, legalStatus: "Dicabut" }, [pdf], reviewed), /registry_review_changed/);
-  assert.throws(() => verifyRegistryCandidate({ ...document, title: document.title + " Rancangan" }, [pdf], reviewed), /registry_quarantined/);
-  assert.throws(() => parseRegistryBatch({ approvalReference: "record", documents: [{ ...entry, gazetteUrl: "https://example.com/file.pdf" }] }));
   assert.doesNotThrow(() => verifyRegistryPdfHeading("PERATURAN MENTERI PERDAGANGAN REPUBLIK INDONESIA NOMOR 23 TAHUN 2023 TENTANG KEBIJAKAN EKSPOR", document));
   assert.throws(() => verifyRegistryPdfHeading("ABSTRAK PERATURAN PERATURAN MENTERI PERDAGANGAN NOMOR 23 TAHUN 2023", document), /registry_pdf_identity_uncertain/);
   assert.throws(() => verifyRegistryPdfHeading("PERATURAN MENTERI PERDAGANGAN NOMOR 22 TAHUN 2023 TENTANG EKSPOR", document), /registry_pdf_identity_uncertain/);
-  assert.doesNotThrow(() => verifyRegistryOriginal(new URL(pdf), body, reviewed));
-  assert.throws(() => verifyRegistryOriginal(new URL(pdf), Buffer.from("different bytes"), reviewed), /registry_pdf_changed/);
+});
+
+test("development requires Ditjen PP writes, exclusive downloads and crawl delay", () => {
+  assert.doesNotThrow(() => parseRegulationArgs(["--source=ditjen_pp", "--development"]));
+  for (const args of [["--source=bpk"], ["--source=ditjen_pp", "--dry-run"], ["--source=ditjen_pp", "--download-concurrency=2"],
+    ["--source=ditjen_pp", "--delay-ms=2000"]]) {
+    assert.throws(() => parseRegulationArgs(["--development", ...args]));
+  }
 });
