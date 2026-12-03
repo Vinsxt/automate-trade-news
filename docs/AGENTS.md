@@ -9,7 +9,7 @@ product scope, schema semantics, or calculation definitions.
 - Use the existing Next.js App Router, TypeScript, React, Tailwind CSS, Recharts,
   lucide-react, and Zod stack. Vercel is the initial hosting target.
 - Use Supabase PostgreSQL with `@supabase/supabase-js` and SQL migrations in
-  `supabase/migrations/`. Use `@supabase/ssr` for cookie-aware auth when introduced.
+  `supabase/migrations/`. Use the Supabase SSR integration if cookie-aware auth is introduced.
 - The public Next.js app reads published snapshots through a least-privilege reader.
   Validate selectors and keep ranking, detail, quality and explanations on one snapshot.
 - Restrict BPS access, privileged database writes and Gemini to the operator-run batch.

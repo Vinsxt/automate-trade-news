@@ -33,7 +33,6 @@
     "@huggingface/tokenizers": "0.2.0",
     "@pinecone-database/pinecone": "9.2.0",
     "@radix-ui/react-slot": "1.5.0",
-    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "cheerio": "1.0.0-rc.12",
     "class-variance-authority": "0.7.1",
