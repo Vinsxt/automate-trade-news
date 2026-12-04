@@ -68,7 +68,8 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     if (chunk.article) articles.add(chunk.article.toUpperCase());
   }
   const expanded = linked.size ? await lexical({ related_docs: [...linked].slice(0, 40), linked_articles: [...articles].slice(0, 40),
-    law_type: null, law_number: null, law_year: null, article_no: null, candidate_limit: Math.min(input.topK, 20) }) : [];
+    law_type: null, law_number: null, law_year: null,
+    article_no: query.intent === "regulatory_changes" ? query.article ?? "I" : null, candidate_limit: Math.min(input.topK, 20) }) : [];
   for (const [i, row] of expanded.entries()) if (!fused.has(row.chunk_id)) fused.set(row.chunk_id, 0.65 / (input.rrfK + i + 1));
   const extra = await hydrate(db, expanded.map((row) => row.chunk_id).filter((id) => !primary.some((chunk) => chunk.id === id)));
   const chunks = [...primary, ...extra];
@@ -122,7 +123,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     const restrictionsTitle = query.intent === "export_restrictions" && /\b(?:larangan|dilarang|pembatasan)\b/.test(title);
     const binding = doc.category === "legislation";
     const score = (fused.get(chunk.id) ?? 0) + (Number(exactLaw) * 1.5 + Number(exactArticle) + Number(exactHs) * 1.5 +
-      Number(titleMatch || restrictionsTitle) * 0.5 + Number(evidencedAmendment) * 2.2 +
+      Number(titleMatch || restrictionsTitle) * 0.5 + Number(evidencedAmendment) * 3.8 +
       Number(validity.usableForCurrentLaw) * 0.5 + Number(binding && !!doc.issuing_authority) * 0.2 -
       Number(version.processing_status === "needs_review") * 0.12) / input.rrfK;
     return [{ id: chunk.id, text: chunk.original_text, title: doc.title, identifier: identifier || null, documentId: doc.id,
