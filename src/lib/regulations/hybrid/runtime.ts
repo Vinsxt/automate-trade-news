@@ -32,28 +32,32 @@ export async function boundedJson(request: Request, signal?: AbortSignal) {
   } finally { signal?.removeEventListener("abort", cancel); stream.releaseLock(); }
 }
 
-export function regulationSearchRuntime(signal: AbortSignal) {
-  const token = process.env.REGULATION_SEARCH_SUPABASE_JWT;
+export function regulationSearchRuntime(signal: AbortSignal, allowPrivateDevelopment = false) {
+  const development = allowPrivateDevelopment && process.env.NODE_ENV === "development" &&
+    process.env.REGULATION_SEARCH_DEVELOPMENT === "true";
+  const index = process.env.PINECONE_INDEX_NAME ?? "";
+  const namespace = process.env.PINECONE_NAMESPACE ?? "";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!token || !url || !anon) return null;
+  const key = development ? process.env.SUPABASE_SERVICE_ROLE_KEY : process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const token = development ? undefined : process.env.REGULATION_SEARCH_SUPABASE_JWT;
+  if (!url || !key || (development ? namespace !== "indonesia-export-regulations-dev" : !token)) return null;
   const timedFetch: typeof fetch = (input, init) => fetch(input, {
     ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
   });
-  const db = createClient<RegulationDatabase>(url, anon, {
-    accessToken: async () => token, global: { fetch: timedFetch },
+  const db = createClient<RegulationDatabase>(url, key, {
+    ...(token && { accessToken: async () => token }),
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { fetch: timedFetch },
   });
   async function search(input: SearchInput) {
-    const index = process.env.PINECONE_INDEX_NAME ?? "";
-    const namespace = process.env.PINECONE_NAMESPACE ?? "";
-    const pineconeKey = process.env.REGULATION_SEARCH_PINECONE_KEY;
+    const pineconeKey = process.env.REGULATION_SEARCH_PINECONE_KEY?.trim() || (development ? process.env.PINECONE_API_KEY : undefined);
     const tokenizer = process.env.REGULATION_E5_TOKENIZER;
     const freshness = Number(process.env.REGULATION_STATUS_FRESHNESS_DAYS ?? 30);
     return hybridSearch(input, db, {
       index, namespace, freshnessDays: Number.isInteger(freshness) && freshness >= 1 && freshness <= 365 ? freshness : 30,
       semantic: pineconeKey && tokenizer ? async (query, topK) => {
         const config = vectorConfig({ ...process.env, PINECONE_API_KEY: pineconeKey });
-        const semanticSignal = AbortSignal.any([signal, AbortSignal.timeout(4_000)]);
+        const semanticSignal = AbortSignal.any([signal, AbortSignal.timeout(development ? 8_000 : 4_000)]);
         const [provider, count] = await Promise.all([openPinecone(config, false, (input, init) => timedFetch(input, {
           ...init, signal: init?.signal ? AbortSignal.any([semanticSignal, init.signal]) : semanticSignal,
         })), loadE5Counter(tokenizer)]);
