@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fuseRanks } from "./engine";
-import { searchInput, understandQuery } from "./query";
+import { searchInput, supportsQuery, understandQuery } from "./query";
 
 test("normalizes equivalent regulation references and preserves HS leading zeros", () => {
   for (const query of ["Permendag 23/2023", "Permendag No. 23 Tahun 2023", "Peraturan Menteri Perdagangan Nomor 23 Tahun 2023"]) {
@@ -29,4 +29,14 @@ test("RRF fuses ranks without counting a duplicate twice in either channel", () 
   assert.equal(score.get("a"), 1 / 61);
   assert.equal(score.get("b"), 1 / 62 + 1 / 61);
   assert.equal(score.size, 3);
+});
+
+test("retrieval requires independent excerpt support and accepts synonymous semantic matches", () => {
+  const supports = (question: string, excerpt: string) => supportsQuery(understandQuery(question), excerpt);
+  assert.equal(supports("Berapa luas permukaan planet Mars?", "Daerah Indonesia sangat luas dan merupakan negara kepulauan."), false);
+  assert.equal(supports("Apakah eksportir harus mendaftar untuk mengekspor batu bulan ke Mars?", "Eksportir mendaftar kepada Pejabat Bea dan Cukai."), false);
+  assert.equal(supports("Apa syarat bea keluar untuk ekspor kristal dari planet Jupiter?", "Pengecualian Bea Keluar atas barang ekspor."), false);
+  assert.equal(supports("Apa dokumen pelengkap pabean untuk PEB?", "Pemberitahuan Ekspor Barang wajib dilengkapi dokumen pelengkap pabean."), true);
+  assert.equal(supports("Export declaration", "Eksportir menyampaikan Pemberitahuan Pabean Ekspor."), true);
+  assert.equal(supports("Persetujuan Ekspor", "Pejabat Penerbit SKA menyetujui Surat Keterangan Asal."), false);
 });

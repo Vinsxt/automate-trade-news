@@ -4,6 +4,7 @@ import { chunkEvidence, chunkerVersion, type CountTokens } from "./chunk";
 import { extractHtml } from "./extract-html";
 import { extractPdf } from "./extract-pdf";
 import { parseLegalPages } from "./legal";
+import { recoverRegistryPdf } from "./registry-recovery";
 import { legalPdfEvidence } from "../validity/provisions";
 
 type Options = { count: CountTokens; limit: number; versionId?: string; development?: boolean };
@@ -44,15 +45,17 @@ export async function extractRegulationOriginals(
       const pages = originalPdf?.pages ?? [];
       const originalHtml = pdf ? undefined : extractHtml(bytes.toString("utf8"), storageUrl.parse(receipt.data.stored_receipt).finalUrl);
       const legal = parseLegalPages(pages);
-      const sections = originalHtml?.sections ?? legal.sections;
-      const parserVersion = originalPdf?.parserVersion ?? originalHtml!.parserVersion;
+      const recovery = originalPdf && row.content_sha256 ? recoverRegistryPdf(pages, row.content_sha256) : undefined;
+      const body = recovery?.omittedAnnex ? parseLegalPages(recovery.body) : legal;
+      const sections = originalHtml?.sections ?? body.sections;
+      const parserVersion = (originalPdf?.parserVersion ?? originalHtml!.parserVersion) + (recovery ? "/reviewed-1" : "");
       // PostgreSQL text cannot contain NUL. Preserve its location as an escaped marker in the raw extraction.
       const raw = (originalPdf ? pages.map((page) => `[PDF page ${page.number}]\n${page.original}`).join("\n\f\n")
         : originalHtml!.original).replace(/\0/g, "\\u0000");
       const cleaned = sections.flatMap((section) => section.parts.map((part) => part.text)).join("\n");
       const warnings = [...(originalHtml?.warnings ?? [])];
-      if (legal.ocrPages.length) warnings.push("pdf_pages_need_ocr");
-      if (legal.tablePages.length) warnings.push("pdf_tables_need_review");
+      if (body.ocrPages.length) warnings.push("pdf_pages_need_ocr");
+      if (body.tablePages.length) warnings.push("pdf_tables_need_review");
       if (!sections.length) warnings.push("no_usable_text");
 
       failure = "regulation_chunking_failed";
@@ -69,7 +72,15 @@ export async function extractRegulationOriginals(
         warnings.push(error.message);
       }
 
-      const legalEvidence = pdf && category === "legislation" ? legalPdfEvidence(title, pages, legal.tablePages) : null;
+      const legalEvidence = pdf && category === "legislation" ? legalPdfEvidence(title, recovery?.evidencePages ?? pages, body.tablePages) : null;
+      if (legalEvidence && recovery?.signing) {
+        const signingPage = recovery.evidencePages.filter((page) => page.number === recovery.signing?.page);
+        for (const date of legalPdfEvidence(title, signingPage, []).otherDates) {
+          if (!legalEvidence.otherDates.some((entry) => entry.field === date.field && entry.value === date.value)) {
+            legalEvidence.otherDates.push(date);
+          }
+        }
+      }
       const source = await db.from("regulation_source_references").select("source_id,raw_metadata")
         .eq("id", row.source_reference_id!).single();
       if (source.error || !source.data) throw new Error("extraction_source_unavailable");
@@ -82,7 +93,8 @@ export async function extractRegulationOriginals(
         }
         const gazette = z.object({ "nomor pengundangan": z.string() }).safeParse(source.data.raw_metadata).data?.["nomor pengundangan"];
         const colophons = [...raw.matchAll(/(?:BERITA|LEMBARAN) NEGARA REPUBLIK INDONESIA\s+TAHUN\s+(\d{4})\s+NOMOR\s+(\d+)/gi)];
-        if (gazette && colophons.length === 1 && (colophons[0][2] !== gazette || Number(colophons[0][1]) !== regulation_year)) {
+        if (gazette && (recovery?.signing ? recovery.signing.gazette !== Number(gazette)
+          : colophons.length === 1 && (colophons[0][2] !== gazette || Number(colophons[0][1]) !== regulation_year))) {
           warnings.push("registry_gazette_conflict");
         }
         if (!legalEvidence?.otherDates.some(({ field }) => field === "promulgatedOn")) warnings.push("registry_signed_promulgation_unverified");
@@ -102,6 +114,8 @@ export async function extractRegulationOriginals(
         tablePages: legal.tablePages,
         warnings,
         legalEvidence,
+        ...(recovery && { recovery: { method: "rendered_official_pdf_review", signing: recovery.signing,
+          omittedAnnex: recovery.omittedAnnex } }),
       };
 
       failure = "extraction_persistence_failed";

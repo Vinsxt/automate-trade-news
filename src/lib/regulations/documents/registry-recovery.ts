@@ -1,0 +1,48 @@
+import type { PdfPage } from "./extract-pdf";
+
+type Recovery = {
+  bodyThrough?: number;
+  signing?: { page: number; date: string; gazette: number };
+};
+
+// Reviewed against the rendered official originals using local Indonesian/English OCR.
+// Bind every page decision to the stored bytes. A new version must pass normal extraction.
+const reviewed: Record<string, Recovery> = {
+  "0951119ca4a56589013bb479b31a0fab6934b41ab10bf69690215444ffcf24c2": { bodyThrough: 6 }, // PMK 125/2021
+  "f27fad9bb793d77e57055a63957b23636c4c4f3674d5d467f2156aafed22f646": { bodyThrough: 27 }, // PMK 155/2022
+  "b401189e55b3ac06dd28806cf86b9aa291bfa3e9f34774f390476db09358e1b2": { bodyThrough: 19 }, // PMK 179/2019
+  "19f4e22e65d1ed608733e0d715272c70a083bc20d6d88aa9dcb4acf18974768d": { bodyThrough: 125 }, // PMK 237/2020
+  "1aae39738025e45c5a2020417f54e36eff0b936b4d1ef92f18aefa42a23479aa": { bodyThrough: 10, signing: { page: 10, date: "3 Juni 2024", gazette: 294 } }, // PMK 38/2024
+  "a29bce402c48effa9915cec3fd5580dd3145c150cade23c2d6ff073fa512b97f": { bodyThrough: 21, signing: { page: 21, date: "3 Februari 2025", gazette: 72 } }, // PMK 4/2025
+  "fbb2ec952e6b744958e3ce0b432032b6285f2e707df66487911edd574d3f25c2": { signing: { page: 22, date: "31 Juli 2026", gazette: 531 } }, // PMK 51/2026
+  "d6493908235dd2e26d1e0e4eec918c2afdb584ea85a8fc0af2ab2e7989571986": { bodyThrough: 4 }, // PMK 71/2023
+  "75b7cf120ca95125c2ffef41eb642f40dcb4547e224805b82d77f8f8c6f14c69": { bodyThrough: 53 }, // PMK 96/2023
+  "691d90a3586a918863e1d7337abf7066c153d8dbb4454c1d9eee3f2e257a0f3e": { bodyThrough: 7 }, // Permendag 10/2016
+  "068101df937b503251f7d3b819e53a686ee2dc53448f5d114bac5dccf0c9b25f": { bodyThrough: 8 }, // Permendag 19/2022
+  "1ea899bd0eb8c4eeff2697a7699a183865dbba5e14e1e011780bf1ebfeeb87f8": { bodyThrough: 6 }, // Permendag 20/2023
+  "bfc47fbc45bff7996d533502e09f623624ddb562cfc33e29917c753147fa3489": { signing: { page: 11, date: "29 Oktober 2026", gazette: 734 } }, // Permendag 26/2026
+  "52b3763631d6b5c915c9c1f6ae720a83608b2da9133c250cc3937cf85c65239b": { bodyThrough: 8 }, // Permendag 37/2022
+  "38c922307e3ab995f7fdc8b9b9e20d54d78fecc2b44428b1ff9e9c4ec8a98722": { signing: { page: 7, date: "22 Desember 2025", gazette: 1105 } }, // Permendag 46/2025
+  "de630d8b40fd4316f72f5e2bf5d3813ffac3ca81114408e8b914d3d53981d1f1": { bodyThrough: 21, signing: { page: 21, date: "26 Maret 2026", gazette: 197 } }, // Permendag 5/2026
+  "4f94003acf7097873b4beda1ea86fdb93d9f9d92aa0f6a24a660975cba5ec6e4": { signing: { page: 7, date: "20 Mei 2026", gazette: 58 } }, // PP 24/2026
+};
+
+export function recoverRegistryPdf(pages: PdfPage[], sha256: string) {
+  const recovery = reviewed[sha256];
+  if (!recovery) return;
+  const body = pages.slice(0, recovery.bodyThrough ?? pages.length);
+  const signing = recovery.signing;
+  // Add the visually verified date only to the legal evidence parser input.
+  // The native text and its chunk content still come from the original.
+  const evidencePages = signing ? body.map((page) => page.number !== signing.page ? page : {
+    ...page,
+    lines: page.lines.map((line, i) => /^pada tanggal\b/i.test(line.text) &&
+        /^diundangkan di\b/i.test(page.lines[i - 1]?.text ?? "")
+      ? { ...line, text: `pada tanggal ${signing.date}` }
+      : line),
+  }) : body;
+  return {
+    body, evidencePages, signing,
+    omittedAnnex: body.length < pages.length ? { from: body.length + 1, through: pages.length } : null,
+  };
+}

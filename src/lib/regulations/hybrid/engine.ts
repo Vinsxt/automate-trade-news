@@ -3,7 +3,7 @@ import { createRegulationClient } from "../repository";
 import { loadRegulationValidity, validityOptions } from "../validity/retrieval";
 import { instrumentKey } from "../validity/relationships";
 import { hydrate, read } from "../vectors/store";
-import { understandQuery, type SearchInput } from "./query";
+import { supportsQuery, understandQuery, type SearchInput } from "./query";
 
 type Db = ReturnType<typeof createRegulationClient>;
 type Semantic = (query: string, count: number) => Promise<{ id: string; score?: number }[]>;
@@ -51,8 +51,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     loadRegulationValidity(options, db),
   ]);
   if (options.mode === "current" && !semanticResult.available) warnings.push("semantic_search_unavailable");
-  const lexicalIds = new Set(keyword.map(({ chunk_id }) => chunk_id));
-  const semanticHits = semanticResult.hits.filter((hit) => lexicalIds.has(hit.id) || (hit.score ?? 0) >= 0.75);
+  const semanticHits = semanticResult.hits;
   const vectorScores = new Map(semanticHits.map(({ id, score }) => [id, score]));
   const keywordScores = new Map(keyword.map(({ chunk_id, keyword_score }) => [chunk_id, keyword_score]));
   const fused = fuseRanks([semanticHits.map(({ id }) => id), keyword.map(({ chunk_id }) => chunk_id)], input.rrfK);
@@ -61,8 +60,10 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
   const linked = new Set<string>();
   const articles = new Set<string>();
   for (const chunk of primary) {
-    if (!corpus.applicability(chunk.document_id, chunk)) continue;
+    if (corpus.applicability(chunk.document_id, chunk)?.excluded !== false) continue;
     if (query.law && !exactIds.has(chunk.id)) continue;
+    if (query.hsCode && (!chunk.hs_codes.includes(query.hsCode) || !chunk.hs_verified_on)) continue;
+    if (!query.law && !query.article && !query.hsCode && !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) continue;
     for (const id of corpus.relatedIds(chunk.document_id)) linked.add(id);
     if (chunk.article) articles.add(chunk.article.toUpperCase());
   }
@@ -75,11 +76,11 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
   const versionIds = [...new Set(chunks.map((chunk) => chunk.document_version_id))];
   const [docs, versions] = docIds.length ? await Promise.all([
     db.from("regulation_documents").select("id,title,subject,category,regulation_type,regulation_number,regulation_year,issuing_authority,official_url").in("id", docIds).then((r) => read(r)),
-    db.from("regulation_document_versions").select("id,downloaded_at,source_reference_id,processing_status").in("id", versionIds).then((r) => read(r)),
+    db.from("regulation_document_versions").select("id,downloaded_at,source_reference_id,processing_status,omitted_annex:extraction_quality->recovery->omittedAnnex").in("id", versionIds).then((r) => read(r)),
   ]) : [[], []];
   const referenceIds = [...new Set((versions ?? []).map((row) => row.source_reference_id))];
   const [refs, receipts] = referenceIds.length ? await Promise.all([
-    db.from("regulation_source_references").select("id,official_url").in("id", referenceIds).then((r) => read(r)),
+    db.from("regulation_source_references").select("id,source_id,official_url").in("id", referenceIds).then((r) => read(r)),
     db.from("regulation_download_receipts").select("version_id,stored_receipt").in("version_id", versionIds)
       .eq("state", "stored").order("source_reference_id").order("source_url").then((r) => read(r)),
   ]) : [[], []];
@@ -101,27 +102,34 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     if (!doc || !version || !validity || validity.excluded ||
         (input.filters.category && doc.category !== input.filters.category) || (input.filters.year && doc.regulation_year !== input.filters.year)) return [];
     const ref = sources.get(version.source_reference_id);
+    if (ref?.source_id === "ditjen_pp" && version.processing_status !== "succeeded") return [];
     const urls = [...new Set([...officialUrl(ref?.official_url), ...(exactUrls.get(version.id) ?? []), ...officialUrl(doc.official_url)])];
     if (!urls.length) return [];
     const identifier = [doc.regulation_type, doc.regulation_number, doc.regulation_year && `Tahun ${doc.regulation_year}`].filter(Boolean).join(" ");
     const exactLaw = !!query.law && instrumentKey(identifier) === query.law;
     const related = linked.has(doc.id);
-    if (query.law && !exactLaw && !related) return [];
+    const evidencedAmendment = query.intent === "regulatory_changes" && validity.related.some((edge) =>
+      edge.from === doc.id && edge.kind === "amends" && instrumentKey(edge.identifier) === query.law &&
+      edge.provisions.length > 0 && (chunk.article === "I" || edge.provisions.some((change) => change.article === chunk.article)));
+    if (query.law && !exactLaw && !related && !evidencedAmendment) return [];
     if (query.article && !related && chunk.article?.toUpperCase() !== query.article) return [];
     const exactArticle = !!query.article && chunk.article?.toUpperCase() === query.article;
     const exactHs = !!query.hsCode && chunk.hs_codes.includes(query.hsCode) && !!chunk.hs_verified_on;
+    if (query.hsCode && !exactHs) return [];
+    if (!query.law && !query.article && !query.hsCode && !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) return [];
     const title = doc.title.normalize("NFKC").toLowerCase();
     const titleMatch = query.terms.length > 0 && query.terms.length <= 5 && query.terms.every((term) => title.includes(term));
     const binding = doc.category === "legislation";
     const score = (fused.get(chunk.id) ?? 0) + (Number(exactLaw) * 1.5 + Number(exactArticle) + Number(exactHs) * 1.5 +
-      Number(titleMatch) * 0.5 + Number(validity.usableForCurrentLaw) * 0.5 + Number(binding && !!doc.issuing_authority) * 0.2 -
+      Number(titleMatch) * 0.5 + Number(evidencedAmendment) * 0.6 + Number(validity.usableForCurrentLaw) * 0.5 + Number(binding && !!doc.issuing_authority) * 0.2 -
       Number(version.processing_status === "needs_review") * 0.12) / input.rrfK;
     return [{ id: chunk.id, text: chunk.original_text, title: doc.title, identifier: identifier || null, documentId: doc.id,
       category: doc.category, issuingAuthority: doc.issuing_authority, binding, article: chunk.article, paragraph: chunk.paragraph, annex: chunk.annex, section: chunk.section_heading,
       pageStart: chunk.page_start, pageEnd: chunk.page_end, sourceUrls: urls, effectiveDate: validity.dates.effectiveOn,
       legalStatus: validity.status, lastVerifiedOn: validity.lastVerifiedOn, lastCheckedAt: validity.lastCheckedAt,
       historical: options.mode === "historical", usableForCurrentLaw: validity.usableForCurrentLaw,
-      hsCodes: chunk.hs_codes, hsEdition: chunk.hs_edition, warnings: validity.warnings,
+      hsCodes: chunk.hs_codes, hsEdition: chunk.hs_edition,
+      warnings: version.omitted_annex ? [...validity.warnings, "pdf_annex_unavailable"] : validity.warnings,
       amendments: validity.related.filter((edge) => edge.kind === "amends" || edge.kind === "revokes" || edge.kind === "replaces")
         .slice(0, 25).map((edge) => ({ kind: edge.kind, identifier: edge.identifier, scope: edge.scope,
           sourceUrl: officialUrl(edge.evidenceUrl)[0] ?? null, unresolved: !edge.from || !edge.to })),
@@ -137,7 +145,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
   }).slice(0, input.limit) .map(({ key, ...item }) => { void key; return item; });
   const anchors = new Map(chunks.map((chunk) => [chunk.id, chunk]));
   const selectedChunks = selected.flatMap((item) => anchors.get(item.id) ?? []);
-  const neighbors = selectedChunks.length ? read(await db.from("regulation_chunks")
+  const neighbors = selectedChunks.length && !query.hsCode ? read(await db.from("regulation_chunks")
     .select("id,original_text,sequence_no,extraction_id,chunker_version,document_id,article,annex,section_heading,page_start,page_end,paragraph")
     .in("extraction_id", [...new Set(selectedChunks.map((chunk) => chunk.extraction_id))])
     .in("sequence_no", [...new Set(selectedChunks.flatMap((chunk) => [chunk.sequence_no - 1, chunk.sequence_no + 1]).filter((n) => n >= 0))])

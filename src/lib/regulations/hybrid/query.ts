@@ -24,6 +24,43 @@ const synonyms: Record<string, string[]> = {
   restrictions: ["pembatasan", "larangan"], timber: ["kayu"], coffee: ["kopi"],
 };
 
+const genericEvidenceWords = new Set(
+  "cara mendapatkan mendapat harus wajib boleh melakukan menyampaikan aturan umum syarat persyaratan ketentuan prosedur barang eksportir".split(" "),
+);
+const evidenceGroups = [
+  ["pemberitahuan ekspor barang", "pemberitahuan pabean ekspor", "peb", "export declaration"],
+  ["surat keterangan asal", "certificate of origin", "ska"],
+  ["persetujuan ekspor", "export approval", "export permit"],
+  ["bea keluar", "export duty", "export duties"],
+  ["dilarang", "larangan", "prohibited", "prohibition"],
+  ["dokumen", "documents", "document"],
+  ["pabean", "kepabeanan", "customs"],
+  ["persyaratan", "syarat", "requirements"],
+] as const;
+
+function evidenceText(text: string) {
+  return " " + text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+}
+
+export function supportsQuery(query: ReturnType<typeof understandQuery>, excerpt: string) {
+  const question = evidenceText(query.normalized);
+  const evidence = evidenceText(excerpt);
+  const asked = (term: string) => question.includes(` ${term} `);
+  const found = (term: string) => evidence.includes(` ${term} `);
+  const concepts = evidenceGroups.slice(0, 5).filter((group) => group.some(asked));
+  if (concepts.some((group) => !group.some(found))) return false;
+  const conceptWords = new Set(concepts.flatMap((group) => group.flatMap((alias) => alias.split(" "))));
+  const terms = [...new Set(question.trim().split(" "))].filter((word) =>
+    word.length >= 3 && /\p{L}/u.test(word) && !stop.has(word) && !conceptWords.has(word) && !genericEvidenceWords.has(word));
+  const matched = terms.filter((term) =>
+    (evidenceGroups.find((group) => (group as readonly string[]).includes(term)) ?? [term, ...(synonyms[term] ?? [])]).some(found));
+  if (terms.length) return matched.length >= Math.max(1, Math.ceil(terms.length * 0.6));
+  if (concepts.length) return true;
+  return /\b(?:ekspor|export|mengekspor)\b/.test(question) &&
+    /\b(?:ekspor|export|diekspor)\b/.test(evidence) &&
+    /\b(?:wajib|harus|persyaratan|pabean|dilarang|must|required)\b/.test(evidence);
+}
+
 export function understandQuery(original: string) {
   const normalized = original.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
   const law = instrumentKey(normalized);

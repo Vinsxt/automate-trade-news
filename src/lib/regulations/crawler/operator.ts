@@ -202,8 +202,11 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
       issuing_authority: document.authority, official_url: document.category === "legislation" ? url : undefined,
     }).eq("id", instrument.id).is("regulation_type", null).is("regulation_number", null).select("id"), "document_identity_refresh_failed");
   }
-  unwrap(await db.from("regulation_documents").update({ last_checked_at: observedAt })
-    .eq("id", instrument.id).lte("last_checked_at", observedAt).select("id"), "document_refresh_failed");
+  const refresh = () => db.from("regulation_documents").update({ last_checked_at: observedAt })
+    .eq("id", instrument.id).lte("last_checked_at", observedAt).select("id");
+  const refreshed = await refresh();
+  unwrap(refreshed.error && (refreshed.status === 0 || refreshed.status >= 500) ? await refresh() : refreshed,
+    "document_refresh_failed");
 
   if (verification) {
     unwrap(await db.from("regulation_documents").update({ status_verified_on: verification })

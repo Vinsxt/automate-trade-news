@@ -49,6 +49,15 @@ test("represents the later coal measure as a scoped repeal", () => {
   assert.ok(relation?.provisions?.every((item) => item.qualifier && item.operation === "remove"));
 });
 
+test("extracts a direct amendment of an article named before its instrument", () => {
+  const title = "PMK Nomor 111 Tahun 2023 tentang Perubahan Atas PMK Nomor 96 Tahun 2023";
+  const lines = ["Pasal I Ketentuan Pasal 76 Peraturan Menteri Keuangan Nomor 96 Tahun 2023, diubah sehingga berbunyi.",
+    "Pasal II Peraturan Menteri ini mulai berlaku pada tanggal 17 Oktober 2023."];
+  const result = legalPdfEvidence(title, [{ number: 2, original: lines.join("\n"), needsOcr: false,
+    lines: lines.map((text) => ({ text, columns: [text], gapBefore: false })) }], []);
+  assert.deepEqual(result.relationships[0]?.provisions, [{ operation: "amend", article: "76", effectiveOn: "2023-10-17" }]);
+});
+
 test("finds inserted articles and replaced annexes in the signed fifth amendment", {
   skip: !process.env.REGULATION_TEST_SAMPLES,
 }, async () => {
