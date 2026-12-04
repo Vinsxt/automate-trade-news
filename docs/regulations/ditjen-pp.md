@@ -254,3 +254,5 @@ confirmed one version, one original and one extraction per document.
 Reprocessing the two indexed replacement documents produced the same
 extraction IDs and used zero embedding tokens and zero upserts. New
 source observations can still record later retrieval timestamps.
+
+See the [Task 09.5 recovery report](recovery.md) for the subsequent private corpus and retrieval results.
