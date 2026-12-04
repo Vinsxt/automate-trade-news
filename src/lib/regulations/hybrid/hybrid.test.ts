@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fuseRanks } from "./engine";
 import { searchInput, supportsQuery, understandQuery } from "./query";
+import { parseTariffLabel } from "../documents/product-evidence";
+import { inferProduct, productAliases, productTopics } from "../products";
+import { PRODUCTS } from "../../trade/cohort";
 
 test("normalizes equivalent regulation references and preserves HS leading zeros", () => {
   for (const query of ["Permendag 23/2023", "Permendag No. 23 Tahun 2023", "Peraturan Menteri Perdagangan Nomor 23 Tahun 2023"]) {
@@ -22,6 +25,30 @@ test("handles historical dates, English concepts and bounded request parameters"
   assert.equal(understandQuery("Pasal 5 per tanggal 2023-02-29").asOf, null);
   assert.equal(searchInput.safeParse({ query: "testing", topK: 10000 }).success, false);
   assert.equal(searchInput.safeParse({ query: "testing", filters: { source: "other" } }).success, false);
+});
+
+test("preserves national tariff subdivisions and distinguishes incomplete and qualified entries", () => {
+  assert.equal(understandQuery("HS 1511.90.36").hsCode, "15119036");
+  assert.equal(understandQuery("HS 0901.11.xx").hsCode, null);
+  assert.equal(understandQuery("HS 0901.11.xx").hsRaw, "0901.11.xx");
+  assert.equal(searchInput.parse({ query: "Permit?", hsCode: "0901.11.10" }).hsCode, "09011110");
+  assert.equal(searchInput.safeParse({ query: "Permit?", hsCode: "0901.11.xx" }).success, false);
+  assert.deepEqual(parseTariffLabel("ex. 1511.90.36"), { original: "ex. 1511.90.36", code: "15119036", qualified: true, pattern: false });
+});
+
+test("includes exact and dotted discovery topics for all trade products without inferring a product from an industry", () => {
+  const codes = Object.keys(PRODUCTS);
+  const topics = productTopics(codes).slice(0, 48);
+  assert.equal(codes.length, 12);
+  assert.deepEqual(Object.keys(productAliases).sort(), codes.sort());
+  for (const code of codes) {
+    assert.ok(topics.includes(code));
+    assert.ok(topics.includes(code.slice(0, 4) + "." + code.slice(4)));
+  }
+  assert.equal(inferProduct("What documents apply to green coffee?"), "090111");
+  assert.equal(inferProduct("Does cocoa powder require an export permit?"), "180500");
+  assert.equal(inferProduct("Ekspor dari industri alas kaki"), undefined);
+  assert.equal(understandQuery("Peraturan apa yang mengubah ketentuan ekspor biji kopi?").intent, "regulatory_changes");
 });
 
 test("RRF fuses ranks without counting a duplicate twice in either channel", () => {

@@ -1,3 +1,4 @@
+import { hasProduct, normalizeHs } from "../products";
 import { z } from "zod";
 import { parseLegalDate } from "../validity/dates";
 import { instrumentKey } from "../validity/relationships";
@@ -7,6 +8,11 @@ export const searchInput = z.strictObject({
   topK: z.number().int().min(1).max(60).default(30),
   limit: z.number().int().min(1).max(10).default(8),
   rrfK: z.number().int().min(10).max(100).default(60),
+  productHs: z.string().refine(hasProduct).optional(),
+  product: z.string().trim().min(2).max(120).optional(),
+  hsCode: z.string().transform(normalizeHs).pipe(z.string()).optional(),
+  productCategory: z.string().trim().min(1).max(80).optional(),
+  jurisdiction: z.literal("ID").optional(),
   mode: z.enum(["current", "historical"]).optional(),
   asOf: z.iso.date().optional(),
   filters: z.strictObject({
@@ -69,8 +75,8 @@ export function understandQuery(original: string) {
   const normalized = original.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
   const law = instrumentKey(normalized);
   const article = /\b(?:pasal|article)\s+(\d+[a-z]?|[ivxlcdm]+)\b/i.exec(normalized)?.[1].toUpperCase() ?? null;
-  const hsRaw = /\b(?:kode\s+)?hs(?:\s+code)?\s*:?\s*(\d{4}(?:[. ]\d{2}){1,3}|\d{2}(?:[. ]\d{2}){1,4}|\d{2,10})\b/i.exec(normalized)?.[1]
-    ?? (/^(?:\d{4}(?:\.\d{2}){1,3}|\d{6}|\d{8}|\d{10})$/.test(normalized) ? normalized : null);
+  const hsRaw = /\b(?:kode\s+)?hs(?:\s+code)?\s*:?\s*((?:\d{4}(?:[. ]\d{2}){1,3}|\d{2}(?:[. ]\d{2}){1,4}|\d{2,10})(?:\.xx)*)\b/i.exec(normalized)?.[1]
+    ?? (/^(?:\d{4}(?:\.\d{2}){1,3}(?:\.xx)*|\d{6}|\d{8}|\d{10})$/.test(normalized) ? normalized : null);
   const hs = hsRaw?.replace(/[. ]/g, "") ?? "";
   const hsCode = /^(?:\d{2}){1,5}$/.test(hs) ? hs : null;
   const inferredDate = /\b(?:as of|pada tanggal|per tanggal)\s+(\d{4}-\d{2}-\d{2}|\d{1,2} [a-z]+ \d{4})\b/.exec(normalized)?.[1];
@@ -80,7 +86,7 @@ export function understandQuery(original: string) {
     : /\b(?:ska|certificate of origin|surat keterangan asal)\b/.test(normalized) ? "SKA" : null;
   const commodity = /\b(?:produk\s+)?(kayu|timber|kopi|coffee|batubara|coal|kratom|beras|rice|nikel|nickel|kelapa sawit|palm oil)\b/.exec(normalized)?.[1] ?? null;
   const destination = /\b(?:tujuan|ke|destination:?|to)\s+(amerika serikat|united states|singapore|singapura|jepang|japan|china|tiongkok|malaysia|uni eropa|european union)\b/.exec(normalized)?.[1] ?? null;
-  const intent = historical ? "historical_lookup" : /\b(?:perubahan|amendments?|dicabut|repeal)\b/.test(normalized) ? "regulatory_changes"
+  const intent = historical ? "historical_lookup" : /\b(?:perubahan|mengubah|diubah|amended|amendments?|dicabut|repeal)\b/.test(normalized) ? "regulatory_changes"
     : law || article ? "regulation_lookup" : /\b(?:bea keluar|export dut(?:y|ies))\b/.test(normalized) ? "export_duties"
       : /\b(?:larangan|dilarang|pembatasan|restrictions?|prohibited)\b/.test(normalized) ? "export_restrictions"
         : hsCode || commodity ? "commodity_requirements" : /\b(?:izin|perizinan|licen[cs]\w+|permit)\b/.test(normalized) ? "export_licensing"

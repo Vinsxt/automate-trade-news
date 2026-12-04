@@ -1,3 +1,5 @@
+import { PRODUCTS } from "../../../trade/cohort";
+import { productMention } from "../../products";
 import { instrumentKey } from "../../validity/relationships";
 import { approvedUrl, isRelevant, titleText } from "../filters";
 import type { DiscoveryLink, LegalRelationship, SourceAdapter } from "../types";
@@ -27,7 +29,11 @@ const subjects = [
 
 export function registryTopics(title: string) {
   if (/\b(?:impor|importir)\b/i.test(title) && !/\b(?:ekspor|diekspor|eksportir)\b/i.test(title)) return [];
-  return [...new Set(subjects.filter(([, , pattern]) => pattern.test(title)).map(([category]) => category))];
+  return [...new Set([
+    ...subjects.filter(([, , pattern]) => pattern.test(title)).map(([category]) => category),
+    ...(/\b(?:ekspor|eksportir|diekspor|bea keluar|laporan surveyor|karantina)\b/i.test(title)
+      && Object.keys(PRODUCTS).some((code) => productMention(title, code)) ? ["priority-product"] : []),
+  ])];
 }
 
 const query = (topic: string) => `${base}/cariglobal?${new URLSearchParams({ [keyword]: topic })}`;

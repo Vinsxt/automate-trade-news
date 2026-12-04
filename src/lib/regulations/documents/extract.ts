@@ -1,3 +1,4 @@
+import { reviewedProductSections } from "./product-evidence";
 import { z } from "zod";
 import { createRegulationClient, createRegulationRepository, RegulationStorageError } from "../repository";
 import { chunkEvidence, chunkerVersion, type CountTokens } from "./chunk";
@@ -47,8 +48,9 @@ export async function extractRegulationOriginals(
       const legal = parseLegalPages(pages);
       const recovery = originalPdf && row.content_sha256 ? recoverRegistryPdf(pages, row.content_sha256) : undefined;
       const body = recovery?.omittedAnnex ? parseLegalPages(recovery.body) : legal;
-      const sections = originalHtml?.sections ?? body.sections;
-      const parserVersion = (originalPdf?.parserVersion ?? originalHtml!.parserVersion) + (recovery ? "/reviewed-1" : "");
+      const reviewed = originalPdf && row.content_sha256 ? reviewedProductSections(row.content_sha256) : [];
+      const sections = originalHtml?.sections ?? [...body.sections, ...reviewed];
+      const parserVersion = (originalPdf?.parserVersion ?? originalHtml!.parserVersion) + (recovery ? `/reviewed-${recovery.revision}` : "");
       // PostgreSQL text cannot contain NUL. Preserve its location as an escaped marker in the raw extraction.
       const raw = (originalPdf ? pages.map((page) => `[PDF page ${page.number}]\n${page.original}`).join("\n\f\n")
         : originalHtml!.original).replace(/\0/g, "\\u0000");
@@ -114,6 +116,7 @@ export async function extractRegulationOriginals(
         tablePages: legal.tablePages,
         warnings,
         legalEvidence,
+        reviewedProductRows: reviewed.length,
         ...(recovery && { recovery: { method: "rendered_official_pdf_review", signing: recovery.signing,
           omittedAnnex: recovery.omittedAnnex } }),
       };
@@ -125,6 +128,15 @@ export async function extractRegulationOriginals(
         quality_report: quality, chunks, force_reprocess: Boolean(options.versionId),
       });
       if (stored.error) throw new Error(failure);
+      for (const chunk of chunks) {
+        const evidence = chunk.locator.productEvidence;
+        if (!evidence) continue;
+        failure = "product_hs_metadata_write_failed";
+        const tagged = await db.from("regulation_chunks").update({
+          hs_codes: [evidence.code], hs_edition: evidence.edition, hs_verified_on: "2026-12-04",
+        }).eq("id", chunk.id).select("id").single();
+        if (tagged.error || !tagged.data) throw new Error(failure);
+      }
       results.processed++;
       if (warnings.length) results.review++;
       report({ event: "regulation_extracted", versionId, extractionId: stored.data, ...quality });

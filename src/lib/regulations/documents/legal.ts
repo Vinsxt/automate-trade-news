@@ -1,3 +1,4 @@
+import type { ProductEvidence } from "./product-evidence";
 import { cleanText, type PdfPage } from "./extract-pdf";
 
 export type EvidencePart = {
@@ -17,6 +18,7 @@ export type EvidenceSection = {
   anchor?: string;
   question?: string;
   explanation?: string;
+  productEvidence?: ProductEvidence;
   links?: { title: string; url: string }[];
 };
 

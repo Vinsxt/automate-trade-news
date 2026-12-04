@@ -11,9 +11,10 @@ PostgreSQL uses the existing indexed `simple` search vectors to preserve
 Indonesian wording and legal identifiers. The query parser adds a small set
 of English-to-Indonesian trade terms for keyword fallback. Search also uses
 titles, subjects and exact identifiers. Verified HS codes are compared as
-text and their HS editions accompany results. Commodity terms never imply
-an HS code. Pinecone candidates without keyword support need a cosine score
-of at least 0.75 in the initial baseline.
+text and their HS editions accompany results. An unambiguous commodity name
+can select a catalog product. Its verified tariff-line associations still
+come from the cited regulation. For development results and coverage limits,
+see [product-specific regulatory coverage](product-coverage.md).
 
 Current search uses previously published evidence until the replacement is
 published. Before a document's first publication, confirmed extracted

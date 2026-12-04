@@ -49,3 +49,18 @@ test("regulation research provides a retry path and an honest empty state", asyn
   await expect(page.getByRole("heading", { name: "Insufficient evidence" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Official sources" })).toHaveCount(0);
 });
+
+test("regulation research sends the selected catalog HS code with the question", async ({ page }) => {
+  await page.route("**/api/regulations/ask", (route) => route.fulfill({ json: {
+    query: "What export documents are needed?", answer: "Official sources cover general export procedures.",
+    evidenceStatus: "partial", mode: "current", asOf: "2026-12-04",
+    warnings: ["product_specific_evidence_unavailable"], coverage, sections: [], citations: [],
+  } }));
+  await page.goto("/regulations?hs=090111");
+  await expect(page.locator("#regulation-product")).toContainText("HS 090111");
+  await page.getByRole("textbox", { name: "Your export question" }).fill("What export documents are needed?");
+  const submitted = page.waitForRequest((request) => request.url().endsWith("/api/regulations/ask"));
+  await page.getByRole("button", { name: "Ask about regulations" }).click();
+  expect((await submitted).postDataJSON()).toEqual({ query: "What export documents are needed?", productHs: "090111" });
+  await expect(page.getByText("Only general evidence is available for this product and question.")).toBeVisible();
+});

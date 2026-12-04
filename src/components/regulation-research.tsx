@@ -26,13 +26,17 @@ const warningLabels: Record<string, string> = {
   relationship_effective_date_unknown: "The effective date of a related change is unknown.",
   source_reports_inapplicable: "The official source reports the provision as inapplicable.",
   destination_country_rules_outside_scope: "Destination-country import rules are outside this corpus.",
+  product_specific_evidence_unavailable: "Only general evidence is available for this product and question.",
+  verify_national_tariff_line_and_conditions: "Check the exact Indonesian tariff line and any product conditions.",
+  incomplete_hs_code: "Enter a complete tariff code to check product-specific evidence.",
+  product_context_unresolved: "The product selection could not be confirmed.",
   commodity_evidence_missing: "The corpus lacks verified evidence specific to this commodity.",
   historical_date_unspecified: "No historical date was supplied.",
   semantic_search_unavailable: "The search used keyword matches.",
   evidence_only: "This response shows official excerpts for review.",
 };
 
-export function RegulationResearch() {
+export function RegulationResearch({ product }: { product?: { hsCode: string; name: string } }) {
   const [result, setResult] = useState<Answer>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -52,7 +56,7 @@ export function RegulationResearch() {
     try {
       const answer = await withMinimumLoading(async () => {
         const response = await fetch("/api/regulations/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query }), signal: pending.signal });
+          body: JSON.stringify({ query, ...(product && { productHs: product.hsCode }) }), signal: pending.signal });
         if (response.status === 429) throw new Error("The search limit was reached. Wait a minute and try again.");
         if (!response.ok) throw new Error("Regulation search is temporarily unavailable. Try again.");
         return await response.json() as Answer;
@@ -70,10 +74,11 @@ export function RegulationResearch() {
   return <>
     <search>
       <form className="surface space-y-4 p-4 sm:p-6" action="/api/regulations/ask" method="post" onSubmit={ask}>
+        {product && <p id="regulation-product" className="text-sm font-semibold">Product: {product.name} · HS {product.hsCode}</p>}
         <div className="space-y-2">
           <label htmlFor="regulation-question" className="block font-semibold">Your export question</label>
           <textarea id="regulation-question" name="query" required minLength={2} maxLength={360} rows={3}
-            aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
+            aria-describedby={product ? "regulation-product question-help" : "question-help"} className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
           <p id="question-help" className="text-sm text-secondary">Include a product name, HS code, or regulation number if you know it.</p>
         </div>
         <Button type="submit" size="lg" disabled={loading}>{loading ? "Checking sources…" : "Ask about regulations"}</Button>
@@ -115,6 +120,11 @@ export function RegulationResearch() {
           <p className="text-sm text-secondary">{[source.identifier, source.article ? `Pasal ${source.article}` : source.section, source.paragraph,
             source.annex, source.pageStart ? `PDF p. ${source.pageStart}${source.pageEnd && source.pageEnd !== source.pageStart ? `–${source.pageEnd}` : ""}` : null].filter(Boolean).join(" · ")}</p>
           <p className="text-sm text-secondary">Effective {source.effectiveDate ?? "date unavailable"} · Verified {source.verifiedOn ?? "date unavailable"}{source.legalStatus && ` · ${legalLabels[source.legalStatus] ?? "Status unknown"}`}</p>
+          {source.applicability === "general_export" && <p className="text-sm text-secondary">General export provision</p>}
+          {source.productEvidence && <p className="text-sm text-secondary">
+            {[source.productEvidence.edition, source.productEvidence.original,
+              source.annex ? `Row ${source.productEvidence.row}` : source.productEvidence.row, source.productEvidence.conditions].join(" · ")}
+          </p>}
           {source.sourceUrls.map((url, i) => <a key={url} className="mr-4 inline-flex min-h-12 items-center underline" href={url}>
             {i === 0 ? "Official record" : `Official attachment ${i}`}
           </a>)}

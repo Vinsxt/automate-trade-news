@@ -31,7 +31,8 @@ function evidenceItem(row: Search["evidence"][number], id: string) {
     authority: row.issuingAuthority, binding: row.binding, article: row.article, paragraph: row.paragraph, annex: row.annex,
     section: row.section, pageStart: row.pageStart, pageEnd: row.pageEnd, text: row.text, context: row.context,
     effectiveDate: row.effectiveDate, legalStatus: row.legalStatus, verifiedOn: row.lastVerifiedOn, sourceUrls: row.sourceUrls,
-    amendments: row.amendments, warnings: row.warnings, current: row.usableForCurrentLaw, hsCodes: row.hsCodes };
+    amendments: row.amendments, warnings: row.warnings, current: row.usableForCurrentLaw, hsCodes: row.hsCodes,
+    applicability: row.applicability, productEvidence: row.productEvidence };
 }
 
 export function buildEvidence(search: Search, budget: number, limit: number) {
@@ -74,9 +75,10 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   const understood = understandQuery(search.query);
   const lang = understood.language === "en" ? "en" : "id";
   const commodity = understood.commodity ?? /\b(kelapa|coconut|processed coconut)\b/i.exec(search.query)?.[1];
-  const specific = !!commodity || !!understood.hsCode || understood.intent === "commodity_requirements";
+  const specific = !!search.productCoverage || !!commodity || !!understood.hsCode || understood.intent === "commodity_requirements";
   const scoped = evidence.some((row) => row.binding && (search.mode === "historical" || row.current) &&
-    (understood.hsCode ? row.hsCodes.includes(understood.hsCode) : !!commodity && row.text.toLowerCase().includes(commodity.toLowerCase())));
+    (search.productCoverage ? !!row.productEvidence || row.applicability === "exact_hs"
+      : understood.hsCode ? row.hsCodes.includes(understood.hsCode) : !!commodity && row.text.toLowerCase().includes(commodity.toLowerCase())));
   const conflict = evidence.some((item) => item.warnings.includes("conflicting_official_metadata"));
   const unverified = evidence.some((item) => item.binding && !item.current) && search.mode === "current";
   const warnings = [...new Set([...search.warnings, ...evidence.flatMap((item) => item.warnings),

@@ -1,3 +1,5 @@
+import { PRODUCTS } from "../../trade/cohort";
+import { hasProduct, productMention, productTopics } from "../products";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -23,7 +25,7 @@ const inverseRelationships: Partial<Record<LegalRelationship["type"], string>> =
   amended_by: "amends", revoked_by: "revokes", replaced_by: "replaces",
 };
 
-const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable(), development: z.boolean().optional() });
+const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable(), development: z.boolean().optional(), productHs: z.string().optional() });
 const cliSchema = z.object({
   source: z.enum(["all", ...sourceIds]).default("all"),
   limit: z.coerce.number().int().min(1).max(50).default(20),
@@ -42,11 +44,14 @@ const cliSchema = z.object({
   manifest: z.string().min(1).optional(),
   topic: z.string().trim().min(2).max(100).regex(/^[\p{L}\p{N} .()/-]+$/u).optional(),
   resume: z.uuid().optional(),
+  "product-hs": z.string().refine((code) => code === "all" || hasProduct(code)).optional(),
   help: z.boolean().default(false),
-}).refine((options) => !options.resume || (!options["dry-run"] && options.source !== "all" && !options.topic),
+}).refine((options) => !options.resume || (!options["dry-run"] && options.source !== "all" && !options.topic && !options["product-hs"]),
   "Resume requires one source and uses the saved topic")
   .refine((options) => options.limit <= 20 || (options.source === "ditjen_pp" && options["dry-run"]),
     "Only Ditjen PP discovery supports more than 20 candidates")
+  .refine((options) => !options["product-hs"] || (options.source === "ditjen_pp" && !options.topic &&
+    (options["product-hs"] !== "all" || options["dry-run"])), "Product discovery requires Ditjen PP and its own search topics")
   .refine((options) => !options.development || (options.source === "ditjen_pp" && !options["dry-run"] &&
     options["delay-ms"] >= 2200 && options["download-concurrency"] === 1),
     "Development writes require Ditjen PP, one download at a time and at least 2200 ms between requests");
@@ -61,7 +66,7 @@ export function parseRegulationArgs(args: string[]) {
   const { values } = parseArgs({ args, options: {
     source: { type: "string" }, limit: { type: "string" }, requests: { type: "string" },
     "delay-ms": { type: "string" }, "timeout-ms": { type: "string" }, retries: { type: "string" },
-    "dry-run": { type: "boolean" }, development: { type: "boolean" }, manifest: { type: "string" }, topic: { type: "string" }, resume: { type: "string" }, help: { type: "boolean" },
+    "dry-run": { type: "boolean" }, development: { type: "boolean" }, manifest: { type: "string" }, topic: { type: "string" }, "product-hs": { type: "string" }, resume: { type: "string" }, help: { type: "boolean" },
     "max-file-mb": { type: "string" }, downloads: { type: "string" }, "download-concurrency": { type: "string" },
     "download-timeout-ms": { type: "string" }, "download-retries": { type: "string" }, "download-redirects": { type: "string" },
   } });
@@ -82,7 +87,7 @@ async function openRun(db: RegulationClient, adapter: SourceAdapter, options: Wo
   }
   return unwrap(await db.from("regulation_ingestion_runs").insert({
     source_id: adapter.id,
-    crawl_checkpoint: { frontier: initialProgress(adapter, options.topic), topic: options.topic ?? null, development: options.development },
+    crawl_checkpoint: { frontier: initialProgress(adapter, options.topic), topic: options.topic ?? null, development: options.development, productHs: options["product-hs"] },
   }).select().single(), "run_creation_failed");
 }
 
@@ -280,7 +285,12 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
 
   let successful = true;
   for (const id of sources) {
-    const adapter = adapters[id];
+    let productHs = options["product-hs"];
+    const originalAdapter = adapters[id];
+    const codes = () => productHs === "all" ? Object.keys(PRODUCTS) : productHs ? [productHs] : [];
+    const adapter = productHs
+      ? { ...ditjenPp, seeds: productTopics(codes()).slice(0, productHs === "all" ? 48 : undefined).map(ditjenPp.search!) }
+      : originalAdapter;
     let download: ReturnType<typeof createDocumentDownloader> | undefined;
     let run: Run | undefined;
     let revision = 0;
@@ -299,7 +309,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
       unwrap(await db.from("regulation_ingestion_runs").update({
         ...counters, checkpoint_revision: revision + 1, status,
         completed_at: status === "running" ? null : new Date().toISOString(),
-        crawl_checkpoint: { frontier, topic: topic ?? null, development: options.development }, error_summaries: errors.slice(-20),
+        crawl_checkpoint: { frontier, topic: topic ?? null, development: options.development, productHs }, error_summaries: errors.slice(-20),
       }).eq("id", run.id).eq("checkpoint_revision", revision).select("id").maybeSingle(), "checkpoint_write_failed");
       revision++;
     }
@@ -324,6 +334,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
         }
         frontier = saved.frontier;
         topic = saved.topic ?? undefined;
+        productHs = saved.productHs;
         for (const key of Object.keys(counters) as (keyof RunCounters)[]) counters[key] = run[key];
         const previousErrors = z.array(z.object({ code: z.string(), url: z.string() })).safeParse(run.error_summaries);
         if (previousErrors.success) errors.push(...previousErrors.data);
@@ -342,13 +353,15 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
           let acceptedTopic: string | undefined;
           if (id === "ditjen_pp") {
             const { document, url, pdfUrls, retrievedAt } = candidate;
+            const discoveryHs = codes().filter((code) => productMention([document.title, document.subject, document.description].join(" "), code));
+            if (productHs && !discoveryHs.length) return false;
             const snapshot = registrySnapshot(document, pdfUrls);
-            report({ event: "candidate", source: id, url, retrievedAt, ...snapshot,
+            report({ event: "candidate", source: id, url, retrievedAt, ...snapshot, ...(productHs && { discoveryHs }),
               mode: dev ? "development" : "discovery",
               sourceOwnerPermission: "unconfirmed", productionAuthorization: "disabled" });
             if (dev) {
               if (snapshot.status === "quarantined") throw new CrawlFailure("registry_quarantined");
-              if (!topic && options.limit <= 5 && !options.resume) {
+              if (!topic && !productHs && options.limit <= 5 && !options.resume) {
                 acceptedTopic = snapshot.topics.find((category) => !usedTopics.has(category));
                 if (!acceptedTopic) {
                   report({ event: "registry_candidate_skipped", url, code: "registry_topic_coverage" });

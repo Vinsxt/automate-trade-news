@@ -2,12 +2,15 @@ import type { PdfPage } from "./extract-pdf";
 
 type Recovery = {
   bodyThrough?: number;
+  revision?: number;
   signing?: { page: number; date: string; gazette: number };
 };
 
 // Reviewed against the rendered official originals using local Indonesian/English OCR.
 // Bind every page decision to the stored bytes. A new version must pass normal extraction.
 const reviewed: Record<string, Recovery> = {
+  "b292a552838705c8cac0d37f76f6bc706e5c13ed0e11d13da2b72ebaa3c81f7a": { bodyThrough: 19, revision: 2, signing: { page: 19, date: "14 Januari 2026", gazette: 20 } }, // Permendag 1/2026
+
   "0951119ca4a56589013bb479b31a0fab6934b41ab10bf69690215444ffcf24c2": { bodyThrough: 6 }, // PMK 125/2021
   "f27fad9bb793d77e57055a63957b23636c4c4f3674d5d467f2156aafed22f646": { bodyThrough: 27 }, // PMK 155/2022
   "b401189e55b3ac06dd28806cf86b9aa291bfa3e9f34774f390476db09358e1b2": { bodyThrough: 19 }, // PMK 179/2019
@@ -42,7 +45,7 @@ export function recoverRegistryPdf(pages: PdfPage[], sha256: string) {
       : line),
   }) : body;
   return {
-    body, evidencePages, signing,
+    body, evidencePages, signing, revision: recovery.revision ?? 1,
     omittedAnnex: body.length < pages.length ? { from: body.length + 1, through: pages.length } : null,
   };
 }

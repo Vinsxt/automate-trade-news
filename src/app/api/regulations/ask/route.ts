@@ -39,7 +39,7 @@ export async function POST(request: Request) {
         Buffer.byteLength(regulatoryPrompt + search.query), setting(process.env.REGULATION_ANSWER_EVIDENCE_LIMIT, 6, 1, 10));
     const fallback = answerFromEvidence(search, evidence);
     const apiKey = process.env.GEMINI_API_KEY?.trim();
-    if (!evidence.length || fallback.evidenceStatus === "conflicting" || !apiKey || process.env.REGULATION_ANSWERS_ENABLED !== "true") {
+    if (search.productCoverage || !evidence.length || fallback.evidenceStatus === "conflicting" || !apiKey || process.env.REGULATION_ANSWERS_ENABLED !== "true") {
       return Response.json(fallback, { headers });
     }
 
