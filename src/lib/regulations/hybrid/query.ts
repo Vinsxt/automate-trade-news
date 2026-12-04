@@ -25,14 +25,18 @@ const synonyms: Record<string, string[]> = {
 };
 
 const genericEvidenceWords = new Set(
-  "cara mendapatkan mendapat harus wajib boleh melakukan menyampaikan aturan umum syarat persyaratan ketentuan prosedur barang eksportir".split(" "),
+  "cara mendapatkan mendapat harus wajib boleh melakukan menyampaikan aturan umum syarat persyaratan ketentuan prosedur barang eksportir diekspor mengekspor".split(" "),
 );
-const evidenceGroups = [
+const requiredEvidenceGroups = [
   ["pemberitahuan ekspor barang", "pemberitahuan pabean ekspor", "peb", "export declaration"],
   ["surat keterangan asal", "certificate of origin", "ska"],
   ["persetujuan ekspor", "export approval", "export permit"],
   ["bea keluar", "export duty", "export duties"],
   ["dilarang", "larangan", "prohibited", "prohibition"],
+  ["tata laksana ekspor", "prosedur ekspor", "export procedures", "kepabeanan di bidang ekspor", "pemberitahuan pabean ekspor"],
+] as const;
+const evidenceGroups = [
+  ...requiredEvidenceGroups,
   ["dokumen", "documents", "document"],
   ["pabean", "kepabeanan", "customs"],
   ["persyaratan", "syarat", "requirements"],
@@ -47,7 +51,7 @@ export function supportsQuery(query: ReturnType<typeof understandQuery>, excerpt
   const evidence = evidenceText(excerpt);
   const asked = (term: string) => question.includes(` ${term} `);
   const found = (term: string) => evidence.includes(` ${term} `);
-  const concepts = evidenceGroups.slice(0, 5).filter((group) => group.some(asked));
+  const concepts = requiredEvidenceGroups.filter((group) => group.some(asked));
   if (concepts.some((group) => !group.some(found))) return false;
   const conceptWords = new Set(concepts.flatMap((group) => group.flatMap((alias) => alias.split(" "))));
   const terms = [...new Set(question.trim().split(" "))].filter((word) =>
@@ -78,7 +82,7 @@ export function understandQuery(original: string) {
   const destination = /\b(?:tujuan|ke|destination:?|to)\s+(amerika serikat|united states|singapore|singapura|jepang|japan|china|tiongkok|malaysia|uni eropa|european union)\b/.exec(normalized)?.[1] ?? null;
   const intent = historical ? "historical_lookup" : /\b(?:perubahan|amendments?|dicabut|repeal)\b/.test(normalized) ? "regulatory_changes"
     : law || article ? "regulation_lookup" : /\b(?:bea keluar|export dut(?:y|ies))\b/.test(normalized) ? "export_duties"
-      : /\b(?:larangan|pembatasan|restrictions?|prohibited)\b/.test(normalized) ? "export_restrictions"
+      : /\b(?:larangan|dilarang|pembatasan|restrictions?|prohibited)\b/.test(normalized) ? "export_restrictions"
         : hsCode || commodity ? "commodity_requirements" : /\b(?:izin|perizinan|licen[cs]\w+|permit)\b/.test(normalized) ? "export_licensing"
           : /\b(?:dokumen|documents?)\b/.test(normalized) ? "required_documents" : "general_guidance";
   const words = (normalized.match(/[\p{L}]{2,}/gu) ?? []).filter((word) => !stop.has(word));

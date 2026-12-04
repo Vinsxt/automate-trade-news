@@ -13,17 +13,18 @@ async function main() {
   const mode = z.enum(["embed", "reindex", "reconcile", "search", "hybrid"]).parse(command);
   const { values } = parseArgs({ args, options: {
     limit: { type: "string", default: "100" }, batch: { type: "string", default: "32" },
-    tokens: { type: "string", default: "50000" }, "document-id": { type: "string" },
+    tokens: { type: "string", default: "50000" }, "document-id": { type: "string", multiple: true },
     "create-index": { type: "boolean" }, repair: { type: "boolean" }, query: { type: "string" },
     development: { type: "boolean" },
     tokenizer: { type: "string", default: process.env.REGULATION_E5_TOKENIZER },
   } });
-  const documentId = z.uuid().optional().parse(values["document-id"]);
-  if (mode === "reindex" && !documentId || values.repair && mode !== "reconcile" || values["create-index"] && mode !== "embed") {
+  const documentIds = [...new Set(z.array(z.uuid()).max(20).parse(values["document-id"] ?? []))];
+  if (mode === "reindex" && documentIds.length !== 1 || values.repair && mode !== "reconcile" || values["create-index"] && mode !== "embed" ||
+      documentIds.length > 1 && (mode !== "embed" || !values.development)) {
     throw new VectorFailure("invalid_regulation_vector_options");
   }
   if ((mode === "hybrid" && !values.development) ||
-      (values.development && (values["create-index"] || (!["search", "hybrid"].includes(mode) && !documentId)))) {
+      (values.development && (values["create-index"] || (!["search", "hybrid"].includes(mode) && !documentIds.length)))) {
     throw new VectorFailure("invalid_regulation_development_vector_options");
   }
   const config = vectorConfig();
@@ -32,9 +33,10 @@ async function main() {
   }
   const count = await loadE5Counter(z.string().min(1).parse(values.tokenizer));
   const db = createRegulationClient();
-  if (values.development && documentId && !["search", "hybrid"].includes(mode)) {
-    const versions = await db.from("regulation_document_versions").select("id,processing_status").eq("document_id", documentId);
-    if (versions.error || !versions.data?.length || versions.data.some((version) => version.processing_status !== "succeeded")) {
+  if (values.development && documentIds.length && !["search", "hybrid"].includes(mode)) {
+    const versions = await db.from("regulation_document_versions").select("document_id,processing_status").in("document_id", documentIds);
+    if (versions.error || new Set(versions.data?.map((version) => version.document_id)).size !== documentIds.length ||
+      versions.data?.some((version) => version.processing_status !== "succeeded")) {
       throw new VectorFailure("registry_development_extraction_review_required");
     }
   }
@@ -42,7 +44,7 @@ async function main() {
     limit: z.coerce.number().int().min(1).max(5000).parse(values.limit),
     batch: z.coerce.number().int().min(1).max(64).parse(values.batch),
     tokens: z.coerce.number().int().min(1).max(150_000).parse(values.tokens),
-    documentId, audit: mode === "reconcile" || mode === "reindex", repair: mode === "reindex" || Boolean(values.repair),
+    documentIds, audit: mode === "reconcile" || mode === "reindex", repair: mode === "reindex" || Boolean(values.repair),
   };
   const query = ["search", "hybrid"].includes(mode) ? z.string().trim().min(1).max(4000).parse(values.query) : null;
   const provider = await openPinecone(config, values["create-index"]);

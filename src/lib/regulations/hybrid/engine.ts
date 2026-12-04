@@ -119,9 +119,11 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     if (!query.law && !query.article && !query.hsCode && !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) return [];
     const title = doc.title.normalize("NFKC").toLowerCase();
     const titleMatch = query.terms.length > 0 && query.terms.length <= 5 && query.terms.every((term) => title.includes(term));
+    const restrictionsTitle = query.intent === "export_restrictions" && /\b(?:larangan|dilarang|pembatasan)\b/.test(title);
     const binding = doc.category === "legislation";
     const score = (fused.get(chunk.id) ?? 0) + (Number(exactLaw) * 1.5 + Number(exactArticle) + Number(exactHs) * 1.5 +
-      Number(titleMatch) * 0.5 + Number(evidencedAmendment) * 0.6 + Number(validity.usableForCurrentLaw) * 0.5 + Number(binding && !!doc.issuing_authority) * 0.2 -
+      Number(titleMatch || restrictionsTitle) * 0.5 + Number(evidencedAmendment) * 2.2 +
+      Number(validity.usableForCurrentLaw) * 0.5 + Number(binding && !!doc.issuing_authority) * 0.2 -
       Number(version.processing_status === "needs_review") * 0.12) / input.rrfK;
     return [{ id: chunk.id, text: chunk.original_text, title: doc.title, identifier: identifier || null, documentId: doc.id,
       category: doc.category, issuingAuthority: doc.issuing_authority, binding, article: chunk.article, paragraph: chunk.paragraph, annex: chunk.annex, section: chunk.section_heading,

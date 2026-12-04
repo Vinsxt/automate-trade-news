@@ -37,6 +37,7 @@ test("retrieval requires independent excerpt support and accepts synonymous sema
   assert.equal(supports("Apakah eksportir harus mendaftar untuk mengekspor batu bulan ke Mars?", "Eksportir mendaftar kepada Pejabat Bea dan Cukai."), false);
   assert.equal(supports("Apa syarat bea keluar untuk ekspor kristal dari planet Jupiter?", "Pengecualian Bea Keluar atas barang ekspor."), false);
   assert.equal(supports("Apa dokumen pelengkap pabean untuk PEB?", "Pemberitahuan Ekspor Barang wajib dilengkapi dokumen pelengkap pabean."), true);
+  assert.equal(supports("Apa syarat umum dan tata laksana ekspor barang Indonesia?", "Eksportir menyampaikan Pemberitahuan Pabean Ekspor."), true);
   assert.equal(supports("Export declaration", "Eksportir menyampaikan Pemberitahuan Pabean Ekspor."), true);
   assert.equal(supports("Persetujuan Ekspor", "Pejabat Penerbit SKA menyetujui Surat Keterangan Asal."), false);
 });

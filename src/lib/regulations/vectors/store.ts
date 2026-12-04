@@ -12,7 +12,7 @@ type Doc = Tables["regulation_documents"]["Row"];
 type Publication = Tables["regulation_vector_publications"]["Row"];
 type Db = ReturnType<typeof createRegulationClient>;
 type Report = (event: Record<string, unknown>) => void;
-type Limits = { limit: number; batch: number; tokens: number; documentId?: string; audit?: boolean; repair?: boolean };
+type Limits = { limit: number; batch: number; tokens: number; documentIds?: string[]; audit?: boolean; repair?: boolean };
 
 export function read<T>(result: { data: T; error: unknown }, code = "vector_database_failed"): T {
   if (result.error) throw new VectorFailure(code);
@@ -104,11 +104,12 @@ async function visibility(provider: VectorProvider, records: PineconeRecord[], m
 export async function indexRegulations(db: Db, provider: VectorProvider, config: VectorConfig, count: CountTokens, limits: Limits, report: Report) {
   const scope = destination(config, provider);
   const meter = usageMeter(db, config, limits.tokens);
+  const documents = limits.documentIds?.length ? new Set(limits.documentIds) : undefined;
   const asOf = jakartaDate(new Date());
   const [eligible, checkpointRows, publications, docs, validity] = await Promise.all([
     pages((offset) => {
       const query = db.from("regulation_embedding_queue").select();
-      if (limits.documentId) query.eq("document_id", limits.documentId);
+      if (documents) query.in("document_id", [...documents]);
       return query.order("id").range(offset, offset + 199);
     }),
     pages((offset) => db.from("regulation_chunk_embeddings").select().match(scope).order("vector_id").range(offset, offset + 199)),
@@ -121,7 +122,7 @@ export async function indexRegulations(db: Db, provider: VectorProvider, config:
   const eligibleIds = new Set(eligible.map((chunk) => chunk.id));
   const publishedIds = new Set(publications.filter((row) => row.indexing_version === indexingVersion).flatMap((row) => row.chunk_ids));
   const auditChunks = limits.audit ? await hydrate(db, [...publishedIds].filter((id) => !eligibleIds.has(id))) : [];
-  const chunks = [...eligible, ...auditChunks].filter((chunk) => !limits.documentId || chunk.document_id === limits.documentId);
+  const chunks = [...eligible, ...auditChunks].filter((chunk) => !documents || documents.has(chunk.document_id));
   let failed = 0;
   const plans = chunks.flatMap((chunk) => {
     try {
