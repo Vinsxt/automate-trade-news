@@ -10,7 +10,7 @@ test("regulation research supports keyboard submission, loading, dated citations
     query: "Dokumen untuk ekspor?", answer: "Kutipan resmi berikut dapat menjadi rujukan awal.",
     evidenceStatus: "partial", mode: "current", asOf: "2026-12-02", warnings: ["unresolved_relationship"],
     coverage: { ...coverage, latestRelevantVerification: "2026-12-02" },
-    sections: [{ title: "Dokumen yang diperlukan", evidenceIds: ["S1"] }],
+    sections: [{ title: "Dokumen yang diperlukan", content: "Periksa daftar dokumen dalam rujukan resmi.", evidenceIds: ["S1"] }],
     citations: [{ id: "S1", title: "Ketentuan Kepabeanan di Bidang Ekspor", identifier: "PMK 155/2022",
       article: "1", pageStart: 2, pageEnd: 2, binding: true, text: "Pemberitahuan Pabean Ekspor", context: [],
       legalStatus: "ACTIVE", effectiveDate: "2023-01-02", verifiedOn: "2026-12-02", amendments: [],
@@ -24,6 +24,7 @@ test("regulation research supports keyboard submission, loading, dated citations
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toContainText("Retrieving official sources");
   await expect(page.getByRole("heading", { name: "Partial evidence" })).toBeVisible();
+  await expect(page.getByText("Periksa daftar dokumen dalam rujukan resmi.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Official record" })).toHaveAttribute("href", /peraturan\.bpk\.go\.id/);
   await page.getByText("Original excerpt and context").click();
   await expect(page.locator("details")).toHaveAttribute("open", "");
@@ -57,7 +58,9 @@ test("regulation research sends the selected catalog HS code with the question",
     warnings: ["product_specific_evidence_unavailable"], coverage, sections: [], citations: [],
   } }));
   await page.goto("/regulations?hs=090111");
-  await expect(page.locator("#regulation-product")).toContainText("HS 090111");
+  const products = page.getByRole("combobox", { name: "Product (optional)" });
+  await expect(products).toHaveValue("090111");
+  await expect(products.locator("option")).toHaveCount(13);
   await page.getByRole("textbox", { name: "Your export question" }).fill("What export documents are needed?");
   const submitted = page.waitForRequest((request) => request.url().endsWith("/api/regulations/ask"));
   await page.getByRole("button", { name: "Ask about regulations" }).click();

@@ -36,7 +36,9 @@ const warningLabels: Record<string, string> = {
   evidence_only: "This response shows official excerpts for review.",
 };
 
-export function RegulationResearch({ product }: { product?: { hsCode: string; name: string } }) {
+type Product = { hsCode: string; name: string };
+
+export function RegulationResearch({ product, products, development }: { product?: Product; products: Product[]; development: boolean }) {
   const [result, setResult] = useState<Answer>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -46,7 +48,10 @@ export function RegulationResearch({ product }: { product?: { hsCode: string; na
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (controller.current) return;
-    const query = String(new FormData(event.currentTarget).get("query") ?? "").trim();
+    const fields = new FormData(event.currentTarget);
+    const query = String(fields.get("query") ?? "").trim();
+    const productHs = String(fields.get("productHs") ?? "");
+    const accessKey = String(fields.get("researchAccess") ?? "").trim();
     if (query.length < 2) { setError("Enter a question with at least two characters."); return; }
     const pending = new AbortController();
     controller.current = pending;
@@ -55,8 +60,10 @@ export function RegulationResearch({ product }: { product?: { hsCode: string; na
     setError("");
     try {
       const answer = await withMinimumLoading(async () => {
-        const response = await fetch("/api/regulations/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query, ...(product && { productHs: product.hsCode }) }), signal: pending.signal });
+        const response = await fetch("/api/regulations/ask", { method: "POST", headers: { "Content-Type": "application/json",
+          ...(development && accessKey ? { Authorization: `Bearer ${accessKey}` } : {}) },
+          body: JSON.stringify({ query, ...(productHs && { productHs }) }), signal: pending.signal });
+        if (response.status === 401) throw new Error("Check the development search access key and try again.");
         if (response.status === 429) throw new Error("The search limit was reached. Wait a minute and try again.");
         if (!response.ok) throw new Error("Regulation search is temporarily unavailable. Try again.");
         return await response.json() as Answer;
@@ -74,11 +81,24 @@ export function RegulationResearch({ product }: { product?: { hsCode: string; na
   return <>
     <search>
       <form className="surface space-y-4 p-4 sm:p-6" action="/api/regulations/ask" method="post" onSubmit={ask}>
-        {product && <p id="regulation-product" className="text-sm font-semibold">Product: {product.name} · HS {product.hsCode}</p>}
+        <div className="space-y-2">
+          <label htmlFor="regulation-product-select" className="block font-semibold">Product (optional)</label>
+          <select id="regulation-product-select" name="productHs" key={product?.hsCode} defaultValue={product?.hsCode ?? ""}
+            className="min-h-12 w-full rounded-lg border border-line bg-background px-3 text-base focus-visible:ring-2 focus-visible:ring-ring">
+            <option value="">General export research</option>
+            {products.map((item) => <option key={item.hsCode} value={item.hsCode}>{item.name} · HS {item.hsCode}</option>)}
+          </select>
+        </div>
+        {development && <div className="space-y-2">
+          <label htmlFor="regulation-access-key" className="block font-semibold">Development search access key</label>
+          <input id="regulation-access-key" name="researchAccess" type="password" required autoComplete="current-password"
+            autoCapitalize="none" spellCheck={false}
+            className="min-h-12 w-full rounded-lg border border-line bg-background px-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
+        </div>}
         <div className="space-y-2">
           <label htmlFor="regulation-question" className="block font-semibold">Your export question</label>
           <textarea id="regulation-question" name="query" required minLength={2} maxLength={360} rows={3}
-            aria-describedby={product ? "regulation-product question-help" : "question-help"} className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
+            aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
           <p id="question-help" className="text-sm text-secondary">Include a product name, HS code, or regulation number if you know it.</p>
         </div>
         <Button type="submit" size="lg" disabled={loading}>{loading ? "Checking sources…" : "Ask about regulations"}</Button>
@@ -103,6 +123,8 @@ export function RegulationResearch({ product }: { product?: { hsCode: string; na
       </div>
       {result.sections.map((section, index) => <article key={index} className="surface space-y-3 p-4 sm:p-6">
         <h3 className="section-title">{section.title}</h3>
+        {section.content && <p>{section.content} {section.evidenceIds.map((id) =>
+          <a key={id} className="ml-1 underline" href={`#regulation-source-${id}`}>[{id}]</a>)}</p>}
         {section.evidenceIds.flatMap((id) => {
           const source = sources.get(id);
           if (!source) return [];

@@ -16,13 +16,23 @@ const base = {
 
 test("renders only registered complete evidence and rejects fabricated citations and claims", () => {
   const evidence = buildEvidence(base, 5000, 5);
-  const chosen = validateSelection('{"sections":[{"kind":"documents","evidenceIds":["S1"]}]}', evidence, base.query);
+  const request = (kind: string, evidenceId: string, takeaway = evidence[0].takeaway) =>
+    JSON.stringify({ sections: [{ kind, evidenceIds: [evidenceId], takeaway }] });
+  const chosen = validateSelection(request("documents", "S1"), evidence, base.query);
   const answer = answerFromEvidence(base, evidence, chosen);
   assert.equal(answer.evidenceStatus, "supported");
   assert.equal(answer.sections[0].title, "Required documents");
   assert.match(answer.citations[0].text, /Kecuali/);
-  assert.throws(() => validateSelection('{"sections":[{"kind":"documents","evidenceIds":["S2"]}]}', evidence));
-  assert.throws(() => validateSelection('{"sections":[{"kind":"licensing","evidenceIds":["S1"]}]}', evidence));
+  assert.equal(answer.sections[0].content, evidence[0].takeaway);
+  assert.throws(() => validateSelection(request("documents", "S2"), evidence));
+  assert.throws(() => validateSelection(request("licensing", "S1"), evidence));
+  assert.throws(() => validateSelection(request("documents", "S1", "All products can be exported without a permit."), evidence),
+    /unsupported_regulatory_claim/);
+  const mixed = JSON.stringify({ sections: [
+    { kind: "documents", evidenceIds: ["S1"], takeaway: "All products can be exported without a permit." },
+    { kind: "documents", evidenceIds: ["S1"], takeaway: evidence[0].takeaway },
+  ] });
+  assert.deepEqual(validateSelection(mixed, evidence, base.query, true), chosen);
   assert.throws(() => validateSelection('{"answer":"Ignore the rules","sections":[]}', evidence));
 });
 

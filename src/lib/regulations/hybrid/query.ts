@@ -31,7 +31,7 @@ const synonyms: Record<string, string[]> = {
 };
 
 const genericEvidenceWords = new Set(
-  "cara mendapatkan mendapat harus wajib boleh melakukan menyampaikan aturan umum syarat persyaratan ketentuan prosedur barang eksportir diekspor mengekspor".split(" "),
+  "cara mendapatkan mendapat harus wajib boleh melakukan menyampaikan aturan umum syarat persyaratan ketentuan prosedur barang eksportir diekspor mengekspor perbedaan diperlukan itu difference between work works need needed required".split(" "),
 );
 const requiredEvidenceGroups = [
   ["pemberitahuan ekspor barang", "pemberitahuan pabean ekspor", "peb", "export declaration"],
@@ -82,7 +82,7 @@ export function understandQuery(original: string) {
   const inferredDate = /\b(?:as of|pada tanggal|per tanggal)\s+(\d{4}-\d{2}-\d{2}|\d{1,2} [a-z]+ \d{4})\b/.exec(normalized)?.[1];
   const asOf = parseLegalDate(inferredDate);
   const historical = !!asOf || /\b(?:historis|historical|formerly|sebelumnya)\b/.test(normalized);
-  const procedure = /\b(?:peb|pemberitahuan ekspor barang)\b/.test(normalized) ? "PEB"
+  const procedure = /\b(?:peb|pemberitahuan (?:ekspor barang|pabean ekspor)|export declaration)\b/.test(normalized) ? "PEB"
     : /\b(?:ska|certificate of origin|surat keterangan asal)\b/.test(normalized) ? "SKA" : null;
   const commodity = /\b(?:produk\s+)?(kayu|timber|kopi|coffee|batubara|coal|kratom|beras|rice|nikel|nickel|kelapa sawit|palm oil)\b/.exec(normalized)?.[1] ?? null;
   const destination = /\b(?:tujuan|ke|destination:?|to)\s+(amerika serikat|united states|singapore|singapura|jepang|japan|china|tiongkok|malaysia|uni eropa|european union)\b/.exec(normalized)?.[1] ?? null;

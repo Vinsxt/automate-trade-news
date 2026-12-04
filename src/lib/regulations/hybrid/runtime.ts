@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { RegulationDatabase } from "@/lib/regulations/database.types";
 import { loadE5Counter } from "@/lib/regulations/documents/chunk";
 import { hybridSearch } from "@/lib/regulations/hybrid/engine";
@@ -32,18 +33,37 @@ export async function boundedJson(request: Request, signal?: AbortSignal) {
   } finally { signal?.removeEventListener("abort", cancel); stream.releaseLock(); }
 }
 
-export function regulationSearchRuntime(signal: AbortSignal, allowPrivateDevelopment = false) {
-  const development = allowPrivateDevelopment && process.env.NODE_ENV === "development" &&
-    process.env.REGULATION_SEARCH_DEVELOPMENT === "true";
+export function regulationDevelopmentEnabled() {
+  return process.env.NODE_ENV === "development" && process.env.REGULATION_SEARCH_DEVELOPMENT === "true";
+}
+
+export function regulationSearchAuthorized(request: Request, key: string) {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(request.headers.get("authorization") ?? ""), digest(`Bearer ${key}`));
+}
+
+export function regulationSearchRuntime(signal: AbortSignal, allowPrivateDevelopment = false, timings?: Record<string, number>) {
+  const development = allowPrivateDevelopment && regulationDevelopmentEnabled();
   const index = process.env.PINECONE_INDEX_NAME ?? "";
   const namespace = process.env.PINECONE_NAMESPACE ?? "";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = development ? process.env.SUPABASE_SERVICE_ROLE_KEY : process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const token = development ? undefined : process.env.REGULATION_SEARCH_SUPABASE_JWT;
   if (!url || !key || (development ? namespace !== "indonesia-export-regulations-dev" : !token)) return null;
-  const timedFetch: typeof fetch = (input, init) => fetch(input, {
-    ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
-  });
+  const timedFetch: typeof fetch = async (input, init) => {
+    const started = performance.now();
+    try {
+      return await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal });
+    } finally {
+      if (timings) {
+        const target = new URL(typeof input === "string" ? input : input instanceof URL ? input : input.url);
+        const stage = target.hostname.endsWith(".pinecone.io")
+          ? target.pathname === "/embed" ? "embedding" : target.pathname === "/query" ? "pinecone" : null
+          : target.pathname.startsWith("/rest/v1/") ? "postgres" : null;
+        if (stage) timings[stage] = (timings[stage] ?? 0) + performance.now() - started;
+      }
+    }
+  };
   const db = createClient<RegulationDatabase>(url, key, {
     ...(token && { accessToken: async () => token }),
     auth: { autoRefreshToken: false, persistSession: false },

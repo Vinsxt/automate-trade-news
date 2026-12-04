@@ -40,8 +40,11 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     inferProduct(input.product ?? input.query);
   const product = selectedHs && (!requestedHs || requestedHs.startsWith(selectedHs)) ? catalogProduct(selectedHs) : undefined;
   const lookupHs = requestedHs ?? product?.hsCode;
+  const introQuestion = /^(?:bagaimana (?:cara )?memulai ekspor(?: dari indonesia)?|how (?:do i|to) start exporting(?: from indonesia)?)[?.]*$/.test(query.normalized);
+  const generalProcedure = !query.commodity && !lookupHs && !query.destination && (query.procedure === "PEB" || introQuestion);
+  const customsDocuments = query.intent === "required_documents" || /\bdokumen pelengkap pabean\b/.test(query.normalized);
   const productRequirement = /\b(?:bea keluar|dut(?:y|ies))\b/i.test(input.query) ? "duties"
-    : /\b(?:izin|perizinan|persetujuan|permit|licen[cs]\w+)\b/i.test(input.query) ? "licensing"
+    : /\b(?:izin|perizinan|persetujuan|permits?|licen[cs]\w+)\b/i.test(input.query) ? "licensing"
       : /\b(?:larangan|dilarang|pembatasan|restriction\w*|prohibited)\b/i.test(input.query) ? "restrictions"
         : /\b(?:sertifikasi|sertifikat|certificat\w*|surveyor)\b/i.test(input.query) ? "certification"
           : /\b(?:dokumen|documents?)\b/i.test(input.query) ? "documents" : undefined;
@@ -65,11 +68,12 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
       .contains("locator", { productEvidence: { productCodes: [lookupHs] } }).order("id").limit(60)) ?? []
     : [];
   const generalIds = async () => {
-    if (!product || query.law || query.article) return [];
+    if ((!product && !generalProcedure) || query.law || query.article) return [];
     const base = read(await db.from("regulation_documents").select("id").eq("regulation_type", "PMK")
       .eq("regulation_number", "155/PMK.04/2022").eq("regulation_year", 2022).maybeSingle());
     return base ? read(await db.from("regulation_embedding_queue").select("id")
-      .eq("document_id", base.id).in("article", ["2", "3", "4", "5"]).order("sequence_no").limit(12)) ?? [] : [];
+      .eq("document_id", base.id).in("article", customsDocuments ? ["2", "3", "5", "12"] : ["2", "3", "4", "5"])
+      .order("sequence_no").limit(12)) ?? [] : [];
   };
   const semantic = options.mode === "current" && settings.semantic;
   const [keyword, semanticResult, corpus, productRows, generalRows] = await Promise.all([
@@ -152,13 +156,16 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     const generalEvidence = general.has(chunk.id);
     if (incompleteHs && !generalEvidence) return [];
     if (lookupHs && !productEvidence && !generalEvidence && (!exactHs || row)) return [];
-    if (!query.law && !query.article && !lookupHs && !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) return [];
+    if (!query.law && !query.article && !lookupHs && !(generalEvidence && introQuestion) &&
+      !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) return [];
     const title = doc.title.normalize("NFKC").toLowerCase();
     const titleMatch = query.terms.length > 0 && query.terms.length <= 5 && query.terms.every((term) => title.includes(term));
     const restrictionsTitle = query.intent === "export_restrictions" && /\b(?:larangan|dilarang|pembatasan)\b/.test(title);
     const binding = doc.category === "legislation";
     const score = (fused.get(chunk.id) ?? 0) + (Number(exactLaw) * 1.5 + Number(exactArticle) + Number(exactHs) * 1.5 +
       Number(titleMatch || restrictionsTitle) * 0.5 + Number(evidencedAmendment) * 3.8 +
+      Number(generalEvidence && (generalProcedure || customsDocuments)) * 2 +
+      Number(generalEvidence && chunk.article === (customsDocuments ? "12" : "2")) * 2 +
       Number(validity.usableForCurrentLaw) * 0.5 + Number(binding && !!doc.issuing_authority) * 0.2 -
       Number(version.processing_status === "needs_review") * 0.12) / input.rrfK;
     return [{ id: chunk.id, text: chunk.original_text, title: doc.title, identifier: identifier || null, documentId: doc.id,
@@ -168,7 +175,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
       historical: options.mode === "historical", usableForCurrentLaw: validity.usableForCurrentLaw,
       hsCodes: chunk.hs_codes, hsEdition: chunk.hs_edition,
       ...(productEvidence && { productEvidence }),
-      ...(lookupHs && { applicability: productEvidence ? (productEvidence.qualified || productEvidence.code.length > 6
+      ...((lookupHs || generalEvidence) && { applicability: productEvidence ? (productEvidence.qualified || productEvidence.code.length > 6
         ? "national_tariff_line" : "exact_hs") : generalEvidence ? "general_export" : "exact_hs" }),
       warnings: version.omitted_annex ? [...validity.warnings, "pdf_annex_unavailable"] : validity.warnings,
       amendments: validity.related.slice(0, 50).flatMap((edge) => {

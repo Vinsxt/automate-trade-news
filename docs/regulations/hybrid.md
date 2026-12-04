@@ -79,10 +79,11 @@ server-side client.
 REGULATION_SEARCH_DEVELOPMENT=true npm run dev -- --hostname 127.0.0.1
 ```
 
-This flag applies to `POST /api/regulations/search` under `next dev` with the
-development namespace. The public `/api/regulations/ask` route and production
-builds continue to use the restricted role. The private route exposes only
-validated retrieval, with the existing rate and inference quota controls.
+This flag applies under `next dev` with the development namespace. Both
+search and the [development answer route](answers.md) require the existing
+bearer key when using private evidence. Public requests in production
+continue to use the restricted role. The development routes use the
+existing rate and inference quota controls.
 
 Example request body
 
