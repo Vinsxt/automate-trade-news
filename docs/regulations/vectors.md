@@ -26,6 +26,11 @@ in the worker environment. See the [tokenizer setup](extraction.md).
 Apply the Supabase vector migration and extract some confirmed documents
 before indexing. Run one indexing writer per destination.
 
+For a bounded development batch, repeat `--document-id` on a single
+`regulations:embed -- --development` invocation. All selected documents
+must pass extraction review. One invocation shares its `--tokens` budget
+across those documents and checks the existing development namespace.
+
 ```sh
 npm run regulations:embed -- --create-index
 npm run regulations:embed -- --limit=100 --batch=32 --tokens=50000

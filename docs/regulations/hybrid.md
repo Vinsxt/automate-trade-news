@@ -11,9 +11,10 @@ PostgreSQL uses the existing indexed `simple` search vectors to preserve
 Indonesian wording and legal identifiers. The query parser adds a small set
 of English-to-Indonesian trade terms for keyword fallback. Search also uses
 titles, subjects and exact identifiers. Verified HS codes are compared as
-text and their HS editions accompany results. Commodity terms never imply
-an HS code. Pinecone candidates without keyword support need a cosine score
-of at least 0.75 in the initial baseline.
+text and their HS editions accompany results. An unambiguous commodity name
+can select a catalog product. Its verified tariff-line associations still
+come from the cited regulation. For development results and coverage limits,
+see [product-specific regulatory coverage](product-coverage.md).
 
 Current search uses previously published evidence until the replacement is
 published. Before a document's first publication, confirmed extracted
@@ -31,7 +32,8 @@ uses a server-side `REGULATION_SEARCH_SUPABASE_JWT` whose role claim is
 a short-lived token using your project's signing workflow. Keep the token
 on the search server. This role can read the regulatory corpus and invoke
 bounded quota functions. It has no permission to mutate corpus records or
-read the vector cache.
+read the vector cache. Restricted RLS policies also exclude Ditjen PP
+references, their dependent records, and the private vector namespace.
 
 Set `REGULATION_SEARCH_ACCESS_KEY` to 32 cryptographically random bytes
 encoded as hex. Keep separate values in local `.env.local` and the deployed
@@ -63,18 +65,69 @@ With a configured route, a missing or wrong bearer token returns HTTP 401.
 An unavailable authoritative database produces an error. An empty result
 is labeled `insufficient_evidence`.
 
+### Private development search
+
+Run the development server on loopback with the existing operator environment.
+This environment supplies the index, `PINECONE_NAMESPACE=indonesia-export-regulations-dev`,
+the Starter plan, and the pinned E5 tokenizer path. The route reuses the
+server-only `SUPABASE_SERVICE_ROLE_KEY` and falls back to the existing
+`PINECONE_API_KEY` when no dedicated search key is configured. Use the same
+`REGULATION_SEARCH_ACCESS_KEY` authentication and keep the bearer in a trusted
+server-side client.
+
+```sh
+REGULATION_SEARCH_DEVELOPMENT=true npm run dev -- --hostname 127.0.0.1
+```
+
+This flag applies under `next dev` with the development namespace. Both
+search and the [development answer route](answers.md) require the existing
+bearer key when using private evidence. Public requests in production
+continue to use the restricted role. The development routes use the
+existing rate and inference quota controls.
+
 Example request body
 
 ```json
-{"query":"Pasal 5 Permendag 23/2023","topK":30,"limit":8}
+{"query":"Apakah ekspor SIR memerlukan izin?","productHs":"400122","jurisdiction":"ID"}
 ```
 
-Optional arguments are `mode` (`current` or `historical`), `asOf`
+Pass the existing trade product code as `productHs`, a selected product
+name as `product`, or an exact tariff code as `hsCode`. The API distinguishes
+general export provisions from verified national tariff-line evidence and
+reports gaps for the selected product. Optional arguments also include
+`mode` (`current` or `historical`), `asOf`
 (ISO calendar date), `rrfK` (10–100), and `filters` containing `category`
 or `year`. Bounds are 480 query characters, 60 candidates per channel,
 and 10 evidence chunks. Responses contain component scores and citation
 locators. They omit Pinecone vector IDs, usage internals, and raw upstream
 errors. [Supabase full-text ranking](https://supabase.com/docs/guides/database/full-text-search)
+
+## Development HTTP verification
+
+On 5 December 2026, real localhost HTTP requests used the existing hosted
+Supabase corpus and Pinecone development namespace. The current requests
+used hybrid retrieval. The dated request used PostgreSQL.
+
+| Request | Result |
+| --- | --- |
+| General export requirements and PEB documents | HTTP 200 with PMK 155/PMK.04/2022 excerpts |
+| Green coffee, HS 090111 | HTTP 200 with general PEB evidence and an explicit product coverage limitation |
+| Crude palm oil, HS 151110 | HTTP 200 with PMK 38/2024 Annex C p. 15, row 6, for tariff line 1511.10.00, plus general procedures. The annex excerpt does not establish a current rate. |
+| Technically specified natural rubber, HS 400122 | HTTP 200 with Permendag 1/2026 Pasal 4, the listed national lines, and the Permendag 26/2026 exception reference |
+| Wooden furniture, HS 940360 | HTTP 200 with Permendag 5/2026 Annex III, p. 510, V-Legal rows 383–384 |
+| Unsupported HS 854231 | HTTP 200 with insufficient evidence |
+| Passenger car tyre restrictions, HS 401110 | HTTP 200 with general PEB evidence and an explicit product coverage limitation |
+| Rubber licensing as of 1 December 2024 | HTTP 200 with historical general PEB evidence. The 2026 rule was outside the date. |
+| Exact PMK 155/PMK.04/2022 Pasal 2 | HTTP 200 with the named article |
+| Held coffee rule, Permendag 109/2018 | HTTP 200 with insufficient evidence |
+
+Verified 26 distinct HTTP excerpts against the hosted Supabase chunk text,
+document IDs and page references. Checked 19 semantic hits against their
+published Pinecone vector IDs, chunk metadata and checkpoint hashes. Missing or
+wrong bearer tokens returned HTTP 401. An unknown request field returned
+HTTP 400. In local production mode the opt-in remained inactive. The hosted
+`regulation_search` role saw zero Ditjen PP references, reviewed excerpts
+and development publications.
 
 See [regulation answers](answers.md) for evidence-backed questions and the research page.
 See the [live verification report](live-verification.md) for the hosted corpus and migration history checks.

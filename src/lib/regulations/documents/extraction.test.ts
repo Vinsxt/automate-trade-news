@@ -6,6 +6,7 @@ import { chunkEvidence, loadE5Counter, maxTokens } from "./chunk";
 import { extractHtml } from "./extract-html";
 import { extractPdf, type PdfPage } from "./extract-pdf";
 import { parseLegalPages } from "./legal";
+import { recoverRegistryPdf } from "./registry-recovery";
 
 const context = { documentId: "document", versionId: "version", title: "Ketentuan Ekspor", identifier: "155/PMK.04/2022", guidance: false };
 const count = (text: string) => text.match(/\S+/g)?.length ?? 0;
@@ -15,6 +16,14 @@ function page(number: number, content: string[], needsOcr = false): PdfPage {
   return { number, needsOcr, original: content.join("\n"),
     lines: content.map((text) => ({ text, columns: text.split("\t"), gapBefore: false })) };
 }
+
+test("reviewed recovery binds the withheld annex to the stored original hash", () => {
+  const pages = Array.from({ length: 30 }, (_, i) => page(i + 1, ["Pasal 2"], i >= 27));
+  const sha = "f27fad9bb793d77e57055a63957b23636c4c4f3674d5d467f2156aafed22f646";
+  assert.equal(recoverRegistryPdf(pages, sha)?.body.length, 27);
+  assert.deepEqual(recoverRegistryPdf(pages, sha)?.omittedAnnex, { from: 28, through: 30 });
+  assert.equal(recoverRegistryPdf(pages, "0".repeat(64)), undefined);
+});
 
 test("keeps an article across pages and preserves exceptions, thresholds and footnotes", () => {
   const parsed = parseLegalPages([

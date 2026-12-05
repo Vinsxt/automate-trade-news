@@ -75,11 +75,16 @@ The normalized content hash is available for deduplication. Identify reusable
 embeddings with the full input text and model as well, since different verified
 context can change the vector for the same wording.
 
-Supply `REGULATION_TEST_SAMPLES` and `REGULATION_E5_TOKENIZER` to include the
-three locally captured official PDFs and the DJBC FAQ in the test suite.
-Expected names are `bpk-pdf.body`, `amendment-pdf.body`, `djbc-pdf.body`,
-and `djbc-faq.body`. Acquisition remains
-subject to [source access rules](source-research.md).
+Two corpus regression tests are optional because their official source files
+are kept outside the repository. Set `REGULATION_TEST_SAMPLES` to the
+directory containing the original captures. The extraction test also needs the
+pinned tokenizer at `REGULATION_E5_TOKENIZER`. It uses `bpk-pdf.body`,
+`amendment-pdf.body`, `djbc-pdf.body`, and `djbc-faq.body` to check real PDF
+pagination, table handling, FAQ segmentation and E5 token budgets. The legal
+evidence test uses `amendment-pdf.body` to check the exact inserted articles
+and replaced annexes in the signed fifth amendment. The PP 2/2026 smoke test
+covers a different original. Use previously authorized captures and follow
+the [source access rules](source-research.md).
 
 See [regulatory validity](validity.md) for amendment evidence recorded during
 extraction and the status checks applied when retrieving chunks.

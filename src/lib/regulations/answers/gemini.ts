@@ -5,16 +5,18 @@ import { regulatoryPrompt, sections, type buildEvidence } from "./answer";
 
 export const answerModel = () => EXPLANATION_MODELS.find((model) => model === process.env.TRADE_EXPLANATION_MODEL) ?? EXPLANATION_MODEL;
 
-export async function selectRegulationEvidence(apiKey: string, query: string, evidence: ReturnType<typeof buildEvidence>,
+export async function selectRegulationEvidence(apiKey: string, research: { question: string; mode: string; asOf: string;
+  product: { hsCode: string; name: string } | null; coverage?: string }, evidence: ReturnType<typeof buildEvidence>,
   maxOutputTokens: number, abortSignal: AbortSignal) {
   const result = await createRankedGemini(apiKey).models.generateContent({
-    model: answerModel(), contents: JSON.stringify({ question: query, evidence }),
+    model: answerModel(), contents: JSON.stringify({ ...research, evidence }),
     config: { abortSignal, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, maxOutputTokens,
       systemInstruction: regulatoryPrompt, responseMimeType: "application/json",
       responseJsonSchema: { type: "object", properties: { sections: { type: "array", maxItems: 6, items: {
         type: "object", properties: { kind: { type: "string", enum: [...sections] },
-          evidenceIds: { type: "array", minItems: 1, maxItems: 3, items: { type: "string", enum: evidence.map((item) => item.id) } } },
-        required: ["kind", "evidenceIds"],
+          evidenceIds: { type: "array", minItems: 1, maxItems: 1, items: { type: "string", enum: evidence.map((item) => item.id) } },
+          takeaway: { type: "string", enum: [...new Set(evidence.map((item) => item.takeaway))] } },
+        required: ["kind", "evidenceIds", "takeaway"],
       } } }, required: ["sections"] },
     },
   });

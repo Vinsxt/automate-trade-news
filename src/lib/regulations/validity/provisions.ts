@@ -1,7 +1,7 @@
 import { cleanText, type PdfPage } from "../documents/extract-pdf";
 import { parseLegalDate } from "./dates";
 import type { LegalRelationship } from "../crawler/types";
-import { amendmentTitleReference, type ProvisionChange } from "./relationships";
+import { amendmentTitleReference, instrumentKey, type ProvisionChange } from "./relationships";
 
 const date = "(\\d{1,2} [a-z]+ \\d{4})";
 const explicitStart = new RegExp(`\\bPeraturan (?:Menteri(?: [A-Z][a-z]+)?|Pemerintah|Presiden) ini mulai berlaku pada tanggal ${date}\\b`, "gi");
@@ -48,23 +48,27 @@ export function legalPdfEvidence(title: string, pages: PdfPage[], tablePages: nu
   const effectiveOn = new Set(starts.map((start) => start.effectiveOn)).size === 1 ? starts[0]?.effectiveOn : undefined;
   const parent = amendmentTitleReference(title);
   const relationships: LegalRelationship[] = [];
-  const amendment = /^.*?\bPasal I\s+(?=Peraturan\b)(.*?)\bPasal II\b/i.exec(text)?.[1];
+  const amendment = /^.*?\bPasal I\s+(?=Peraturan\b|Ketentuan Pasal\b)(.*?)\bPasal II\b/i.exec(text)?.[1];
   if (parent && amendment) {
     const patterns: { regex: RegExp; changes: (match: RegExpMatchArray) => ProvisionChange[] }[] = [
       { regex: /\bdisisipkan \d+ \([^)]+\) pasal,? (?:yakni|yaitu) ((?:Pasal \d+[A-Z]?(?:,? dan |, )?)+)/gi,
         changes: (match) => [...match[1].matchAll(/Pasal (\d+[A-Z]?)/gi)].map((article) => ({ operation: "insert", article: article[1] })) },
       { regex: /\bKetentuan Pasal (\d+[A-Z]?)(?: ayat \((\d+[a-z]?)\))? (diubah|dihapus)\b/gi,
         changes: (match) => [{ operation: match[3].toLowerCase() === "dihapus" ? "remove" : "amend", article: match[1], paragraph: match[2] }] },
+      { regex: /\bKetentuan Pasal (\d+[A-Z]?) (Peraturan [^;]{1,350}?), diubah sehingga berbunyi\b/gi,
+        changes: (match) => instrumentKey(match[2]) === instrumentKey(parent.identifier) ? [{ operation: "amend", article: match[1] }] : [] },
       { regex: /\bKetentuan ((?:Lampiran [IVXLCDM]+(?:,? dan |, )?)+) Peraturan [^.]{1,800}? diubah sehingga menjadi\b/gi,
         changes: (match) => [...match[1].matchAll(/Lampiran ([IVXLCDM]+)/gi)].map((annex) => ({ operation: "replace", annex: annex[1] })) },
     ];
     const start = text.indexOf(amendment);
     for (const { regex, changes } of patterns) {
       for (const match of amendment.matchAll(regex)) {
+        const provisions = changes(match).map((change) => ({ ...change, effectiveOn }));
+        if (!provisions.length) continue;
         const first = pageAt(start + match.index);
         const last = pageAt(start + match.index + match[0].length - 1);
         relationships.push({ ...parent, locator: `Pasal I, PDF ${first}${last !== first ? `–${last}` : ""}`,
-          evidence: match[0], provisions: changes(match).map((change) => ({ ...change, effectiveOn })) });
+          evidence: match[0], provisions });
       }
     }
   }

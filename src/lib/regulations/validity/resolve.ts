@@ -129,7 +129,9 @@ export function resolveRegulationCorpus(input: {
     const statusValues = uniq(statuses.map(({ value }) => value));
     const lastVerifiedOn = history.flatMap((row) => row.verifiedOn ?? []).sort().at(-1) ?? null;
     const stale = !lastVerifiedOn || (Date.parse(asOf) - Date.parse(lastVerifiedOn)) / 86_400_000 > freshnessDays;
-    const temporal = dates.effectiveOn && dates.effectiveOn > asOf ? "NOT_YET_EFFECTIVE"
+    const startsAfterAsOf = dates.effectiveOn ? dates.effectiveOn > asOf
+      : historical && [dates.enactedOn, dates.promulgatedOn].some((date) => date && date > asOf);
+    const temporal = startsAfterAsOf ? "NOT_YET_EFFECTIVE"
       : dates.expiresOn && dates.expiresOn < asOf ? "EXPIRED" : null;
     const reported = statusValues.length === 1 && statusValues[0] !== "INACTIVE_UNSPECIFIED" ? statusValues[0] : "UNKNOWN";
     if (statusValues.length > 1 || (temporal === "NOT_YET_EFFECTIVE" && reported === "REPEALED") ||
@@ -177,7 +179,8 @@ export function resolveRegulationCorpus(input: {
     const item = resolved.get(documentId);
     if (!item) return null;
     const warnings = [...item.warnings];
-    const related = links.filter((edge) => edge.from === documentId || edge.to === documentId);
+    const related = links.filter((edge) => (edge.from === documentId || edge.to === documentId) &&
+      (!historical || !edge.from || resolved.get(edge.from)?.status !== "NOT_YET_EFFECTIVE"));
     const guidance = item.document.category !== "legislation";
     if (item.stale && !guidance) warnings.push("status_needs_reverification");
     if (item.conflicts.length) warnings.push("conflicting_official_metadata");
@@ -231,5 +234,10 @@ export function resolveRegulationCorpus(input: {
     })).filter((related) => related !== id);
   }
 
-  return { applicability, relatedIds };
+  function identifierFor(id: string | null) {
+    const record = id ? records.get(id) : undefined;
+    return record?.type && record.number && record.year ? `${record.type} ${record.number} Tahun ${record.year}` : record?.title;
+  }
+
+  return { applicability, relatedIds, identifierFor };
 }

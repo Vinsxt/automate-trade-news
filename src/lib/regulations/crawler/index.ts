@@ -24,7 +24,7 @@ export type CrawlCandidate = {
   pdfUrl?: string;
   pdfUrls: string[];
   annexUrls: string[];
-  reviewedOriginalSha256?: string;
+  validatedOriginalSha256?: string;
   fetchPdf: ReturnType<typeof createTransport>["downloadPdf"];
   html?: { requestedUrl: string; finalUrl: URL; body: Buffer; status: number; headers: Record<string, string | string[] | undefined> };
 };
@@ -87,7 +87,7 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
   topic?: string;
   progress?: CrawlProgress;
   network?: NetworkRequest;
-  onDocument(candidate: CrawlCandidate): Promise<void>;
+  onDocument(candidate: CrawlCandidate): Promise<void | false>;
   onFailure?(event: Parameters<CrawlEvent>[0]): Promise<void>;
   onProgress?(progress: CrawlProgress): Promise<void>;
   report?: CrawlEvent;
@@ -239,7 +239,10 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
           html: document.category === "legislation" ? undefined : { ...response, requestedUrl: job.url },
         };
         try {
-          await options.onDocument(candidate);
+          if (await options.onDocument(candidate) === false) {
+            await finish(job);
+            return;
+          }
         } catch (error) {
           if (!(error instanceof CrawlFailure)) throw error;
           await fail(job, error.code, undefined, error.retryable);
