@@ -90,11 +90,11 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
       .order("sequence_no").limit(12)) ?? [] : [];
   };
   const semantic = options.mode === "current" && settings.semantic;
+  const semanticWork = semantic ? semantic(query.normalized, input.topK).then((hits) => ({ hits, available: true }))
+    .catch(() => ({ hits: [], available: false })) : Promise.resolve({ hits: [], available: false });
   const [keyword, semanticResult, corpus, productRows, generalRows] = await Promise.all([
-    lexical(), semantic ? semantic(query.normalized, input.topK).then((hits) => ({ hits, available: true }))
-      .catch(() => ({ hits: [], available: false })) : Promise.resolve({ hits: [], available: false }),
-    loadRegulationValidity(options, db), scopedProductIds(), generalIds(),
-  ]);
+    lexical(), semanticWork, loadRegulationValidity(options, db), scopedProductIds(), generalIds(),
+  ]).finally(() => semanticWork);
   if (options.mode === "current" && !semanticResult.available) warnings.push("semantic_search_unavailable");
   const semanticHits = semanticResult.hits;
   const vectorScores = new Map(semanticHits.map(({ id, score }) => [id, score]));

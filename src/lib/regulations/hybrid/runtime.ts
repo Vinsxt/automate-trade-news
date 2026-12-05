@@ -1,3 +1,4 @@
+import type { PublicProviderBudget } from "@/lib/ai/public-limits";
 import type { NextRequest } from "next/server";
 import { localGuestSession } from "@/lib/auth/guest-session";
 import { createClient } from "@supabase/supabase-js";
@@ -60,7 +61,7 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
     auth: { autoRefreshToken: false, persistSession: false },
     global: { fetch: timedFetch },
   });
-  async function search(input: SearchInput) {
+  async function search(input: SearchInput, budget: PublicProviderBudget) {
     const pineconeKey = process.env.REGULATION_SEARCH_PINECONE_KEY?.trim() || process.env.PINECONE_API_KEY;
     const tokenizer = process.env.REGULATION_E5_TOKENIZER;
     const freshness = Number(process.env.REGULATION_STATUS_FRESHNESS_DAYS ?? 30);
@@ -72,17 +73,24 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
         const [provider, count] = await Promise.all([openPinecone(config, false, (input, init) => timedFetch(input, {
           ...init, signal: init?.signal ? AbortSignal.any([semanticSignal, init.signal]) : semanticSignal,
         })), loadE5Counter(tokenizer)]);
+        let embedding: Awaited<ReturnType<PublicProviderBudget["reserve"]>> | undefined;
+        let querying: Awaited<ReturnType<PublicProviderBudget["reserve"]>> | undefined;
         const found = await queryPublishedVectors(query, config, provider, count, db, topK, async (usage) => {
+          if (embedding && usage?.actual !== undefined) await budget.record(embedding, { embedding_calls: 1, embedding_tokens: usage.actual });
+          if (querying && usage?.reads !== undefined) await budget.record(querying, { pinecone_queries: 1, pinecone_reads: usage.reads });
           const result = await db.rpc("reserve_regulation_search_usage", {
             tokens: usage?.tokens ?? 0, searches: usage?.searches ?? 0,
             billed_tokens: usage?.actual ?? 0, billed_reads: usage?.reads ?? 0,
           });
           if (result.error || !result.data) throw new Error("semantic_budget_unavailable");
+          if (usage?.tokens || usage?.searches) semanticSignal.throwIfAborted();
+          if (usage?.tokens) embedding = await budget.reserve({ embedding_calls: 1, embedding_tokens: usage.tokens });
+          if (usage?.searches) querying = await budget.reserve({ pinecone_queries: 1, pinecone_reads: budget.readEstimate() });
         });
         if (!found.queried) throw new Error("no_vector_publications");
         return found.evidence.map((match) => ({ id: match.chunk.id, score: match.score }));
       } : undefined,
     });
   }
-  return { ...session, db, search };
+  return { ...session, db, search, cacheScope: ["local", index, namespace] };
 }

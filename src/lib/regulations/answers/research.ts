@@ -1,3 +1,4 @@
+import type { PublicProviderBudget } from "../../ai/public-limits";
 import { digest } from "../documents/chunk";
 import { ZodError } from "zod";
 import type { SearchInput } from "../hybrid/query";
@@ -11,11 +12,11 @@ export function regulationAnswerSetting(value: string | undefined, fallback: num
 }
 
 export async function researchRegulation(input: SearchInput, runtime: Extract<ReturnType<typeof regulationSearchRuntime>, { db: unknown }>,
-  signal: AbortSignal, timings: Record<string, number>) {
+  signal: AbortSignal, timings: Record<string, number>, budget: PublicProviderBudget) {
   const setting = regulationAnswerSetting;
   let started = performance.now();
   const dbBefore = timings.postgres ?? 0;
-  const search = await runtime.search(input);
+  const search = await runtime.search(input, budget);
   timings.retrieval = performance.now() - started;
   if (timings.postgres !== undefined) timings.postgres_retrieval = timings.postgres - dbBefore;
   const context = { question: search.query, mode: search.mode, asOf: search.asOf, product: search.product ?? null,
@@ -34,7 +35,7 @@ export async function researchRegulation(input: SearchInput, runtime: Extract<Re
   let deadline: AbortSignal | undefined;
   try {
     const output = setting(process.env.REGULATION_ANSWER_OUTPUT_TOKENS, 600, 128, 1500);
-    const key = digest(JSON.stringify([regulatoryPrompt, answerModel(), output, context, evidence]));
+    const key = digest(JSON.stringify([runtime.cacheScope, regulatoryPrompt, answerModel(), output, context, evidence]));
     const cached = await runtime.db.rpc("read_regulation_answer", { key });
     if (!cached.error && cached.data) {
       try {
@@ -44,15 +45,15 @@ export async function researchRegulation(input: SearchInput, runtime: Extract<Re
         return { answer: answerFromEvidence(search, evidence, chosen, "cache") };
       } catch { /* Revalidate current sources if the saved selection is invalid. */ }
     }
-    const budget = await runtime.db.rpc("reserve_regulation_answer", {
+    const reservation = await runtime.db.rpc("reserve_regulation_answer", {
       cap: setting(process.env.REGULATION_ANSWER_DAILY_CAP, 10, 1, 100),
     });
-    if (budget.error || !budget.data) return { answer: fallback, generationFailure: "budget_unavailable" };
+    if (reservation.error || !reservation.data) return { answer: fallback, generationFailure: "budget_unavailable" };
 
     started = performance.now();
     deadline = AbortSignal.timeout(12_000);
     const result = await selectRegulationEvidence(apiKey, context, evidence, output,
-      AbortSignal.any([signal, deadline]))
+      AbortSignal.any([signal, deadline]), budget)
       .finally(() => { timings.gemini = performance.now() - started; });
     let chosen;
     let generationFailure: string | undefined;

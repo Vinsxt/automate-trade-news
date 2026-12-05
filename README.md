@@ -38,6 +38,7 @@ a dedicated `GUEST_SESSION_SECRET` in `.env.local` to preserve local sessions
 across restarts. See [guest session operation](docs/regulations/hybrid.md#guest-sessions).
 Keep the development listener off public interfaces, reverse proxies, and
 tunnels. Regulation research APIs are disabled in production and hosted previews.
+See the [public AI usage policy](docs/ai-rate-limits.md) for quotas, provider budgets, and the kill switch.
 
 ## Regulatory ingestion
 

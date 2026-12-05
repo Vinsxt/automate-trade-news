@@ -94,3 +94,22 @@ test("generation fallback labels excerpts, shows the coverage gap, and retries t
   await expect.poll(() => requests.length).toBe(2);
   expect(requests).toEqual([{ query: "PEB?", productHs: "090111" }, { query: "PEB?", productHs: "090111" }]);
 });
+
+test("capacity shows the reset and prevents another request before it", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/regulations/ask", (route) => {
+    requests++;
+    return route.fulfill({ status: 429, headers: { "Retry-After": "3600" }, json: {
+      error: { code: "global_day", resetAt: new Date(Date.now() + 3_600_000).toISOString() },
+    } });
+  });
+  await page.goto("/regulations");
+  await page.getByRole("textbox", { name: "Your export question" }).fill("What export documents are needed?");
+  const ask = page.getByRole("button", { name: "Ask about regulations" });
+  await ask.click();
+  const alert = page.getByRole("main").getByRole("alert");
+  await expect(alert).toContainText("AI research is at capacity. Try again after");
+  await ask.click();
+  await expect(alert).toBeVisible();
+  expect(requests).toBe(1);
+});

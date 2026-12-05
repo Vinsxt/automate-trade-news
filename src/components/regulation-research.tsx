@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { readQuotaNotice } from "@/lib/ai/quota-notice";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 import type { answerFromEvidence } from "@/lib/regulations/answers/answer";
 
@@ -43,11 +44,13 @@ export function RegulationResearch({ product, products }: { product?: Product; p
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  const quota = useRef<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (controller.current) return;
+    if (quota.current && Date.now() < quota.current.retryAt) { setError(quota.current.message); return; }
     const fields = new FormData(event.currentTarget);
     const query = String(fields.get("query") ?? "").trim();
     const productHs = String(fields.get("productHs") ?? "");
@@ -61,7 +64,8 @@ export function RegulationResearch({ product, products }: { product?: Product; p
       const answer = await withMinimumLoading(async () => {
         const response = await fetch("/api/regulations/ask", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query, ...(productHs && { productHs }) }), signal: pending.signal });
-        if (response.status === 429) throw new Error("The search limit was reached. Wait a minute and try again.");
+        const limited = await readQuotaNotice(response);
+        if (limited) { quota.current = limited; throw new Error(limited.message); }
         if (!response.ok) throw new Error("Regulation search is temporarily unavailable. Try again.");
         return await response.json() as Answer;
       }, 2800, pending.signal);

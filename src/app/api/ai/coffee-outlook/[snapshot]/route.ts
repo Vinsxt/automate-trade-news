@@ -1,3 +1,4 @@
+import { withPublicAi } from "@/lib/ai/public-limits";
 import { runCoffeeAnalysis } from "@/lib/ai/run-coffee-analysis";
 
 export const maxDuration = 60;
@@ -13,12 +14,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ sna
   if (!/^[a-f0-9]{64}$/.test(snapshot)) {
     return Response.json({ message: "Invalid green coffee release." }, { status: 400, headers });
   }
-  try {
-    const analysis = await runCoffeeAnalysis(snapshot);
-    if ("status" in analysis) return Response.json({ message: analysis.message }, { status: analysis.status, headers });
-    return Response.json(analysis.result, { headers });
-  } catch {
-    console.info(JSON.stringify({ event: "coffee_analysis_request_failed" }));
-    return Response.json({ message: "The green coffee outlook is temporarily unavailable." }, { status: 503, headers });
-  }
+  return withPublicAi(request, async (budget) => {
+    try {
+      const analysis = await runCoffeeAnalysis(snapshot, undefined, budget);
+      if ("status" in analysis) return Response.json({ message: analysis.message }, { status: analysis.status, headers });
+      return Response.json(analysis.result, { headers });
+    } catch {
+      console.info(JSON.stringify({ event: "coffee_analysis_request_failed" }));
+      return Response.json({ message: "The green coffee outlook is temporarily unavailable." }, { status: 503, headers });
+    }
+  });
 }

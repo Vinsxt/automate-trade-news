@@ -89,8 +89,8 @@ receive a cookie signed with the new secret and keep their guest ID. Remove the
 old value immediately for revocation. The local launcher supplies an ephemeral
 key when a persistent secret is absent.
 
-Guest IDs carry no permissions. Existing shared limits still apply if a visitor
-deletes cookies. IP and global admission limits are covered by Task 12.3.
+Guest IDs carry no permissions. Shared IP and global limits still apply if a
+visitor deletes cookies. See the [public AI usage policy](../ai-rate-limits.md).
 
 ## Development HTTP verification
 

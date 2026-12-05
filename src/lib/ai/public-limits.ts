@@ -1,0 +1,179 @@
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { isIP } from "node:net";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { guestSessionConfiguration, localGuestSession, verifyGuestSession } from "../auth/guest-session";
+import { localDevelopmentAccess } from "../local-development";
+import { createSupabaseAdminClient } from "../supabase/admin";
+
+const requestLimits = {
+  guest_day: [5, 30], ip_hour: [20, 120], guest_minute: [2, 10],
+  global_day: [200, 300], guest_active: [1, 1], global_active: [5, 5],
+} as const;
+const providerLimits = {
+  gemini_calls: 10, gemini_input: 150_000, gemini_output: 20_000, embedding_calls: 200,
+  embedding_tokens: 50_000, pinecone_queries: 200, pinecone_reads: 5_000,
+};
+type Meter = Partial<Record<keyof typeof providerLimits, number>>;
+type Reserve = { reset: string; estimated: Meter };
+type Db = ReturnType<typeof createSupabaseAdminClient>;
+
+function setting(name: string, fallback: number) {
+  const raw = process.env["PUBLIC_AI_" + name.toUpperCase()];
+  const value = raw ? Number(raw) : fallback;
+  if (!Number.isSafeInteger(value) || value < 1 || value > 10_000_000) throw new Error("invalid_public_ai_configuration");
+  return value;
+}
+
+export function networkAddress(value: string | null) {
+  const input = value?.trim();
+  if (!input || input.includes("%")) return null;
+  const family = isIP(input);
+  if (family === 4) return input;
+  if (family !== 6) return null;
+  const canonical = new URL("http://[" + input + "]").hostname.slice(1, -1);
+  const mapped = /^::ffff:([\da-f]{1,4}):([\da-f]{1,4})$/.exec(canonical);
+  if (mapped) {
+    const hi = parseInt(mapped[1], 16);
+    const lo = parseInt(mapped[2], 16);
+    return [hi >> 8, hi & 255, lo >> 8, lo & 255].join(".");
+  }
+  const [left, right] = canonical.split("::");
+  const start = left ? left.split(":") : [];
+  const end = right ? right.split(":") : [];
+  const groups = right === undefined ? start : [...start, ...Array<string>(8 - start.length - end.length).fill("0"), ...end];
+  return groups.slice(0, 4).join(":") + "::/64";
+}
+
+export function publicRequestContext(request: Request, verified?: ReturnType<typeof localGuestSession>) {
+  const local = localDevelopmentAccess(request) === null;
+  const enabled = process.env.PUBLIC_AI_ENABLED;
+  if (enabled !== "true" && !(local && !enabled)) return { denied: 503 as const, code: "public_ai_disabled" };
+  const cookieRequest = request instanceof NextRequest ? request : new NextRequest(request.url, { headers: request.headers });
+  if (local) {
+    const session = verified ?? localGuestSession(cookieRequest);
+    if (session.denied !== null) return { denied: session.denied, code: "invalid_guest_session" };
+    return { denied: null, pool: "local", guest: session.guest.guestId, cookie: session.cookie,
+      ip: createHash("sha256").update("trade-local-loopback").digest("hex") };
+  }
+
+  if (process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" ||
+      process.env.PUBLIC_AI_TRUST_VERCEL !== "true") return { denied: 503 as const, code: "public_ai_unavailable" };
+
+  // Only the platform-owned header is read, after explicit deployment opt-in.
+  const ip = networkAddress(request.headers.get("x-vercel-forwarded-for"));
+  const secret = process.env.PUBLIC_AI_IP_SECRET;
+  const config = guestSessionConfiguration();
+  if (!ip || !secret || !/^[0-9a-f]{64}$/i.test(secret) || secret.length !== 64 || !config) {
+    return { denied: 503 as const, code: "public_ai_unavailable" };
+  }
+  const value = cookieRequest.cookies.get(config.name)?.value;
+  const session = value ? verifyGuestSession(value, config) : null;
+  if (!session) return { denied: 401 as const, code: "invalid_guest_session" };
+  return { denied: null, pool: "production", guest: session.guest.guestId,
+    ip: createHmac("sha256", Buffer.from(secret, "hex")).update(ip).digest("hex") };
+}
+
+const decisionSchema = z.object({ reason: z.string().nullable(), reset_at: z.iso.datetime({ offset: true }).nullable() });
+
+class RateLimit extends Error {
+  constructor(readonly reason: string, readonly reset: string | null) { super(reason); }
+}
+
+function denied(code: string, status: number, reset?: string | null) {
+  const capacity = code.startsWith("global_") || code === "provider_capacity";
+  const headers: Record<string, string> = { "Cache-Control": "no-store" };
+  if (reset) headers["Retry-After"] = String(Math.max(1, Math.ceil((Date.parse(reset) - Date.now()) / 1000)));
+  return NextResponse.json({
+    error: { code, ...(reset && { resetAt: reset }) },
+    message: status === 429
+      ? capacity ? "AI research is at capacity. Try again after the reset." : "Your research limit was reached. Try again after the reset."
+      : "AI research is temporarily unavailable.",
+  }, { status, headers });
+}
+
+export class PublicProviderBudget {
+  blocked?: Error;
+  constructor(private db: Db, readonly signal: AbortSignal, readonly pool: string) {}
+
+  async reserve(estimated: Meter): Promise<Reserve> {
+    if (this.blocked) throw this.blocked;
+    try {
+      this.signal.throwIfAborted();
+      const limits = Object.fromEntries(Object.entries(providerLimits).map(([name, cap]) => [name, setting(name, cap)]));
+      const result = await this.db.rpc("reserve_public_ai_provider", { p_amounts: estimated, p_limits: limits }).abortSignal(AbortSignal.any([this.signal, AbortSignal.timeout(3_000)]));
+      if (result.error) throw new Error("public_ai_meter_unavailable");
+      const decision = decisionSchema.parse(result.data);
+      if (decision.reason) throw new RateLimit(decision.reason, decision.reset_at);
+      if (!decision.reset_at) throw new Error("public_ai_meter_unavailable");
+      this.signal.throwIfAborted();
+      return { estimated, reset: decision.reset_at };
+    } catch (error) {
+      this.blocked = error instanceof Error ? error : new Error("public_ai_meter_unavailable");
+      throw this.blocked;
+    }
+  }
+
+  async record(reservation: Reserve, actual: Meter) {
+    try {
+      const result = await this.db.rpc("record_public_ai_provider", {
+        p_reset: reservation.reset, p_reserved: reservation.estimated, p_actual: actual,
+      }).abortSignal(AbortSignal.timeout(2_000));
+      if (result.error) throw new Error("public_ai_meter_unavailable");
+    } catch {
+      this.blocked = new Error("public_ai_meter_unavailable");
+    }
+  }
+
+  readEstimate() { return setting("pinecone_read_estimate", 25); }
+}
+
+export async function withPublicAi(request: Request, run: (budget: PublicProviderBudget) => Promise<Response>,
+  verified?: ReturnType<typeof localGuestSession>) {
+  const context = publicRequestContext(request, verified);
+  if (context.denied !== null) return denied(context.code, context.denied);
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(58_000)]);
+  try {
+    const db = createSupabaseAdminClient();
+    const lease = randomUUID();
+    const limits = Object.fromEntries(Object.entries(requestLimits)
+      .map(([name, defaults]) => ["p_" + name, setting(name, defaults[context.pool === "local" ? 1 : 0])]));
+    const release = async () => {
+      // An uncertain admission or a disconnected client can leave a committed lease.
+      try { await db.rpc("release_public_ai", { p_lease: lease }).abortSignal(AbortSignal.timeout(2_000)); } catch { /* lease expires */ }
+    };
+    let decision: z.infer<typeof decisionSchema>;
+    try {
+      const result = await db.rpc("admit_public_ai", {
+        p_pool: context.pool, p_lease: lease, p_guest: context.guest, p_ip: context.ip, ...limits,
+      }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(3_000)]));
+      if (result.error) throw new Error("public_ai_admission_unavailable");
+      decision = decisionSchema.parse(result.data);
+    } catch (error) {
+      await release();
+      throw error;
+    }
+    let response: Response;
+    if (decision.reason) {
+      response = denied(decision.reason, 429, decision.reset_at);
+    } else {
+      const budget = new PublicProviderBudget(db, signal, context.pool);
+      try {
+        signal.throwIfAborted();
+        response = await run(budget);
+        if (budget.blocked) throw budget.blocked;
+      } catch (error) {
+        const failure = budget.blocked ?? error;
+        response = failure instanceof RateLimit ? denied(failure.reason, 429, failure.reset) : denied("public_ai_unavailable", 503);
+      } finally {
+        await release();
+      }
+    }
+    if (!("cookie" in context) || !context.cookie) return response;
+    const withCookie = new NextResponse(response.body, response);
+    withCookie.cookies.set(context.cookie);
+    return withCookie;
+  } catch {
+    return denied("public_ai_unavailable", 503);
+  }
+}
