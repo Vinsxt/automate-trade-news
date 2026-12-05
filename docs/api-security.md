@@ -30,13 +30,11 @@ and a verified guest cookie. See [rate limits](ai-rate-limits.md).
   `regulations` Storage bucket and quarantine records remain operator-only.
   The corpus role cannot read the private answer cache or invoke its mutation
   RPCs. Privileged SQL uses explicit grants, RLS, and fixed search paths.
-- Pinecone retrieval uses a fixed server-selected namespace and only the
-  existing development corpus. Prefer a search-specific credential when the
-  project supports it. The current Starter plan offers project-wide API keys,
-  so isolate the key server-side and keep vector writes in operator commands.
-  Production uses keyword retrieval and leaves Pinecone credentials unused. Its
-  grounded Gemini calls use the shared provider meter. The existing answer
-  cache and its legacy meter remain scoped to loopback research.
+- The public web runtime's Pinecone access is currently loopback-only. The
+  [production hybrid requirements](#production-hybrid-retrieval) describe the path
+  to approved production vectors. Grounded Gemini calls use the shared
+  provider meter. The private answer cache and its legacy meter are scoped
+  to loopback.
 - JSON bodies are bounded to 8 KiB and parsed as strict UTF-8. Zod rejects
   unrecognized keys, invalid HS codes and dates, and client retrieval or provider
   settings. Follow-ups submit a new question. The server accepts no caller-supplied
@@ -96,3 +94,60 @@ IPv6 /64 and 600 attempts per UTC hour across the deployment. A failed or timed
 out verification requires a fresh token. Production research keeps its existing
 guest, IP, global, concurrent and provider budgets. Daily request counts and the
 UTC reset come from the same database counter used for admission.
+
+## Production hybrid retrieval
+
+Production keyword retrieval is a temporary fallback. The current runtime
+explicitly leaves the Pinecone key undefined in production, so installing
+a key alone cannot enable semantic search. Loopback can fall back to the
+operator key. Its semantic callback calls a legacy quota RPC that the
+production corpus reader cannot execute. The current Pinecone Starter plan
+offers project-wide `All` keys, and the private development vectors share that
+project. See [Pinecone API key permissions](https://docs.pinecone.io/admin/projects/manage-api-keys).
+On 5 December 2026 the configured index contained 1,398 development records
+and zero production records. Supabase held 30 development publication rows
+and zero production publication rows.
+
+To enable hybrid in production:
+
+1. Review publication rights, legal validity and product applicability.
+   Publish the approved chunks and their matching vectors through the
+   operator workflow, using the fixed
+   `indonesia-export-regulations-prod` namespace and matching index, model
+   and revision metadata. Keep Supabase RLS and private Storage in place.
+2. Provide server-only Pinecone access to query the approved corpus and
+   run E5 query inference, scoped so it cannot read the private development
+   corpus or mutate vectors. A namespace selected in code is a retrieval
+   filter. Credential permissions must enforce the access boundary.
+   Target the approved index by its trusted host when using custom permissions,
+   and use the pinned E5 tokenizer for the existing query budget.
+   Verify supported permissions or evaluate isolation separately before
+   adopting an operator key or changing the plan.
+3. Wire the existing semantic callback to the fixed production namespace
+   and the scoped Supabase reader. Use the shared public provider budget
+   and keep the legacy quota RPC on loopback. Reuse publication-filtered
+   vector hydration, hybrid ranking, validity and applicability checks,
+   grounded Gemini selection, and official citations. Retain keyword
+   retrieval if the semantic provider is unavailable.
+4. Before turning on production research, verify the guest gate and quota,
+   budget reservations, exclusion of development and unpublished revisions,
+   production hybrid results, and keyword fallback.
+
+## Hosted guest quota migration recovery
+
+The hosted development database recorded
+`20261205162433_turnstile_guest_sessions`. It adds two invoker functions and
+updates admission to return quota. Its new cleanup runs only when verification
+is called and only removes expired entries in the verification pool. Existing
+usage counters, trade and regulation data, RLS, and private Storage are
+preserved.
+
+Keep `PUBLIC_AI_ENABLED` closed in production during recovery. If the
+migration needs reversing, the database operator should apply a reviewed
+forward migration in one transaction to restore the prior
+`admit_public_ai` body from `20261205110112_public_ai_limits.sql` with
+`CREATE OR REPLACE`, preserving its grants. Remove the two new function
+signatures after restoring admission. Keep the counter and lease tables and
+their rows. The previous application revision can resume research without
+the quota read. Verify the admission grants, private bucket, RLS, and active
+counters again. Keep the applied migration in the ledger.

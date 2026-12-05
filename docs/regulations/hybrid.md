@@ -44,8 +44,9 @@ HTTP 503. Existing quotas
 still apply. Keyword search remains available during semantic outages.
 
 [Production research](../api-security.md#production-guest-verification) uses
-keyword retrieval with the Supabase `regulation_search` role. Its RLS policies
-restrict evidence to published, reviewed chunks in
+keyword retrieval as a temporary fallback with the Supabase `regulation_search`
+role. See the [production hybrid requirements](../api-security.md#production-hybrid-retrieval).
+The role's RLS policies restrict evidence to published, reviewed chunks in
 `indonesia-export-regulations-prod` and exclude Ditjen PP references. It has no
 corpus writes or access to private answers, usage counters, or vector caches.
 
