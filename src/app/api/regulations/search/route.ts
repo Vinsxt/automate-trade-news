@@ -1,19 +1,14 @@
 import { searchInput } from "@/lib/regulations/hybrid/query";
-import { boundedJson, regulationSearchAuthorized, regulationSearchRuntime } from "@/lib/regulations/hybrid/runtime";
+import { boundedJson, regulationSearchRuntime } from "@/lib/regulations/hybrid/runtime";
 
 export const maxDuration = 15;
 const headers = { "Cache-Control": "no-store" };
 const respond = (status: number, code: string) => Response.json({ error: { code } }, { status, headers });
 
 export async function POST(request: Request) {
-  const key = process.env.REGULATION_SEARCH_ACCESS_KEY;
-  if (!key) return respond(503, "regulation_search_not_configured");
-  if (!regulationSearchAuthorized(request, key)) {
-    return respond(401, "regulation_search_unauthorized");
-  }
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(11_000)]);
-  const runtime = regulationSearchRuntime(signal, true);
-  if (!runtime) return respond(503, "regulation_search_not_configured");
+  const runtime = regulationSearchRuntime(request, signal);
+  if (runtime.denied !== null) return respond(runtime.denied, runtime.denied === 403 ? "regulation_search_cross_origin" : "regulation_search_not_configured");
   try {
     const admission = await runtime.db.rpc("admit_regulation_search");
     if (admission.error) return respond(503, "regulation_search_unavailable");

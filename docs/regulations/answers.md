@@ -8,19 +8,14 @@ in response to a question.
 
 ## Configuration
 
-Apply the regulation migrations and configure
-`REGULATION_SEARCH_SUPABASE_JWT` as described in the
-[hybrid search runbook](hybrid.md). The browser sends the question to its
-own server. Database and provider credentials remain on that server.
-The page can return evidence-only answers before Gemini is enabled.
+Use the [local research configuration](hybrid.md#local-research) and run
+`npm run dev`. Open `/regulations` on localhost. The form sends the question
+to its own server without an Authorization header. Database and provider
+credentials stay on the server. Production and hosted preview APIs are disabled.
 
 Set `REGULATION_ANSWERS_ENABLED=true` with the existing `GEMINI_API_KEY`
-to enable generation. In private development, also set
-`REGULATION_SEARCH_DEVELOPMENT=true` under `next dev` and bind to loopback
-as described in the [hybrid search runbook](hybrid.md). The research form
-asks for the existing search bearer key in that mode. Trusted API callers
-send the same key in the Authorization header. Database and provider keys
-stay on the server. The private mode is unavailable in a production build.
+to enable generation. The page can return evidence-only answers before
+Gemini is enabled.
 
 Model selection uses `TRADE_EXPLANATION_MODEL`
 and the application's existing model allowlist. Check provider allowances
@@ -119,10 +114,7 @@ and 9.3 s, respectively.
 | Total | 10.64 s | All 17 responses, range 6.97–18.92 s |
 
 The private response reports timings with `Server-Timing` and usage when
-Gemini reports it. Missing or wrong bearer credentials return HTTP 401,
-and a cross-origin request returns HTTP 403. Next development canonicalized
-the loopback request URL to localhost. The form now accepts the matching
-loopback Host origin while rejecting cross-origin requests.
+Gemini reports it. The research endpoints reject cross-origin requests.
 
 ### Manual source checks
 

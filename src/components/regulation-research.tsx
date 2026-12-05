@@ -37,7 +37,7 @@ const warningLabels: Record<string, string> = {
 
 type Product = { hsCode: string; name: string };
 
-export function RegulationResearch({ product, products, development }: { product?: Product; products: Product[]; development: boolean }) {
+export function RegulationResearch({ product, products }: { product?: Product; products: Product[] }) {
   const [result, setResult] = useState<Answer>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -51,7 +51,6 @@ export function RegulationResearch({ product, products, development }: { product
     const fields = new FormData(event.currentTarget);
     const query = String(fields.get("query") ?? "").trim();
     const productHs = String(fields.get("productHs") ?? "");
-    const accessKey = String(fields.get("researchAccess") ?? "").trim();
     if (query.length < 2) { setError("Enter a question with at least two characters."); return; }
     const pending = new AbortController();
     controller.current = pending;
@@ -60,10 +59,8 @@ export function RegulationResearch({ product, products, development }: { product
     setError("");
     try {
       const answer = await withMinimumLoading(async () => {
-        const response = await fetch("/api/regulations/ask", { method: "POST", headers: { "Content-Type": "application/json",
-          ...(development && accessKey ? { Authorization: `Bearer ${accessKey}` } : {}) },
+        const response = await fetch("/api/regulations/ask", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query, ...(productHs && { productHs }) }), signal: pending.signal });
-        if (response.status === 401) throw new Error("Check the development search access key and try again.");
         if (response.status === 429) throw new Error("The search limit was reached. Wait a minute and try again.");
         if (!response.ok) throw new Error("Regulation search is temporarily unavailable. Try again.");
         return await response.json() as Answer;
@@ -91,12 +88,6 @@ export function RegulationResearch({ product, products, development }: { product
             {products.map((item) => <option key={item.hsCode} value={item.hsCode}>{item.name} · HS {item.hsCode}</option>)}
           </select>
         </div>
-        {development && <div className="space-y-2">
-          <label htmlFor="regulation-access-key" className="block font-semibold">Development search access key</label>
-          <input id="regulation-access-key" name="researchAccess" type="password" required autoComplete="current-password"
-            autoCapitalize="none" spellCheck={false}
-            className="min-h-12 w-full rounded-lg border border-line bg-background px-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
-        </div>}
         <div className="space-y-2">
           <label htmlFor="regulation-question" className="block font-semibold">Your export question</label>
           <textarea id="regulation-question" name="query" required minLength={2} maxLength={360} rows={3}

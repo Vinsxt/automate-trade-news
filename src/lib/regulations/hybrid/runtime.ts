@@ -1,5 +1,4 @@
 import { createClient } from "@supabase/supabase-js";
-import { createHash, timingSafeEqual } from "node:crypto";
 import type { RegulationDatabase } from "@/lib/regulations/database.types";
 import { loadE5Counter } from "@/lib/regulations/documents/chunk";
 import { hybridSearch } from "@/lib/regulations/hybrid/engine";
@@ -33,23 +32,33 @@ export async function boundedJson(request: Request, signal?: AbortSignal) {
   } finally { signal?.removeEventListener("abort", cancel); stream.releaseLock(); }
 }
 
-export function regulationDevelopmentEnabled() {
-  return process.env.NODE_ENV === "development" && process.env.REGULATION_SEARCH_DEVELOPMENT === "true";
+function localRegulationAccess(request: Request): 403 | 503 | null {
+  const port = process.env.TRADE_LOCAL_DEV_PORT;
+  if (process.env.NODE_ENV !== "development" || !port || process.env.CI ||
+      process.env.VERCEL || process.env.VERCEL_ENV || process.env.CODESPACES) return 503;
+
+  // The launcher establishes the loopback listener. Request headers can only restrict access further.
+  const host = request.headers.get("host");
+  const allowedHosts = ["localhost", "127.0.0.1", "[::1]"].map((name) => port === "80" ? name : `${name}:${port}`);
+  if (!host || !allowedHosts.includes(host) || request.headers.get("sec-fetch-site") === "cross-site") return 403;
+  const origin = request.headers.get("origin");
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  if ((origin !== null && origin !== `http://${host}`) || request.headers.has("forwarded") ||
+      (forwardedHost !== null && forwardedHost !== host) || (forwardedProto !== null && forwardedProto !== "http") ||
+      (forwardedFor !== null && !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(forwardedFor))) return 403;
+  return null;
 }
 
-export function regulationSearchAuthorized(request: Request, key: string) {
-  const digest = (value: string) => createHash("sha256").update(value).digest();
-  return timingSafeEqual(digest(request.headers.get("authorization") ?? ""), digest(`Bearer ${key}`));
-}
-
-export function regulationSearchRuntime(signal: AbortSignal, allowPrivateDevelopment = false, timings?: Record<string, number>) {
-  const development = allowPrivateDevelopment && regulationDevelopmentEnabled();
+export function regulationSearchRuntime(request: Request, signal: AbortSignal, timings?: Record<string, number>) {
+  const denied = localRegulationAccess(request);
+  if (denied) return { denied };
   const index = process.env.PINECONE_INDEX_NAME ?? "";
   const namespace = process.env.PINECONE_NAMESPACE ?? "";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = development ? process.env.SUPABASE_SERVICE_ROLE_KEY : process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const token = development ? undefined : process.env.REGULATION_SEARCH_SUPABASE_JWT;
-  if (!url || !key || (development ? namespace !== "indonesia-export-regulations-dev" : !token)) return null;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key || namespace !== "indonesia-export-regulations-dev") return { denied: 503 as const };
   const timedFetch: typeof fetch = async (input, init) => {
     const started = performance.now();
     try {
@@ -65,19 +74,18 @@ export function regulationSearchRuntime(signal: AbortSignal, allowPrivateDevelop
     }
   };
   const db = createClient<RegulationDatabase>(url, key, {
-    ...(token && { accessToken: async () => token }),
     auth: { autoRefreshToken: false, persistSession: false },
     global: { fetch: timedFetch },
   });
   async function search(input: SearchInput) {
-    const pineconeKey = process.env.REGULATION_SEARCH_PINECONE_KEY?.trim() || (development ? process.env.PINECONE_API_KEY : undefined);
+    const pineconeKey = process.env.REGULATION_SEARCH_PINECONE_KEY?.trim() || process.env.PINECONE_API_KEY;
     const tokenizer = process.env.REGULATION_E5_TOKENIZER;
     const freshness = Number(process.env.REGULATION_STATUS_FRESHNESS_DAYS ?? 30);
     return hybridSearch(input, db, {
       index, namespace, timings, freshnessDays: Number.isInteger(freshness) && freshness >= 1 && freshness <= 365 ? freshness : 30,
       semantic: pineconeKey && tokenizer ? async (query, topK) => {
         const config = vectorConfig({ ...process.env, PINECONE_API_KEY: pineconeKey });
-        const semanticSignal = AbortSignal.any([signal, AbortSignal.timeout(development ? 8_000 : 4_000)]);
+        const semanticSignal = AbortSignal.any([signal, AbortSignal.timeout(8_000)]);
         const [provider, count] = await Promise.all([openPinecone(config, false, (input, init) => timedFetch(input, {
           ...init, signal: init?.signal ? AbortSignal.any([semanticSignal, init.signal]) : semanticSignal,
         })), loadE5Counter(tokenizer)]);
@@ -93,5 +101,5 @@ export function regulationSearchRuntime(signal: AbortSignal, allowPrivateDevelop
       } : undefined,
     });
   }
-  return { db, search };
+  return { denied: null, db, search };
 }

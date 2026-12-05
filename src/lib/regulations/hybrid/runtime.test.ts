@@ -2,32 +2,41 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { regulationSearchRuntime } from "./runtime";
 
-test("private corpus credentials require the development server, explicit opt-in, and the protected caller", () => {
+test("private research requires the loopback launcher, an allowed request, and the development namespace", () => {
   const original = process.env;
   const signal = new AbortController().signal;
+  const runtime = (headers: HeadersInit = { host: "localhost:3000" }) =>
+    regulationSearchRuntime(new Request("http://localhost:3000/api/regulations/ask?development=true", { headers }), signal);
   try {
     process.env = {
       NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-publishable-key",
       SUPABASE_SERVICE_ROLE_KEY: "test-service-key",
       PINECONE_NAMESPACE: "indonesia-export-regulations-dev",
       NODE_ENV: "development",
     };
-    assert.equal(regulationSearchRuntime(signal, true), null);
+    assert.equal(runtime({ host: "localhost:3000", "x-node-env": "development", "x-trade-local-dev-port": "3000" }).denied, 503);
+    process.env.TRADE_LOCAL_DEV_PORT = "3000";
 
-    process.env.REGULATION_SEARCH_DEVELOPMENT = "true";
-    assert.ok(regulationSearchRuntime(signal, true));
-    assert.equal(regulationSearchRuntime(signal), null);
+    for (const host of ["localhost:3000", "127.0.0.1:3000", "[::1]:3000"]) {
+      assert.ok(runtime({ host, origin: `http://${host}` }).db);
+    }
+    for (const headers of [
+      { host: "preview.example.com" },
+      { host: "localhost:3001" },
+      { host: "localhost:3000", origin: "https://preview.example.com" },
+      { host: "localhost:3000", "sec-fetch-site": "cross-site" },
+      { host: "localhost:3000", "x-forwarded-host": "preview.example.com" },
+      { host: "localhost:3000", "x-forwarded-for": "192.0.2.1" },
+    ]) assert.equal(runtime(new Headers(Object.entries(headers))).denied, 403);
 
-    process.env.PINECONE_NAMESPACE = "indonesia-export-regulations";
-    assert.equal(regulationSearchRuntime(signal, true), null);
+    process.env.VERCEL_ENV = "preview";
+    assert.equal(runtime().denied, 503);
+    delete process.env.VERCEL_ENV;
+    process.env = { ...process.env, NODE_ENV: "production" };
+    assert.equal(runtime().denied, 503);
 
-    process.env = { ...process.env, NODE_ENV: "production", PINECONE_NAMESPACE: "indonesia-export-regulations-dev" };
-    assert.equal(regulationSearchRuntime(signal, true), null);
-
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-    process.env.REGULATION_SEARCH_SUPABASE_JWT = "test-search-jwt";
-    assert.ok(regulationSearchRuntime(signal, true));
+    process.env = { ...process.env, NODE_ENV: "development", PINECONE_NAMESPACE: "indonesia-export-regulations-prod" };
+    assert.equal(runtime().denied, 503);
   } finally {
     process.env = original;
   }

@@ -50,6 +50,10 @@ product scope, schema semantics, or calculation definitions.
   reader access only to published results. Keep batch secrets out of the web runtime except for the server-only
   credentials required by the green coffee outlook and regulation research.
   Apply and test RLS if user-owned records are introduced.
+- Run local regulation research through `npm run dev` on loopback. Keep its
+  listener off public interfaces, reverse proxies, and tunnels. Both research
+  APIs must fail closed outside this runtime until public research is authorized.
+  Keep operator ingestion and its credentials separate from research access.
 - Keep raw upstream errors, sensitive headers, and stack traces out of client responses
   and logs. Limit collection of personal information.
 - Prefer existing modules and dependencies. Validate external payloads, make small

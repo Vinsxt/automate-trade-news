@@ -10,7 +10,7 @@ export function regulationAnswerSetting(value: string | undefined, fallback: num
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 }
 
-export async function researchRegulation(input: SearchInput, runtime: NonNullable<ReturnType<typeof regulationSearchRuntime>>,
+export async function researchRegulation(input: SearchInput, runtime: Extract<ReturnType<typeof regulationSearchRuntime>, { db: unknown }>,
   signal: AbortSignal, timings: Record<string, number>) {
   const setting = regulationAnswerSetting;
   let started = performance.now();
