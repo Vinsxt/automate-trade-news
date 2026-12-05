@@ -14,4 +14,4 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/", "/regulations"] };
+export const config = { matcher: ["/", "/regulations", "/mulai/:path*"] };

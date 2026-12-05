@@ -21,6 +21,12 @@ export function coffeeCacheScope<T extends { key: string; promptVersion: string 
     promptVersion: "local-" + evidence.promptVersion };
 }
 
+export function coffeeDailyCap(local = false) {
+  const cap = Number(local ? process.env.COFFEE_AI_LOCAL_DAILY_CAP ?? 6 : process.env.COFFEE_AI_DAILY_CAP ?? 1);
+  if (!Number.isInteger(cap) || cap < 1 || cap > 20) throw new Error("Invalid coffee analysis quota configuration");
+  return cap;
+}
+
 export function coffeeAnalysisStore(dailyCap: number, local = false, db = createSupabaseAdminClient()): CoffeeAnalysisStore {
   return {
     async find(key) {

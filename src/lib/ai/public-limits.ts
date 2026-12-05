@@ -10,8 +10,8 @@ import { createPublicAiClient } from "../supabase/public-ai";
 import { allowsAiOrigin } from "../api/request";
 
 const requestLimits = {
-  guest_day: [5, 30], ip_hour: [20, 120], guest_minute: [2, 10],
-  global_day: [200, 300], guest_active: [1, 1], global_active: [5, 5],
+  guest_day: [5, 200], ip_hour: [20, 200], guest_minute: [2, 10],
+  global_day: [200, 300], guest_active: [1, 3], global_active: [5, 5],
 } as const;
 const providerLimits = {
   gemini_calls: 10, gemini_input: 150_000, gemini_output: 20_000, embedding_calls: 200,
@@ -20,6 +20,11 @@ const providerLimits = {
 type Meter = Partial<Record<keyof typeof providerLimits, number>>;
 type Reserve = { reset: string; estimated: Meter };
 type Db = ReturnType<typeof createPublicAiClient>;
+type Timings = Record<string, number>;
+
+function recordDuration(timings: Timings | undefined, stage: string, started: number) {
+  if (timings) timings[stage] = (timings[stage] ?? 0) + performance.now() - started;
+}
 
 function setting(name: string, fallback: number) {
   const raw = process.env["PUBLIC_AI_" + name.toUpperCase()];
@@ -99,10 +104,11 @@ function denied(code: string, status: number, reset?: string | null) {
 
 export class PublicProviderBudget {
   blocked?: Error;
-  constructor(readonly db: Db, readonly signal: AbortSignal, readonly pool: "local" | "production") {}
+  constructor(readonly db: Db, readonly signal: AbortSignal, readonly pool: "local" | "production", private timings?: Timings) {}
 
   async reserve(estimated: Meter): Promise<Reserve> {
     if (this.blocked) throw this.blocked;
+    const started = performance.now();
     try {
       this.signal.throwIfAborted();
       const limits = Object.fromEntries(Object.entries(providerLimits).map(([name, cap]) => [name, setting(name, cap)]));
@@ -116,10 +122,13 @@ export class PublicProviderBudget {
     } catch (error) {
       this.blocked = error instanceof Error ? error : new Error("public_ai_meter_unavailable");
       throw this.blocked;
+    } finally {
+      recordDuration(this.timings, "provider_reserve", started);
     }
   }
 
   async record(reservation: Reserve, actual: Meter) {
+    const started = performance.now();
     try {
       const result = await this.db.rpc("record_public_ai_provider", {
         p_reset: reservation.reset, p_reserved: reservation.estimated, p_actual: actual,
@@ -127,6 +136,8 @@ export class PublicProviderBudget {
       if (result.error) throw new Error("public_ai_meter_unavailable");
     } catch {
       this.blocked = new Error("public_ai_meter_unavailable");
+    } finally {
+      recordDuration(this.timings, "provider_settle", started);
     }
   }
 
@@ -134,24 +145,32 @@ export class PublicProviderBudget {
 }
 
 export async function withPublicAi(request: Request, run: (budget: PublicProviderBudget) => Promise<Response>,
-  verified?: ReturnType<typeof localGuestSession>) {
+  verified?: ReturnType<typeof localGuestSession>, timings?: Timings) {
+  const started = performance.now();
   const context = publicRequestContext(request, verified);
   if (context.denied !== null) return denied(context.code, context.denied);
+  const local = context.pool === "local";
+  if (!local) timings = undefined;
+  recordDuration(timings, "access_context", started);
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(58_000)]);
   try {
     const db = createPublicAiClient(context.pool);
     const lease = randomUUID();
     const limits = Object.fromEntries(Object.entries(requestLimits)
-      .map(([name, defaults]) => ["p_" + name, setting(name, defaults[context.pool === "local" ? 1 : 0])]));
+      .map(([name, defaults]) => ["p_" + name, setting(local ? "local_" + name : name, defaults[local ? 1 : 0])]));
     const release = async () => {
+      const releasing = performance.now();
       // An uncertain admission or a disconnected client can leave a committed lease.
       try { await db.rpc("release_public_ai", { p_lease: lease }).abortSignal(AbortSignal.timeout(2_000)); } catch { /* lease expires */ }
+      recordDuration(timings, "lease_release", releasing);
     };
     let decision: z.infer<typeof decisionSchema>;
     try {
+      const admitting = performance.now();
       const result = await db.rpc("admit_public_ai", {
         p_pool: context.pool, p_lease: lease, p_guest: context.guest, p_ip: context.ip, ...limits,
       }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(3_000)]));
+      recordDuration(timings, "admission", admitting);
       if (result.error) throw new Error("public_ai_admission_unavailable");
       decision = decisionSchema.parse(result.data);
     } catch (error) {
@@ -162,7 +181,7 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
     if (decision.reason) {
       response = denied(decision.reason, 429, decision.reset_at);
     } else {
-      const budget = new PublicProviderBudget(db, signal, context.pool);
+      const budget = new PublicProviderBudget(db, signal, context.pool, timings);
       try {
         signal.throwIfAborted();
         response = await run(budget);
@@ -173,6 +192,11 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
       } finally {
         await release();
       }
+    }
+    if (timings) {
+      recordDuration(timings, "gate_total", started);
+      response.headers.set("Server-Timing", Object.entries(timings)
+        .map(([stage, elapsed]) => `${stage};dur=${elapsed.toFixed(1)}`).join(", "));
     }
     if (!("cookie" in context) || !context.cookie) return response;
     const withCookie = new NextResponse(response.body, response);

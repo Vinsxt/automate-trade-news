@@ -11,7 +11,6 @@ const failure = (status: number, code: string) =>
   Response.json({ error: { code } }, { status, headers });
 
 export async function POST(request: NextRequest) {
-  const started = performance.now();
   const timings: Record<string, number> = {};
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]);
   const runtime = regulationSearchRuntime(request, signal, timings);
@@ -28,13 +27,9 @@ export async function POST(request: NextRequest) {
       const maxQuery = regulationAnswerSetting(process.env.REGULATION_ANSWER_QUERY_CHARS, 360, 20, 480);
       if (!parsed.success || parsed.data.query.length > maxQuery) return failure(400, "invalid_regulation_ask_parameters");
       const result = await researchRegulation(parsed.data, runtime, signal, timings, budget);
-      timings.total = performance.now() - started;
-      const timingHeader = Object.entries(timings).map(([name, elapsed]) => `${name};dur=${elapsed.toFixed(1)}`).join(", ");
       return Response.json({ ...result.answer,
         canRetryGeneration: Boolean(result.generationFailure && result.generationFailure !== "budget_unavailable"),
-        usage: result.usage, generationFailure: result.generationFailure }, {
-        headers: { ...headers, "Server-Timing": timingHeader },
-      });
+        usage: result.usage, generationFailure: result.generationFailure }, { headers });
     } catch { return failure(signal.aborted ? 504 : 503, "regulation_ask_unavailable"); }
-  }, runtime);
+  }, runtime, timings);
 }

@@ -12,7 +12,9 @@ import { openPinecone, vectorConfig } from "@/lib/regulations/vectors/pinecone";
 import { queryPublishedVectors } from "@/lib/regulations/vectors/search";
 
 export function regulationSearchRuntime(request: NextRequest, signal: AbortSignal, timings?: Record<string, number>) {
+  const started = performance.now();
   const session = localGuestSession(request);
+  if (timings) timings.guest_verify = performance.now() - started;
   if (session.denied !== null) return session;
   const index = process.env.PINECONE_INDEX_NAME ?? "";
   const namespace = process.env.PINECONE_NAMESPACE ?? "";

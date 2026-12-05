@@ -4,7 +4,7 @@
   "private": true,
   "overrides": {
     "@crawlee/core": {
-      "minimatch": "11.0.9"
+      "minimatch": "11.0.10"
     }
   },
   "scripts": {

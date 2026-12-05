@@ -1,4 +1,4 @@
-import { allowsAiOrigin } from "@/lib/api/request";
+import { allowsAiOrigin, hasEmptyApiBody } from "@/lib/api/request";
 import { withPublicAi } from "@/lib/ai/public-limits";
 import { runCoffeeAnalysis } from "@/lib/ai/run-coffee-analysis";
 
@@ -11,9 +11,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ sna
     return Response.json({ message: "This request must come from the trade dashboard." }, { status: 403, headers });
   }
   const { snapshot } = await params;
-  if (request.body || new URL(request.url).search || !/^[a-f0-9]{64}$/.test(snapshot)) {
+  if (new URL(request.url).search || !/^[a-f0-9]{64}$/.test(snapshot)) {
     return Response.json({ message: "Invalid green coffee release." }, { status: 400, headers });
   }
+  if (!await hasEmptyApiBody(request)) return Response.json({ message: "Send this request without a body." }, { status: 400, headers });
   return withPublicAi(request, async (budget) => {
     try {
       const analysis = await runCoffeeAnalysis(snapshot, undefined, budget);

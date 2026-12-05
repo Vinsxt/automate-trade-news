@@ -16,11 +16,10 @@ export function allowsAiOrigin(request: Request) {
   return !origin || origin === new URL(request.url).origin;
 }
 
-export async function readApiJson(request: Request, parent = request.signal) {
-  const failed = (status: 400 | 408 | 413 | 415) => ({ status } as const);
-  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return failed(415);
-  if (!request.body) return failed(400);
-  if (Number(request.headers.get("content-length")) > 8192) {
+async function readApiBody(request: Request, limit: number, parent: AbortSignal) {
+  const failed = (status: 400 | 408 | 413) => ({ status } as const);
+  if (!request.body) return { status: null, bytes: Buffer.alloc(0) };
+  if (Number(request.headers.get("content-length")) > limit) {
     void request.body.cancel().catch(() => {});
     return failed(413);
   }
@@ -37,16 +36,29 @@ export async function readApiJson(request: Request, parent = request.signal) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 8192) { cancel(); return failed(413); }
+      if (size > limit) { cancel(); return failed(413); }
       pieces.push(value);
     }
     signal.throwIfAborted();
-    const body: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(pieces)));
-    return { status: null, body };
+    return { status: null, bytes: Buffer.concat(pieces) };
   } catch {
     return failed(signal.aborted ? 408 : 400);
   } finally {
     signal.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
+}
+
+export async function readApiJson(request: Request, parent = request.signal) {
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return { status: 415 as const };
+  const input = await readApiBody(request, 8192, parent);
+  if (input.status) return input;
+  try {
+    const body: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(input.bytes));
+    return { status: null, body };
+  } catch { return { status: 400 as const }; }
+}
+
+export async function hasEmptyApiBody(request: Request) {
+  return (await readApiBody(request, 0, request.signal)).status === null;
 }

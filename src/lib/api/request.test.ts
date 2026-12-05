@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { researchInput } from "../regulations/hybrid/query";
-import { allowsAiOrigin, readApiJson } from "./request";
+import { allowsAiOrigin, hasEmptyApiBody, readApiJson } from "./request";
 
 test("production AI checks the configured HTTPS origin and actual Host", (t) => {
   const original = process.env;
@@ -39,4 +39,32 @@ test("HTTP research only accepts the supported question, dates and filters", () 
     { documentId: "internal" }, { limit: 3 }, { page: 1 }, { history: [] },
     { model: "custom" }, { tokenLimit: 100 }, { url: "https://another.example" },
   ]) assert.equal(researchInput.safeParse({ ...question, ...invalid }).success, false);
+});
+
+test("a bodyless API accepts an empty Next.js POST stream and rejects bytes", async () => {
+  const post = (body: string) => new Request("https://trade.example/api/ai/coffee-outlook/release", { method: "POST", body });
+  assert.equal(await hasEmptyApiBody(post("")), true);
+  assert.equal(await hasEmptyApiBody(post("{}")), false);
+});
+
+test("coffee HTTP routes admit a bodyless POST and reject a nonempty body", async (t) => {
+  const previous = process.env;
+  process.env = { NODE_ENV: "development", PUBLIC_AI_ENABLED: "false" };
+  t.after(() => { process.env = previous; });
+  const [outlook, comparison] = await Promise.all([
+    import("../../app/api/ai/coffee-outlook/[snapshot]/route"),
+    import("../../app/api/ai/coffee-comparison/[snapshot]/route"),
+  ]);
+  const snapshot = "a".repeat(64);
+  const paths = [
+    [outlook.POST, "coffee-outlook", ""],
+    [comparison.POST, "coffee-comparison", "?first=US&second=DE&year=2025&shipment=&buyer="],
+  ] as const;
+  for (const [post, path, query] of paths) {
+    const send = (body: string) => post(new Request(`http://localhost/api/ai/${path}/${snapshot}${query}`, {
+      method: "POST", body,
+    }), { params: Promise.resolve({ snapshot }) });
+    assert.equal((await send("")).status, 503);
+    assert.equal((await send("{}")).status, 400);
+  }
 });

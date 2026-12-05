@@ -6,7 +6,7 @@ import { z } from "zod";
 import { readBpsRelease } from "../bps/reader";
 import { createRankedGemini } from "../gemini/ranked";
 import { EXPLANATION_MODEL, EXPLANATION_MODELS } from "../trade/ranked-explanation";
-import { coffeeAnalysisStore } from "./coffee-analysis-store";
+import { coffeeAnalysisStore, coffeeCacheScope, coffeeDailyCap } from "./coffee-analysis-store";
 
 export async function pickReviewPriority<T extends string | number>(
   signals: object, choices: T[], promptVersion: string, instruction: string, budget: PublicProviderBudget,
@@ -17,9 +17,10 @@ export async function pickReviewPriority<T extends string | number>(
   try {
     const latest = await readBpsRelease();
     if (!latest) return null;
-    const store = coffeeAnalysisStore(Number(process.env.COFFEE_AI_DAILY_CAP ?? 1), budget.pool === "local", budget.db);
+    const local = budget.pool === "local";
+    const store = coffeeAnalysisStore(coffeeDailyCap(local), local, budget.db);
     const key = createHash("sha256").update(JSON.stringify([promptVersion, model, signals])).digest("hex");
-    const reservation = await store.reserve({ snapshot: latest.id, evidence: { key, model, promptVersion }, allowGenerate: true });
+    const reservation = await store.reserve({ snapshot: latest.id, evidence: coffeeCacheScope({ key, model, promptVersion }, local), allowGenerate: true });
     if (reservation.state !== "reserved") return null;
 
     let status: "provider_error" | "invalid" | "passed" = "provider_error";

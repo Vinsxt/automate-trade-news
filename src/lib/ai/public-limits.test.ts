@@ -89,3 +89,36 @@ test("returns database reset and Retry-After for admission or provider capacity"
   assert.equal((await provider.json()).error.code, "provider_capacity");
   assert.deepEqual(calls, ["admit_public_ai", "admit_public_ai", "reserve_public_ai_provider", "release_public_ai"]);
 });
+
+test("loopback quota overrides do not become production quota arguments", async (t) => {
+  local(t);
+  process.env.PUBLIC_AI_LOCAL_GUEST_DAY = "199";
+  process.env.PUBLIC_AI_LOCAL_GUEST_ACTIVE = "3";
+  process.env.PUBLIC_AI_GUEST_DAY = "5";
+  const payloads: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).endsWith("/admit_public_ai")) payloads.push(JSON.parse(String(init?.body)));
+    return admit();
+  });
+  const work = async () => Response.json({ state: "cache" });
+  assert.equal((await withPublicAi(request(), work)).status, 200);
+  const { guestSessionConfiguration, guestSessionCookie } = await import("../auth/guest-session");
+  process.env = { ...process.env, NODE_ENV: "production", PUBLIC_AI_ENABLED: "true", VERCEL: "1",
+    VERCEL_ENV: "production", PUBLIC_AI_TRUST_VERCEL: "true", PUBLIC_AI_ORIGIN: "https://trade.example",
+    PUBLIC_AI_IP_SECRET: "bb".repeat(32), GUEST_SESSION_SECRET: "cc".repeat(32),
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-reader-key",
+    PUBLIC_AI_SUPABASE_JWT: `header.${Buffer.from(JSON.stringify({ role: "public_ai_runtime", exp: 4_000_000_000 })).toString("base64url")}.signature`,
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const cookie = guestSessionCookie({ guestId: "aa".repeat(16), issuedAt: now, expiresAt: now + 7 * 86_400 }, guestSessionConfiguration()!);
+  const hosted = new Request("https://trade.example/api/ai/freight-quote", {
+    method: "POST", headers: { host: "trade.example", origin: "https://trade.example", "x-vercel-forwarded-for": "192.0.2.1",
+      cookie: `${cookie.name}=${cookie.value}` },
+  });
+  assert.equal((await withPublicAi(hosted, work)).status, 200);
+  assert.deepEqual(payloads.map(payload => [payload.p_pool, payload.p_guest_day, payload.p_guest_active]),
+    [["local", 199, 3], ["production", 5, 1]]);
+  process.env.VERCEL_ENV = "preview";
+  assert.equal((await withPublicAi(hosted, work)).status, 503);
+  assert.equal(payloads.length, 2);
+});

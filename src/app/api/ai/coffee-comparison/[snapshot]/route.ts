@@ -1,6 +1,6 @@
-import { allowsAiOrigin } from "@/lib/api/request";
+import { allowsAiOrigin, hasEmptyApiBody } from "@/lib/api/request";
 import { withPublicAi } from "@/lib/ai/public-limits";
-import { coffeeAnalysisStore, coffeeCacheScope } from "@/lib/ai/coffee-analysis-store";
+import { coffeeAnalysisStore, coffeeCacheScope, coffeeDailyCap } from "@/lib/ai/coffee-analysis-store";
 import { resolveCoffeeAnalysis } from "@/lib/ai/coffee-analysis";
 import { coffeeComparisonEvidence } from "@/lib/ai/coffee-comparison-evidence";
 import { readBpsProduct, readBpsRelease } from "@/lib/bps/reader";
@@ -20,10 +20,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ sna
   const { snapshot } = await params;
   const options = comparisonQuery.safeParse(Object.fromEntries(url.searchParams));
   const markets = Object.values(REPORTER_MARKETS);
-  if (request.body || !/^[a-f0-9]{64}$/.test(snapshot) || !options.success || new Set(url.searchParams.keys()).size !== url.searchParams.size ||
+  if (!/^[a-f0-9]{64}$/.test(snapshot) || !options.success || new Set(url.searchParams.keys()).size !== url.searchParams.size ||
       !markets.includes(options.data.first) || !markets.includes(options.data.second)) {
     return Response.json({ message: "Choose two different markets and a valid comparison year." }, { status: 400, headers });
   }
+  if (!await hasEmptyApiBody(request)) return Response.json({ message: "Send this request without a body." }, { status: 400, headers });
   return withPublicAi(request, async (budget) => {
     try {
       const product = await readBpsProduct(snapshot, COFFEE_HS6);
@@ -34,12 +35,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ sna
       const fallbackSections = fallbackCoffeeComparison(evidence.findings);
       const fallback = { state: "data", sections: fallbackSections, coverage: evidence.period, generatedAt: null };
       const apiKey = process.env.GEMINI_API_KEY?.trim();
-      const dailyCap = Number(process.env.COFFEE_AI_DAILY_CAP ?? 1);
+      const local = budget.pool === "local";
       try {
         const latest = await readBpsRelease();
         const result = await resolveCoffeeAnalysis({
-          evidence: coffeeCacheScope(evidence, budget.pool === "local"), snapshot, fallbackSections, allowGenerate: Boolean(apiKey) && latest?.id === snapshot,
-        }, coffeeAnalysisStore(dailyCap, budget.pool === "local", budget.db), async input => {
+          evidence: coffeeCacheScope(evidence, local), snapshot, fallbackSections, allowGenerate: Boolean(apiKey) && latest?.id === snapshot,
+        }, coffeeAnalysisStore(coffeeDailyCap(local), local, budget.db), async input => {
           if (!apiKey) return [];
           const slot = { hash: input.key, period: input.period, findings: input.findings };
           const response = await selectRankedFindings(createRankedGemini(apiKey), [slot], model, "coffee-comparison", options.data.shipment, budget);
