@@ -1,6 +1,6 @@
 import { hasProduct, normalizeHs } from "../products";
 import { z } from "zod";
-import { parseLegalDate } from "../validity/dates";
+import { jakartaDate, parseLegalDate } from "../validity/dates";
 import { instrumentKey } from "../validity/relationships";
 
 export const searchInput = z.strictObject({
@@ -10,7 +10,7 @@ export const searchInput = z.strictObject({
   rrfK: z.number().int().min(10).max(100).default(60),
   productHs: z.string().refine(hasProduct).optional(),
   product: z.string().trim().min(2).max(120).optional(),
-  hsCode: z.string().transform(normalizeHs).pipe(z.string()).optional(),
+  hsCode: z.string().trim().max(20).transform(normalizeHs).pipe(z.string()).optional(),
   productCategory: z.string().trim().min(1).max(80).optional(),
   jurisdiction: z.literal("ID").optional(),
   mode: z.enum(["current", "historical"]).optional(),
@@ -21,6 +21,13 @@ export const searchInput = z.strictObject({
   }).default({}),
 });
 export type SearchInput = z.output<typeof searchInput>;
+
+// HTTP callers select a question and filters. Retrieval controls stay on the server.
+export const researchInput = searchInput.omit({ topK: true, limit: true, rrfK: true }).refine((input) => {
+  const date = input.asOf ?? understandQuery(input.query).asOf;
+  return !date || (!!parseLegalDate(date) && date <= jakartaDate(new Date()));
+}, { path: ["asOf"] }).transform((input): SearchInput => searchInput.parse(input));
+
 
 const stop = new Set("apa apakah saja yang untuk pada dalam dari dan atau dengan bagaimana cara saya the what how are does do i is of from to in an a s please tentang tahun nomor nom no pasal hs code kode export ekspor indonesia indonesian".split(" "));
 const synonyms: Record<string, string[]> = {

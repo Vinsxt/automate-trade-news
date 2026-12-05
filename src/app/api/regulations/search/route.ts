@@ -1,7 +1,8 @@
+import { readApiJson } from "@/lib/api/request";
 import { withPublicAi } from "@/lib/ai/public-limits";
 import type { NextRequest } from "next/server";
-import { searchInput } from "@/lib/regulations/hybrid/query";
-import { boundedJson, regulationSearchRuntime } from "@/lib/regulations/hybrid/runtime";
+import { researchInput } from "@/lib/regulations/hybrid/query";
+import { regulationSearchRuntime } from "@/lib/regulations/hybrid/runtime";
 
 export const maxDuration = 15;
 const headers = { "Cache-Control": "no-store" };
@@ -14,14 +15,19 @@ export async function POST(request: NextRequest) {
   if (runtime.denied !== null) return respond(runtime.denied, runtime.denied === 403 ? "regulation_search_cross_origin" : "regulation_search_not_configured");
   return withPublicAi(request, async (budget) => {
     try {
-      let payload: unknown;
-      try {
-        payload = await boundedJson(request, signal);
-      } catch { return respond(signal.aborted ? 408 : 400, signal.aborted ? "regulation_search_timeout" : "invalid_search_body"); }
-      const validated = searchInput.safeParse(payload);
+      if (request.nextUrl.search) return respond(400, "invalid_regulation_search_parameters");
+      const payload = await readApiJson(request, signal);
+      if (payload.status) return respond(payload.status, payload.status === 413 ? "request_body_too_large" : "invalid_regulation_search_body");
+      const validated = researchInput.safeParse(payload.body);
       if (!validated.success) return respond(400, "invalid_search_parameters");
 
-      return Response.json(await runtime.search(validated.data, budget), { headers });
+      const result = await runtime.search(validated.data, budget);
+      const evidence = result.evidence.map(({ id, documentId, ...excerpt }) => {
+        void id;
+        void documentId;
+        return excerpt;
+      });
+      return Response.json({ ...result, evidence }, { headers });
     } catch {
       return respond(signal.aborted ? 504 : 503, signal.aborted ? "regulation_search_timeout" : "regulation_search_unavailable");
     }

@@ -1,10 +1,13 @@
+import "server-only";
+
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { guestSessionConfiguration, localGuestSession, verifyGuestSession } from "../auth/guest-session";
 import { localDevelopmentAccess } from "../local-development";
-import { createSupabaseAdminClient } from "../supabase/admin";
+import { createPublicAiClient } from "../supabase/public-ai";
+import { allowsAiOrigin } from "../api/request";
 
 const requestLimits = {
   guest_day: [5, 30], ip_hour: [20, 120], guest_minute: [2, 10],
@@ -16,7 +19,7 @@ const providerLimits = {
 };
 type Meter = Partial<Record<keyof typeof providerLimits, number>>;
 type Reserve = { reset: string; estimated: Meter };
-type Db = ReturnType<typeof createSupabaseAdminClient>;
+type Db = ReturnType<typeof createPublicAiClient>;
 
 function setting(name: string, fallback: number) {
   const raw = process.env["PUBLIC_AI_" + name.toUpperCase()];
@@ -53,12 +56,14 @@ export function publicRequestContext(request: Request, verified?: ReturnType<typ
   if (local) {
     const session = verified ?? localGuestSession(cookieRequest);
     if (session.denied !== null) return { denied: session.denied, code: "invalid_guest_session" };
-    return { denied: null, pool: "local", guest: session.guest.guestId, cookie: session.cookie,
+    return { denied: null, pool: "local" as const, guest: session.guest.guestId, cookie: session.cookie,
       ip: createHash("sha256").update("trade-local-loopback").digest("hex") };
   }
 
   if (process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" ||
       process.env.PUBLIC_AI_TRUST_VERCEL !== "true") return { denied: 503 as const, code: "public_ai_unavailable" };
+
+  if (!allowsAiOrigin(request)) return { denied: 403 as const, code: "public_ai_cross_origin" };
 
   // Only the platform-owned header is read, after explicit deployment opt-in.
   const ip = networkAddress(request.headers.get("x-vercel-forwarded-for"));
@@ -70,7 +75,7 @@ export function publicRequestContext(request: Request, verified?: ReturnType<typ
   const value = cookieRequest.cookies.get(config.name)?.value;
   const session = value ? verifyGuestSession(value, config) : null;
   if (!session) return { denied: 401 as const, code: "invalid_guest_session" };
-  return { denied: null, pool: "production", guest: session.guest.guestId,
+  return { denied: null, pool: "production" as const, guest: session.guest.guestId,
     ip: createHmac("sha256", Buffer.from(secret, "hex")).update(ip).digest("hex") };
 }
 
@@ -94,7 +99,7 @@ function denied(code: string, status: number, reset?: string | null) {
 
 export class PublicProviderBudget {
   blocked?: Error;
-  constructor(private db: Db, readonly signal: AbortSignal, readonly pool: string) {}
+  constructor(readonly db: Db, readonly signal: AbortSignal, readonly pool: "local" | "production") {}
 
   async reserve(estimated: Meter): Promise<Reserve> {
     if (this.blocked) throw this.blocked;
@@ -134,7 +139,7 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
   if (context.denied !== null) return denied(context.code, context.denied);
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(58_000)]);
   try {
-    const db = createSupabaseAdminClient();
+    const db = createPublicAiClient(context.pool);
     const lease = randomUUID();
     const limits = Object.fromEntries(Object.entries(requestLimits)
       .map(([name, defaults]) => ["p_" + name, setting(name, defaults[context.pool === "local" ? 1 : 0])]));

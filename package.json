@@ -13,7 +13,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/**/*.test.ts",
+    "test": "tsx --conditions=react-server --test src/**/*.test.ts",
     "generate:explanations": "node --env-file-if-exists=.env.local --import tsx scripts/generate-explanations.ts",
     "test:ui": "playwright test",
     "backfill:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts",
@@ -44,6 +44,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.11.0",
+    "server-only": "0.0.1",
     "tailwind-merge": "3.7.1",
     "three": "0.187.0",
     "zod": "^4.6.7"

@@ -39,6 +39,7 @@ across restarts. See [guest session operation](docs/regulations/hybrid.md#guest-
 Keep the development listener off public interfaces, reverse proxies, and
 tunnels. Regulation research APIs are disabled in production and hosted previews.
 See the [public AI usage policy](docs/ai-rate-limits.md) for quotas, provider budgets, and the kill switch.
+See the [API authorization inventory](docs/api-security.md) for backend roles and deployment requirements.
 
 ## Regulatory ingestion
 

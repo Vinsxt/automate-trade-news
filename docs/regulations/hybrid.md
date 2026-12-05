@@ -43,9 +43,10 @@ request returns HTTP 403. Requests outside the approved development runtime,
 including production and hosted previews, return HTTP 503. Existing quotas
 still apply. Keyword search remains available during semantic outages.
 
-The Supabase `regulation_search` role and restricted RLS policies remain in the
-database for a future public research release. They exclude Ditjen PP evidence and
-development vector publications and grant no corpus write or vector cache access.
+The Supabase `regulation_search` role is reserved for a future public research
+release. Its RLS policies restrict evidence to published, reviewed chunks in
+`indonesia-export-regulations-prod` and exclude Ditjen PP references. It has no
+corpus writes or access to private answers, usage counters, or vector caches.
 
 Example request body
 
@@ -59,8 +60,8 @@ general export provisions from verified national tariff-line evidence and
 reports gaps for the selected product. Optional arguments also include
 `mode` (`current` or `historical`), `asOf`
 (ISO calendar date), `rrfK` (10–100), and `filters` containing `category`
-or `year`. Bounds are 480 query characters, 60 candidates per channel,
-and 10 evidence chunks. Responses contain component scores and citation
+or `year`. Bounds are 480 query characters for search and a lower configured cap for answers.
+The HTTP API uses server-defined candidate and evidence limits. Responses contain component scores and citation
 locators. They omit Pinecone vector IDs, usage internals, and raw upstream
 errors. [Supabase full-text ranking](https://supabase.com/docs/guides/database/full-text-search)
 

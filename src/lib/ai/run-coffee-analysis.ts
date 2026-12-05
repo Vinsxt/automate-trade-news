@@ -27,7 +27,7 @@ export async function runCoffeeAnalysis(snapshotId?: string, dailyCap = Number(p
   try {
     const result = await resolveCoffeeAnalysis({
       evidence, snapshot: release.id, allowGenerate: release.id === latest?.id && Boolean(apiKey),
-    }, coffeeAnalysisStore(dailyCap, local), async input => {
+    }, coffeeAnalysisStore(dailyCap, local, budget?.db), async input => {
       if (!apiKey) throw new Error("Gemini is unavailable");
       const slot = { hash: input.key, period: input.period, findings: input.findings };
       const raw = await selectRankedFindings(createRankedGemini(apiKey), [slot], model, "coffee", undefined, budget);

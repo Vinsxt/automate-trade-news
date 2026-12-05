@@ -131,6 +131,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     db.from("regulation_download_receipts").select("version_id,stored_receipt").in("version_id", versionIds)
       .eq("state", "stored").order("source_reference_id").order("source_url").then((r) => read(r)),
   ]) : [[], []];
+  const storedVersions = new Set((receipts ?? []).map((receipt) => receipt.version_id));
   const exactUrls = new Map<string, string[]>();
   for (const receipt of receipts ?? []) {
     const value = receipt.stored_receipt;
@@ -150,8 +151,9 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     if (!doc || !version || !validity || validity.excluded ||
         (input.filters.category && doc.category !== input.filters.category) || (input.filters.year && doc.regulation_year !== input.filters.year)) return [];
     const ref = sources.get(version.source_reference_id);
-    if (ref?.source_id === "ditjen_pp" && version.processing_status !== "succeeded") return [];
-    const urls = [...new Set([...officialUrl(ref?.official_url), ...(exactUrls.get(version.id) ?? []), ...officialUrl(doc.official_url)])];
+    if (!ref || !storedVersions.has(version.id) || version.processing_status === "failed" ||
+        (ref.source_id === "ditjen_pp" && version.processing_status !== "succeeded")) return [];
+    const urls = [...new Set([...officialUrl(ref.official_url), ...(exactUrls.get(version.id) ?? []), ...officialUrl(doc.official_url)])];
     if (!urls.length) return [];
     const identifier = [doc.regulation_type, doc.regulation_number, doc.regulation_year && `Tahun ${doc.regulation_year}`].filter(Boolean).join(" ");
     const exactLaw = !!query.law && instrumentKey(identifier) === query.law;

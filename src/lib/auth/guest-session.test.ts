@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { NextRequest, NextResponse } from "next/server";
-import { handleIngestionRequest } from "../api/ingestion-handler";
+import { POST as retiredIngestion } from "../../app/api/admin/ingest/route";
 import { guestSessionConfiguration, guestSessionCookie, localGuestSession, verifyGuestSession } from "./guest-session";
 
 const now = 1_800_000_000;
@@ -115,16 +115,16 @@ test("production requires a configured secret and neither production nor preview
   }
 });
 
-test("a verified guest cookie supplies no operator authorization", async (t) => {
+test("the HTTP ingestion tombstone stays closed with a verified guest cookie", (t) => {
   useEnvironment(t, {
     NODE_ENV: "development", TRADE_LOCAL_DEV_PORT: "3000", TRADE_LOCAL_GUEST_SECRET: "ab".repeat(32),
     INGEST_ADMIN_TOKEN: "test-only-operator-token",
   });
   const session = local();
   assert.ok(session.cookie);
-  const response = await handleIngestionRequest(new Request("http://localhost/api/admin/ingest", {
-    method: "POST", headers: { "content-type": "application/json", cookie: `${tokenName}=${session.cookie.value}` },
-    body: JSON.stringify({ periods: ["2025"] }),
-  }), async () => assert.fail("guest must not start ingestion"));
-  assert.equal(response.status, 401);
+  const attempt = new Request("http://localhost/api/admin/ingest", {
+    method: "POST", headers: { cookie: `${tokenName}=${session.cookie.value}` },
+  });
+  const handler: (request: Request) => Response = retiredIngestion;
+  assert.equal(handler(attempt).status, 410);
 });

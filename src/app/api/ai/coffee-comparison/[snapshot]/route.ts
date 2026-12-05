@@ -1,3 +1,4 @@
+import { allowsAiOrigin } from "@/lib/api/request";
 import { withPublicAi } from "@/lib/ai/public-limits";
 import { coffeeAnalysisStore, coffeeCacheScope } from "@/lib/ai/coffee-analysis-store";
 import { resolveCoffeeAnalysis } from "@/lib/ai/coffee-analysis";
@@ -13,14 +14,13 @@ const headers = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request, { params }: { params: Promise<{ snapshot: string }> }) {
   const url = new URL(request.url);
-  const origin = request.headers.get("origin");
-  if (request.headers.get("sec-fetch-site") === "cross-site" || (origin && origin !== url.origin)) {
+  if (!allowsAiOrigin(request)) {
     return Response.json({ message: "This request must come from the trade dashboard." }, { status: 403, headers });
   }
   const { snapshot } = await params;
   const options = comparisonQuery.safeParse(Object.fromEntries(url.searchParams));
   const markets = Object.values(REPORTER_MARKETS);
-  if (!/^[a-f0-9]{64}$/.test(snapshot) || !options.success || new Set(url.searchParams.keys()).size !== url.searchParams.size ||
+  if (request.body || !/^[a-f0-9]{64}$/.test(snapshot) || !options.success || new Set(url.searchParams.keys()).size !== url.searchParams.size ||
       !markets.includes(options.data.first) || !markets.includes(options.data.second)) {
     return Response.json({ message: "Choose two different markets and a valid comparison year." }, { status: 400, headers });
   }
@@ -39,7 +39,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ sna
         const latest = await readBpsRelease();
         const result = await resolveCoffeeAnalysis({
           evidence: coffeeCacheScope(evidence, budget.pool === "local"), snapshot, fallbackSections, allowGenerate: Boolean(apiKey) && latest?.id === snapshot,
-        }, coffeeAnalysisStore(dailyCap, budget.pool === "local"), async input => {
+        }, coffeeAnalysisStore(dailyCap, budget.pool === "local", budget.db), async input => {
           if (!apiKey) return [];
           const slot = { hash: input.key, period: input.period, findings: input.findings };
           const response = await selectRankedFindings(createRankedGemini(apiKey), [slot], model, "coffee-comparison", options.data.shipment, budget);

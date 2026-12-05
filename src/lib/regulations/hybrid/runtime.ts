@@ -1,3 +1,5 @@
+import "server-only";
+
 import type { PublicProviderBudget } from "@/lib/ai/public-limits";
 import type { NextRequest } from "next/server";
 import { localGuestSession } from "@/lib/auth/guest-session";
@@ -8,32 +10,6 @@ import { hybridSearch } from "@/lib/regulations/hybrid/engine";
 import type { SearchInput } from "@/lib/regulations/hybrid/query";
 import { openPinecone, vectorConfig } from "@/lib/regulations/vectors/pinecone";
 import { queryPublishedVectors } from "@/lib/regulations/vectors/search";
-
-export async function boundedJson(request: Request, signal?: AbortSignal) {
-  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" || !request.body) {
-    throw new Error("invalid_json");
-  }
-  const stream = request.body.getReader();
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const cancel = () => { void stream.cancel().catch(() => {}); };
-  if (signal?.aborted) cancel();
-  signal?.addEventListener("abort", cancel, { once: true });
-  try {
-    for (;;) {
-      const { value, done } = await stream.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 8192) {
-        void stream.cancel();
-        throw new Error("body_too_large");
-      }
-      parts.push(value);
-    }
-    signal?.throwIfAborted();
-    return JSON.parse(Buffer.concat(parts).toString("utf8"));
-  } finally { signal?.removeEventListener("abort", cancel); stream.releaseLock(); }
-}
 
 export function regulationSearchRuntime(request: NextRequest, signal: AbortSignal, timings?: Record<string, number>) {
   const session = localGuestSession(request);

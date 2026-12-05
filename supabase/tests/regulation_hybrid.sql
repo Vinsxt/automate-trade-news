@@ -46,36 +46,46 @@ begin
   set local role service_role;
   if not exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,false,10,'export','test')
       where chunk_id=dev_chunk) then raise exception 'Registry evidence missing for operator'; end if;
+  reset role;
+  insert into public.regulation_vector_publications(document_id,index_key,namespace,embedding_model,indexing_version,chunk_ids,revisions)
+  values (doc,'export@test','indonesia-export-regulations-prod','multilingual-e5-large','vectors-1',array[chunk],array['published']),
+    (dev_doc,'export@test','indonesia-export-regulations-dev','multilingual-e5-large','vectors-1',array[dev_chunk],array['private']);
   set local role regulation_search;
   if exists (select from public.regulation_documents where id=dev_doc)
      or exists (select from public.regulation_source_references where id=dev_ref)
      or exists (select from public.regulation_document_versions where id=dev_ver)
      or exists (select from public.regulation_download_receipts where version_id=dev_ver)
      or exists (select from public.regulation_chunks where id=dev_chunk)
+     or exists (select from public.regulation_vector_publications where document_id=dev_doc)
      or exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,false,10,'export','test')
        where chunk_id=dev_chunk)
      or exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,true,10,'export','test')
        where chunk_id=dev_chunk) then
     raise exception 'Registry evidence visible to the HTTP search role';
   end if;
-  if not exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,false,10,'export','test')
+  if not exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,false,10,'export','indonesia-export-regulations-prod')
       where chunk_id=chunk and keyword_score>0) then raise exception 'FTS missing'; end if;
-  if not exists (select from public.search_regulation_chunks(array['kepabeanan'],null,null,null,null,null,null,null,false,10,'export','test')
+  if not exists (select from public.search_regulation_chunks(array['kepabeanan'],null,null,null,null,null,null,null,false,10,'export','indonesia-export-regulations-prod')
       where chunk_id=chunk) then raise exception 'Subject missing'; end if;
-  if not exists (select from public.search_regulation_chunks('{}','permendag','323',2023,'5',null,null,null,false,10,'export','test')
+  if not exists (select from public.search_regulation_chunks('{}','permendag','323',2023,'5',null,null,null,false,10,'export','indonesia-export-regulations-prod')
       where chunk_id=chunk and exact_law) then raise exception 'Exact law missing'; end if;
-  if not exists (select from public.search_regulation_chunks('{}',null,null,null,null,'090111',null,null,false,10,'export','test')
+  if not exists (select from public.search_regulation_chunks('{}',null,null,null,null,'090111',null,null,false,10,'export','indonesia-export-regulations-prod')
       where chunk_id=chunk) then raise exception 'Exact HS missing'; end if;
-  if exists (select from public.search_regulation_chunks('{}','permendag','323',2023,'8',null,null,null,false,10,'export','test')
+  if exists (select from public.search_regulation_chunks('{}','permendag','323',2023,'8',null,null,null,false,10,'export','indonesia-export-regulations-prod')
       where chunk_id=chunk) then raise exception 'Wrong article surfaced'; end if;
-  for i in 1..30 loop
-    if not public.admit_regulation_search() then raise exception 'Early quota cutoff'; end if;
-  end loop;
-  if public.admit_regulation_search() then raise exception 'Missing rate limit'; end if;
-  if has_table_privilege(current_user,'public.regulation_chunks','INSERT') or
-     has_table_privilege(current_user,'public.regulation_vector_cache','SELECT') or
-     has_function_privilege('anon','public.admit_regulation_search()','EXECUTE') then
+  if has_function_privilege(current_user,'public.admit_regulation_search()','EXECUTE')
+     or has_function_privilege(current_user,'public.finish_regulation_answer(text,text,int,int)','EXECUTE')
+     or has_table_privilege(current_user,'public.regulation_chunks','INSERT')
+     or has_table_privilege(current_user,'public.regulation_vector_cache','SELECT') then
     raise exception 'Search exceeded privilege boundary';
+  end if;
+  reset role;
+  update public.regulation_document_versions set processing_status='needs_review' where id=ver;
+  set local role regulation_search;
+  if exists (select from public.regulation_document_versions where id=ver)
+     or exists (select from public.regulation_download_receipts where version_id=ver)
+     or exists (select from public.regulation_chunks where id=chunk) then
+    raise exception 'Unreviewed evidence remained visible after publication';
   end if;
 end $$;
 rollback;

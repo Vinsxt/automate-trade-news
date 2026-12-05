@@ -21,8 +21,7 @@ export function coffeeCacheScope<T extends { key: string; promptVersion: string 
     promptVersion: "local-" + evidence.promptVersion };
 }
 
-export function coffeeAnalysisStore(dailyCap: number, local = false): CoffeeAnalysisStore {
-  const db = createSupabaseAdminClient();
+export function coffeeAnalysisStore(dailyCap: number, local = false, db = createSupabaseAdminClient()): CoffeeAnalysisStore {
   return {
     async find(key) {
       const { data, error } = await db.from("ai_analyses").select(selection).eq("cache_key", key).not("bps_release_id", "is", null).maybeSingle();

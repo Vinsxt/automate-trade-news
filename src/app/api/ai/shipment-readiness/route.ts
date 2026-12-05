@@ -1,19 +1,19 @@
+import { allowsAiOrigin, readApiJson } from "@/lib/api/request";
 import { withPublicAi } from "@/lib/ai/public-limits";
-import { pickReviewPriority, readReviewBody } from "@/lib/ai/review-priority";
+import { pickReviewPriority } from "@/lib/ai/review-priority";
 import { readinessPriority, readinessRequest } from "@/lib/export-plan/readiness";
 
 const headers = { "Cache-Control": "no-store" };
 export const maxDuration = 45;
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (request.headers.get("sec-fetch-site") === "cross-site" || (origin && origin !== new URL(request.url).origin)) {
+  if (!allowsAiOrigin(request)) {
     return Response.json({ message: "Open the shipment readiness check from the export plan." }, { status: 403, headers });
   }
-  if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
-    return Response.json({ message: "Send structured shipment issues." }, { status: 415, headers });
-  }
-  const parsed = readinessRequest.safeParse(await readReviewBody(request));
+  if (new URL(request.url).search) return Response.json({ message: "Unexpected query parameters." }, { status: 400, headers });
+  const input = await readApiJson(request);
+  if (input.status) return Response.json({ message: "Invalid review request body." }, { status: input.status, headers });
+  const parsed = readinessRequest.safeParse(input.body);
   if (!parsed.success) return Response.json({ message: "Invalid shipment issues." }, { status: 400, headers });
   const issues = parsed.data.issues.toSorted();
   const fallback = { state: "local", issue: readinessPriority(issues) };

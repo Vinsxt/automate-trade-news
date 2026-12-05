@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { localDevelopmentAccess } from "../local-development";
