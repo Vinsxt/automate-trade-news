@@ -68,6 +68,9 @@ corpus. It does not establish real-time applicability.
 
 ## Live development evaluation
 
+See the [Task 12 end-to-end evaluation](end-to-end-evaluation.md) for the
+before-and-after results, product coverage and provider fault checks.
+
 On 5 December 2026, 17 real HTTP requests used the existing hosted corpus,
 Pinecone development namespace, and the configured Gemini model. Six
 returned fresh Gemini selections and one returned a validated cached

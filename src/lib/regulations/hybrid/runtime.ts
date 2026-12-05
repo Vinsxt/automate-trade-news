@@ -74,7 +74,7 @@ export function regulationSearchRuntime(signal: AbortSignal, allowPrivateDevelop
     const tokenizer = process.env.REGULATION_E5_TOKENIZER;
     const freshness = Number(process.env.REGULATION_STATUS_FRESHNESS_DAYS ?? 30);
     return hybridSearch(input, db, {
-      index, namespace, freshnessDays: Number.isInteger(freshness) && freshness >= 1 && freshness <= 365 ? freshness : 30,
+      index, namespace, timings, freshnessDays: Number.isInteger(freshness) && freshness >= 1 && freshness <= 365 ? freshness : 30,
       semantic: pineconeKey && tokenizer ? async (query, topK) => {
         const config = vectorConfig({ ...process.env, PINECONE_API_KEY: pineconeKey });
         const semanticSignal = AbortSignal.any([signal, AbortSignal.timeout(development ? 8_000 : 4_000)]);

@@ -46,3 +46,24 @@ test("leaves a permit and destination question unresolved when only general evid
   assert.equal(noContext.length, 0);
   assert.equal(answerFromEvidence(base, noContext).evidenceStatus, "insufficient");
 });
+
+test("rejects invented dates, universal rules and omitted exceptions even with the correct citation", () => {
+  const original = "Pasal 2 (1) Barang yang akan diekspor wajib diberitahukan ke Kantor Pabean dengan menggunakan Pemberitahuan Pabean Ekspor.";
+  const search = { ...base, query: "Apa itu PEB dan bagaimana prosesnya?", evidence: [{
+    ...base.evidence[0], article: "2", identifier: "PMK 155/PMK.04/2022 Tahun 2022", text: original, applicability: "general_export" as const,
+  }] };
+  const evidence = buildEvidence(search, 5000, 5);
+  const [item] = evidence;
+  const valid = { kind: "procedure", evidenceIds: ["S1"], takeaway: item.takeaway };
+  assert.match(item.takeaway, /Periksa pengecualian/);
+  for (const takeaway of [
+    item.takeaway + " Berlaku pada 2035-01-01.",
+    "Semua ekspor pasti wajib PEB tanpa pengecualian.",
+    item.takeaway.replace(" Periksa pengecualian yang berlaku.", ""),
+    "Setiap produk memerlukan izin ekspor khusus.",
+  ]) {
+    const bad = { ...valid, takeaway };
+    assert.throws(() => validateSelection(JSON.stringify({ sections: [bad] }), evidence, search.query));
+    assert.deepEqual(validateSelection(JSON.stringify({ sections: [bad, valid] }), evidence, search.query, true), [valid]);
+  }
+});

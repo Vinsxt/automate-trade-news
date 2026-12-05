@@ -55,7 +55,11 @@ test("regulation research sends the selected catalog HS code with the question",
   await page.route("**/api/regulations/ask", (route) => route.fulfill({ json: {
     query: "What export documents are needed?", answer: "Official sources cover general export procedures.",
     evidenceStatus: "partial", mode: "current", asOf: "2026-12-04",
-    warnings: ["product_specific_evidence_unavailable"], coverage, sections: [], citations: [],
+    warnings: ["product_specific_evidence_unavailable"], coverage, sections: [], citations: [{
+      id: "S1", title: "Ketentuan Kepabeanan di Bidang Ekspor", applicability: "general_export",
+      text: "Pemberitahuan Pabean Ekspor", context: [], amendments: [],
+      sourceUrls: ["https://peraturan.go.id/files/bn1115-2022.pdf"],
+    }],
   } }));
   await page.goto("/regulations?hs=090111");
   const products = page.getByRole("combobox", { name: "Product (optional)" });
@@ -66,4 +70,27 @@ test("regulation research sends the selected catalog HS code with the question",
   await page.getByRole("button", { name: "Ask about regulations" }).click();
   expect((await submitted).postDataJSON()).toEqual({ query: "What export documents are needed?", productHs: "090111" });
   await expect(page.getByText("Only general evidence is available for this product and question.")).toBeVisible();
+});
+
+test("generation fallback labels excerpts, shows the coverage gap, and retries the same question", async ({ page }) => {
+  const requests: unknown[] = [];
+  await page.route("**/api/regulations/ask", (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ json: {
+      query: "PEB?", answer: "Check the supporting evidence.", evidenceStatus: "partial", mode: "current", asOf: "2026-12-05",
+      generation: "evidence", canRetryGeneration: true, missingInformation: ["Coverage for your tariff line."],
+      coverage, warnings: [], sections: [], citations: [{
+        id: "S1", title: "Ketentuan Kepabeanan di Bidang Ekspor", text: "Pemberitahuan Pabean Ekspor",
+        context: [], amendments: [], sourceUrls: ["https://peraturan.go.id/files/bn1115-2022.pdf"],
+      }],
+    } });
+  });
+  await page.goto("/regulations?hs=090111");
+  await page.getByRole("textbox", { name: "Your export question" }).fill("PEB?");
+  await page.getByRole("button", { name: "Ask about regulations" }).click();
+  await expect(page.getByText("Official excerpts", { exact: true })).toBeVisible();
+  await expect(page.getByText("Coverage for your tariff line.")).toBeVisible();
+  await page.getByRole("button", { name: "Retry answer generation" }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests).toEqual([{ query: "PEB?", productHs: "090111" }, { query: "PEB?", productHs: "090111" }]);
 });

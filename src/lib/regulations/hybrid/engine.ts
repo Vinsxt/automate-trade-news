@@ -30,8 +30,9 @@ function officialUrl(value?: string | null) {
 }
 
 export async function hybridSearch(input: SearchInput, db: Db, settings: {
-  index: string; namespace: string; semantic?: Semantic; freshnessDays?: number;
+  index: string; namespace: string; semantic?: Semantic; freshnessDays?: number; timings?: Record<string, number>;
 }) {
+  const processing = performance.now();
   const query = understandQuery(input.query);
   const requestedHs = input.hsCode ?? query.hsCode;
   const incompleteHs = !input.hsCode && /\.xx$/i.test(query.hsRaw ?? "");
@@ -41,20 +42,33 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
   const product = selectedHs && (!requestedHs || requestedHs.startsWith(selectedHs)) ? catalogProduct(selectedHs) : undefined;
   const lookupHs = requestedHs ?? product?.hsCode;
   const introQuestion = /^(?:bagaimana (?:cara )?memulai ekspor(?: dari indonesia)?|how (?:do i|to) start exporting(?: from indonesia)?)[?.]*$/.test(query.normalized);
-  const generalProcedure = !query.commodity && !lookupHs && !query.destination && (query.procedure === "PEB" || introQuestion);
-  const customsDocuments = query.intent === "required_documents" || /\bdokumen pelengkap pabean\b/.test(query.normalized);
+  const generalProcedure = !query.commodity && !lookupHs && !query.destination &&
+    (query.procedure === "PEB" || introQuestion || query.invoiceComparison);
+  const customsDocuments = query.intent === "required_documents" || query.invoiceComparison || /\bdokumen pelengkap pabean\b/.test(query.normalized);
   const productRequirement = /\b(?:bea keluar|dut(?:y|ies))\b/i.test(input.query) ? "duties"
     : /\b(?:izin|perizinan|persetujuan|permits?|licen[cs]\w+)\b/i.test(input.query) ? "licensing"
       : /\b(?:larangan|dilarang|pembatasan|restriction\w*|prohibited)\b/i.test(input.query) ? "restrictions"
-        : /\b(?:sertifikasi|sertifikat|certificat\w*|surveyor)\b/i.test(input.query) ? "certification"
+        : /\b(?:pemeriksaan|inspections?|surveyor)\b/i.test(input.query) ? "inspection"
+          : /\b(?:sertifikasi|sertifikat|certificat\w*|sni)\b/i.test(input.query) ? "certification"
           : /\b(?:dokumen|documents?)\b/i.test(input.query) ? "documents" : undefined;
   const options = validityOptions.parse({ mode: input.mode ?? (query.historical || input.asOf ? "historical" : "current"),
     asOf: input.asOf ?? query.asOf ?? undefined, freshnessDays: settings.freshnessDays });
   const warnings = ["official_sources_in_corpus_only"];
   if (incompleteHs) warnings.push("incomplete_hs_code");
   if ((!product && (input.product || input.productHs)) || (input.productCategory && input.productCategory !== product?.category)) warnings.push("product_context_unresolved");
-  if (query.destination) warnings.push("destination_country_rules_outside_scope");
+  if (query.destination || query.importRules) warnings.push("destination_country_rules_outside_scope");
   if (options.mode === "historical" && !input.asOf && !query.asOf) warnings.push("historical_date_unspecified");
+  const summary = {
+    query: input.query, normalizedQuery: query.normalized, intent: query.intent,
+    understood: { language: query.language, commodity: query.commodity, hsCode: lookupHs ?? null, hsInput: query.hsRaw,
+      law: query.law, article: query.article, procedure: query.procedure, origin: query.origin, destination: query.destination },
+    appliedFilters: input.filters, mode: options.mode, asOf: options.asOf,
+  };
+  if (settings.timings) settings.timings.query_processing = (settings.timings.query_processing ?? 0) + performance.now() - processing;
+  if (query.foreignImportOnly) {
+    return { ...summary, ...(lookupHs && { productCoverage: "insufficient_evidence", product: product ?? null, jurisdiction: "ID" }),
+      retrieval: "skipped", status: "insufficient_evidence", warnings, evidence: [] };
+  }
   const [lawType, lawNumber, lawYear] = query.law?.split(":") ?? [];
   const args: RegulationDatabase["public"]["Functions"]["search_regulation_chunks"]["Args"] = {
     terms: query.terms, law_type: lawType ?? null, law_number: lawNumber ?? null, law_year: lawYear ? Number(lawYear) : null,
@@ -154,6 +168,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
       (!productRequirement || productRequirement === row.requirement ||
         (productRequirement === "documents" && row.requirement === "certification")) ? row : undefined;
     const generalEvidence = general.has(chunk.id);
+    if (query.invoiceComparison && (!generalEvidence || chunk.article !== "12")) return [];
     if (incompleteHs && !generalEvidence) return [];
     if (lookupHs && !productEvidence && !generalEvidence && (!exactHs || row)) return [];
     if (!query.law && !query.article && !lookupHs && !(generalEvidence && introQuestion) &&
@@ -224,10 +239,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
   return {
     ...(lookupHs && { productCoverage: scoped ? "verified_evidence" : evidence.length ? "general_only" : "insufficient_evidence",
       product: product ?? null, jurisdiction: "ID" }),
-    query: input.query, normalizedQuery: query.normalized, intent: query.intent,
-    understood: { language: query.language, commodity: query.commodity, hsCode: lookupHs ?? null, hsInput: query.hsRaw,
-      law: query.law, article: query.article, procedure: query.procedure, origin: query.origin, destination: query.destination },
-    appliedFilters: input.filters, mode: options.mode, asOf: options.asOf,
+    ...summary,
     retrieval: semanticResult.available ? "hybrid" : "keyword",
     status: evidence.length ? "evidence" : "insufficient_evidence", warnings, evidence,
   };

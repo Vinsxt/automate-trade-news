@@ -1,10 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fuseRanks } from "./engine";
+import { fuseRanks, hybridSearch } from "./engine";
 import { searchInput, supportsQuery, understandQuery } from "./query";
 import { parseTariffLabel } from "../documents/product-evidence";
 import { inferProduct, productAliases, productTopics } from "../products";
 import { PRODUCTS } from "../../trade/cohort";
+
+test("accepts informal PEB phrasing and rejects unrelated company and export provisions", () => {
+  const obligation = "Barang yang akan diekspor wajib diberitahukan menggunakan Pemberitahuan Pabean Ekspor.";
+  assert.ok(supportsQuery(understandQuery("Apa itu PEB dan bagaimana prosesnya?"), obligation));
+  assert.equal(supportsQuery(understandQuery("Apakah ekspor batu bulan wajib PEB?"), obligation), false);
+  assert.equal(supportsQuery(understandQuery("Apakah saya perlu memiliki perusahaan untuk ekspor?"),
+    "Perusahaan di Kawasan Ekonomi Khusus wajib memasang papan nama."), false);
+  assert.equal(understandQuery("What are the import rules in Japan for green coffee?").foreignImportOnly, true);
+  assert.equal(understandQuery("What are the import rules in Japan and export rules in Indonesia?").foreignImportOnly, false);
+});
+
+test("foreign import-only questions abstain before calling the domestic corpus", async () => {
+  const input = searchInput.parse({ query: "What are the import rules in Japan for green coffee?", productHs: "090111" });
+  const db = {} as Parameters<typeof hybridSearch>[1];
+  const result = await hybridSearch(input, db, { index: "unused", namespace: "unused",
+    semantic: async () => assert.fail("foreign-only queries must not generate query embeddings") });
+  assert.equal(result.retrieval, "skipped");
+  assert.equal(result.status, "insufficient_evidence");
+  assert.deepEqual(result.evidence, []);
+});
 
 test("normalizes equivalent regulation references and preserves HS leading zeros", () => {
   for (const query of ["Permendag 23/2023", "Permendag No. 23 Tahun 2023", "Peraturan Menteri Perdagangan Nomor 23 Tahun 2023"]) {

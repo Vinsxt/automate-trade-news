@@ -102,6 +102,9 @@ and 10 evidence chunks. Responses contain component scores and citation
 locators. They omit Pinecone vector IDs, usage internals, and raw upstream
 errors. [Supabase full-text ranking](https://supabase.com/docs/guides/database/full-text-search)
 
+An import-only question outside the Indonesian export corpus returns
+`retrieval: "skipped"` with an insufficient-evidence status.
+
 ## Development HTTP verification
 
 On 5 December 2026, real localhost HTTP requests used the existing hosted

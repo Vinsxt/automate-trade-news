@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 import type { answerFromEvidence } from "@/lib/regulations/answers/answer";
 
-type Answer = ReturnType<typeof answerFromEvidence>;
+type Answer = ReturnType<typeof answerFromEvidence> & { canRetryGeneration?: boolean };
 const statusLabels: Record<Answer["evidenceStatus"], string> = {
   supported: "Supported by retrieved evidence", partial: "Partial evidence", insufficient: "Insufficient evidence",
   conflicting: "Conflicting official sources", requires_verification: "Verification needed",
@@ -33,7 +33,6 @@ const warningLabels: Record<string, string> = {
   commodity_evidence_missing: "The corpus lacks verified evidence specific to this commodity.",
   historical_date_unspecified: "No historical date was supplied.",
   semantic_search_unavailable: "The search used keyword matches.",
-  evidence_only: "This response shows official excerpts for review.",
 };
 
 type Product = { hsCode: string; name: string };
@@ -43,6 +42,7 @@ export function RegulationResearch({ product, products, development }: { product
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
+  const form = useRef<HTMLFormElement>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
   async function ask(event: FormEvent<HTMLFormElement>) {
@@ -78,9 +78,11 @@ export function RegulationResearch({ product, products, development }: { product
   }
 
   const sources = new Map(result?.citations.map((citation) => [citation.id, citation]));
+  const warningText = (warning: string) => warning === "product_specific_evidence_unavailable" && !result?.citations.length
+    ? "The corpus has no verified evidence for this product and question." : warningLabels[warning];
   return <>
     <search>
-      <form className="surface space-y-4 p-4 sm:p-6" action="/api/regulations/ask" method="post" onSubmit={ask}>
+      <form ref={form} className="surface space-y-4 p-4 sm:p-6" action="/api/regulations/ask" method="post" onSubmit={ask}>
         <div className="space-y-2">
           <label htmlFor="regulation-product-select" className="block font-semibold">Product (optional)</label>
           <select id="regulation-product-select" name="productHs" key={product?.hsCode} defaultValue={product?.hsCode ?? ""}
@@ -105,27 +107,34 @@ export function RegulationResearch({ product, products, development }: { product
       </form>
     </search>
     <p role="status" aria-live="polite" className={loading ? "text-sm text-secondary" : "sr-only"}>
-      {loading ? "Retrieving official sources and checking their status." : result ? statusLabels[result.evidenceStatus] : ""}
+      {loading ? "Retrieving official sources and checking their status." : result
+        ? `${statusLabels[result.evidenceStatus]}${result.generation === "evidence" && result.citations.length ? ". Official excerpts available." : ""}` : ""}
     </p>
     {error && <p role="alert" className="surface p-4">{error}</p>}
     {result && <section aria-labelledby="regulation-result" className="space-y-5">
       <div className="surface space-y-3 p-4 sm:p-6">
         <h2 id="regulation-result" className="section-title">{statusLabels[result.evidenceStatus]}</h2>
         <p>{result.answer}</p>
+        {result.generation === "evidence" && result.citations.length > 0 && <p className="text-sm font-semibold">Official excerpts</p>}
+        {result.missingInformation?.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-secondary">
+          {result.missingInformation.map((missing) => <li key={missing}>{missing}</li>)}
+        </ul>}
+        {result.canRetryGeneration &&
+          <Button type="button" variant="outline" onClick={() => form.current?.requestSubmit()}>Retry answer generation</Button>}
         <p className="text-sm text-secondary">
           {result.coverage.jurisdiction} · {result.mode === "historical" ? "Historical as of" : "Checked for"} <time dateTime={result.asOf}>{result.asOf}</time>
           {" · "}{result.coverage.latestRelevantVerification ? <>Latest verification <time dateTime={result.coverage.latestRelevantVerification}>{result.coverage.latestRelevantVerification}</time></> : "Verification date unavailable"}
         </p>
-        {result.warnings.some((warning) => warningLabels[warning]) &&
+        {result.warnings.some(warningText) &&
           <ul className="list-disc space-y-1 pl-5 text-sm text-secondary">
-            {result.warnings.flatMap((warning) => warningLabels[warning] ? [<li key={warning}>{warningLabels[warning]}</li>] : [])}
+            {result.warnings.flatMap((warning) => warningText(warning) ? [<li key={warning}>{warningText(warning)}</li>] : [])}
           </ul>}
       </div>
       {result.sections.map((section, index) => <article key={index} className="surface space-y-3 p-4 sm:p-6">
         <h3 className="section-title">{section.title}</h3>
         {section.content && <p>{section.content} {section.evidenceIds.map((id) =>
           <a key={id} className="ml-1 underline" href={`#regulation-source-${id}`}>[{id}]</a>)}</p>}
-        {section.evidenceIds.flatMap((id) => {
+        {!section.content && section.evidenceIds.flatMap((id) => {
           const source = sources.get(id);
           if (!source) return [];
           return [<div key={id} className="space-y-1">

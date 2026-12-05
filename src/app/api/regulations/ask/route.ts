@@ -35,13 +35,17 @@ export async function POST(request: Request) {
     try { payload = await boundedJson(request, signal); }
     catch { return failure(signal.aborted ? 408 : 400, "invalid_regulation_ask_body"); }
 
+    const processing = performance.now();
     const parsed = searchInput.safeParse(payload);
+    timings.query_processing = performance.now() - processing;
     const maxQuery = regulationAnswerSetting(process.env.REGULATION_ANSWER_QUERY_CHARS, 360, 20, 480);
     if (!parsed.success || parsed.data.query.length > maxQuery) return failure(400, "invalid_regulation_ask_parameters");
     const result = await researchRegulation(parsed.data, runtime, signal, timings);
     timings.total = performance.now() - started;
     const timingHeader = Object.entries(timings).map(([name, elapsed]) => `${name};dur=${elapsed.toFixed(1)}`).join(", ");
-    return Response.json({ ...result.answer, ...(development && { usage: result.usage, generationFailure: result.generationFailure }) }, {
+    return Response.json({ ...result.answer,
+      canRetryGeneration: Boolean(result.generationFailure && result.generationFailure !== "budget_unavailable"),
+      ...(development && { usage: result.usage, generationFailure: result.generationFailure }) }, {
       headers: { ...headers, ...(development && { "Server-Timing": timingHeader }) },
     });
   } catch { return failure(signal.aborted ? 504 : 503, "regulation_ask_unavailable"); }
