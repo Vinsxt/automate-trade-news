@@ -1,3 +1,5 @@
+import type { NextRequest } from "next/server";
+import { localGuestSession } from "@/lib/auth/guest-session";
 import { createClient } from "@supabase/supabase-js";
 import type { RegulationDatabase } from "@/lib/regulations/database.types";
 import { loadE5Counter } from "@/lib/regulations/documents/chunk";
@@ -32,28 +34,9 @@ export async function boundedJson(request: Request, signal?: AbortSignal) {
   } finally { signal?.removeEventListener("abort", cancel); stream.releaseLock(); }
 }
 
-function localRegulationAccess(request: Request): 403 | 503 | null {
-  const port = process.env.TRADE_LOCAL_DEV_PORT;
-  if (process.env.NODE_ENV !== "development" || !port || process.env.CI ||
-      process.env.VERCEL || process.env.VERCEL_ENV || process.env.CODESPACES) return 503;
-
-  // The launcher establishes the loopback listener. Request headers can only restrict access further.
-  const host = request.headers.get("host");
-  const allowedHosts = ["localhost", "127.0.0.1", "[::1]"].map((name) => port === "80" ? name : `${name}:${port}`);
-  if (!host || !allowedHosts.includes(host) || request.headers.get("sec-fetch-site") === "cross-site") return 403;
-  const origin = request.headers.get("origin");
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  const forwardedProto = request.headers.get("x-forwarded-proto");
-  if ((origin !== null && origin !== `http://${host}`) || request.headers.has("forwarded") ||
-      (forwardedHost !== null && forwardedHost !== host) || (forwardedProto !== null && forwardedProto !== "http") ||
-      (forwardedFor !== null && !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(forwardedFor))) return 403;
-  return null;
-}
-
-export function regulationSearchRuntime(request: Request, signal: AbortSignal, timings?: Record<string, number>) {
-  const denied = localRegulationAccess(request);
-  if (denied) return { denied };
+export function regulationSearchRuntime(request: NextRequest, signal: AbortSignal, timings?: Record<string, number>) {
+  const session = localGuestSession(request);
+  if (session.denied !== null) return session;
   const index = process.env.PINECONE_INDEX_NAME ?? "";
   const namespace = process.env.PINECONE_NAMESPACE ?? "";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -101,5 +84,5 @@ export function regulationSearchRuntime(request: Request, signal: AbortSignal, t
       } : undefined,
     });
   }
-  return { denied: null, db, search };
+  return { ...session, db, search };
 }

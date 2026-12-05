@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import type { NextRequest } from "next/server";
 import { regulationAnswerSetting, researchRegulation } from "@/lib/regulations/answers/research";
 import { searchInput } from "@/lib/regulations/hybrid/query";
 import { boundedJson, regulationSearchRuntime } from "@/lib/regulations/hybrid/runtime";
@@ -7,12 +9,14 @@ const headers = { "Cache-Control": "no-store" };
 const failure = (status: number, code: string, extra?: HeadersInit) =>
   Response.json({ error: { code } }, { status, headers: { ...headers, ...extra } });
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const started = performance.now();
   const timings: Record<string, number> = {};
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]);
   const runtime = regulationSearchRuntime(request, signal, timings);
+  if (runtime.denied === 401) return failure(401, "invalid_guest_session");
   if (runtime.denied !== null) return failure(runtime.denied, runtime.denied === 403 ? "regulation_ask_cross_origin" : "regulation_ask_not_configured");
+  if (runtime.cookie) (await cookies()).set(runtime.cookie);
   try {
     const admission = await runtime.db.rpc("admit_regulation_search");
     if (admission.error) return failure(503, "regulation_ask_unavailable");

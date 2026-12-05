@@ -32,7 +32,10 @@ Webpack.
 
 Use the [local research configuration](docs/regulations/hybrid.md#local-research)
 for Supabase and Pinecone, then open [localhost:3000/regulations](http://localhost:3000/regulations).
-The development server binds to loopback and the form opens without a key.
+The development server binds to loopback and assigns a signed seven-day guest
+session automatically. It uses a fresh signing key at each start unless you set
+a dedicated `GUEST_SESSION_SECRET` in `.env.local` to preserve local sessions
+across restarts. See [guest session operation](docs/regulations/hybrid.md#guest-sessions).
 Keep the development listener off public interfaces, reverse proxies, and
 tunnels. Regulation research APIs are disabled in production and hosted previews.
 

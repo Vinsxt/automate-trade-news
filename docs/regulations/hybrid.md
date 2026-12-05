@@ -67,6 +67,31 @@ errors. [Supabase full-text ranking](https://supabase.com/docs/guides/database/f
 An import-only question outside the Indonesian export corpus returns
 `retrieval: "skipped"` with an insufficient-evidence status.
 
+## Guest sessions
+
+The local landing and research pages issue a signed guest cookie automatically.
+A first local API request without a cookie also receives one. Reuse it on
+subsequent requests. The two endpoints verify signed identity before opening
+the research runtime and return HTTP 401 for a supplied invalid or expired
+cookie. Opening the local research page again replaces a rejected cookie.
+
+The cookie expires after seven days. Activity in its final day renews it with
+the same guest ID. Local HTTP uses a separate host-only cookie name. Production
+cookie configuration uses `__Host-trade-guest` with Secure, HttpOnly,
+SameSite=Lax, Path=/, and an explicit expiration. Production issuance stays
+closed until verified human access is implemented.
+
+Use a dedicated secret created from 32 cryptographically random bytes, encoded
+as 64 hex characters, for `GUEST_SESSION_SECRET`. Keep the value server-side.
+For planned rotation, set the new active secret and retain the old value as
+`GUEST_SESSION_PREVIOUS_SECRET` for up to seven days. Verified active visitors
+receive a cookie signed with the new secret and keep their guest ID. Remove the
+old value immediately for revocation. The local launcher supplies an ephemeral
+key when a persistent secret is absent.
+
+Guest IDs carry no permissions. Existing shared limits still apply if a visitor
+deletes cookies. IP and global admission limits are covered by Task 12.3.
+
 ## Development HTTP verification
 
 On 5 December 2026, real localhost HTTP requests used the existing hosted

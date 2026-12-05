@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { NextRequest } from "next/server";
 import { regulationSearchRuntime } from "./runtime";
 
 test("private research requires the loopback launcher, an allowed request, and the development namespace", () => {
   const original = process.env;
   const signal = new AbortController().signal;
   const runtime = (headers: HeadersInit = { host: "localhost:3000" }) =>
-    regulationSearchRuntime(new Request("http://localhost:3000/api/regulations/ask?development=true", { headers }), signal);
+    regulationSearchRuntime(new NextRequest("http://localhost:3000/api/regulations/ask?development=true", { headers }), signal);
   try {
     process.env = {
       NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
@@ -16,9 +17,14 @@ test("private research requires the loopback launcher, an allowed request, and t
     };
     assert.equal(runtime({ host: "localhost:3000", "x-node-env": "development", "x-trade-local-dev-port": "3000" }).denied, 503);
     process.env.TRADE_LOCAL_DEV_PORT = "3000";
+    assert.equal(runtime().denied, 503);
+    process.env.TRADE_LOCAL_GUEST_SECRET = "01".repeat(32);
 
     for (const host of ["localhost:3000", "127.0.0.1:3000", "[::1]:3000"]) {
-      assert.ok(runtime({ host, origin: `http://${host}` }).db);
+      const admitted = runtime({ host, origin: `http://${host}` });
+      assert.equal(admitted.denied, null);
+      assert.ok(admitted.db);
+      assert.ok(admitted.guest.guestId);
     }
     for (const headers of [
       { host: "preview.example.com" },

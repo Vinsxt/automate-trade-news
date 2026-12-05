@@ -9,7 +9,7 @@ product scope, schema semantics, or calculation definitions.
 - Use the existing Next.js App Router, TypeScript, React, Tailwind CSS, Recharts,
   lucide-react, and Zod stack. Vercel is the initial hosting target.
 - Use Supabase PostgreSQL with `@supabase/supabase-js` and SQL migrations in
-  `supabase/migrations/`. Use the Supabase SSR integration if cookie-aware auth is introduced.
+  `supabase/migrations/`. Use the Supabase SSR integration when Supabase Auth is introduced.
 - The public Next.js app reads published snapshots through a least-privilege reader.
   Validate selectors and keep ranking, detail, quality and explanations on one snapshot.
 - Restrict BPS access, privileged database writes and Gemini to the operator-run batch.
@@ -54,6 +54,8 @@ product scope, schema semantics, or calculation definitions.
   listener off public interfaces, reverse proxies, and tunnels. Both research
   APIs must fail closed outside this runtime until public research is authorized.
   Keep operator ingestion and its credentials separate from research access.
+  Guest sessions establish pseudonymous identity only. Verify signatures
+  before using guest IDs and keep production issuance gated on human verification.
 - Keep raw upstream errors, sensitive headers, and stack traces out of client responses
   and logs. Limit collection of personal information.
 - Prefer existing modules and dependencies. Validate external payloads, make small
