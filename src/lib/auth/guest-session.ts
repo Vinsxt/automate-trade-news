@@ -30,6 +30,9 @@ export function guestSessionConfiguration(localHttp = false) {
 
 type Configuration = NonNullable<ReturnType<typeof guestSessionConfiguration>>;
 const timestamp = () => Math.floor(Date.now() / 1000);
+export function newGuestSession(now = timestamp()): GuestSession {
+  return { guestId: randomBytes(16).toString("hex"), issuedAt: now, expiresAt: now + lifetime };
+}
 const sign = (name: string, payload: string, key: Buffer) =>
   createHmac("sha256", key).update(`${name}.${payload}`).digest("base64url");
 
@@ -72,7 +75,7 @@ export function localGuestSession(request: NextRequest, replaceInvalid = false, 
   const verified = value === undefined ? null : verifyGuestSession(value, config, now);
   if (!verified) {
     if (value !== undefined && !replaceInvalid) return { denied: 401 as const };
-    const guest = { guestId: randomBytes(16).toString("hex"), issuedAt: now, expiresAt: now + lifetime };
+    const guest = newGuestSession(now);
     return { denied: null, guest, cookie: guestSessionCookie(guest, config) };
   }
 

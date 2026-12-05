@@ -1,17 +1,23 @@
 import { localDevelopmentAccess } from "../local-development";
 
-export function allowsAiOrigin(request: Request) {
+export function publicAiOrigin() {
+  const configured = process.env.PUBLIC_AI_ORIGIN;
+  if (!configured) return null;
+  try {
+    const url = new URL(configured);
+    return url.protocol === "https:" && url.origin === configured ? url : null;
+  } catch { return null; }
+}
+
+export function allowsAiOrigin(request: Request, allowMissingOrigin = false) {
   const origin = request.headers.get("origin");
   if (request.headers.get("sec-fetch-site") === "cross-site") return false;
   if (localDevelopmentAccess(request) === null) return true;
   // Local browser and CLI traffic is handled by the loopback gate above.
   if (process.env.NODE_ENV === "production") {
-    const configured = process.env.PUBLIC_AI_ORIGIN;
-    if (!configured || !origin || origin !== configured) return false;
-    try {
-      const url = new URL(configured);
-      return url.protocol === "https:" && url.origin === configured && request.headers.get("host") === url.host;
-    } catch { return false; }
+    const configured = publicAiOrigin();
+    return Boolean(configured && request.headers.get("host") === configured.host &&
+      (origin === configured.origin || (origin === null && allowMissingOrigin)));
   }
   return !origin || origin === new URL(request.url).origin;
 }

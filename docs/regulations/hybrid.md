@@ -39,12 +39,13 @@ The launcher binds to IPv4 loopback by default. For IPv6 loopback use
 `npm run dev -- --hostname ::1` and open `http://[::1]:3000/regulations`.
 The form and both localhost research APIs work without a caller key. Keep the
 listener off public interfaces, reverse proxies, and tunnels. A cross-origin
-request returns HTTP 403. Requests outside the approved development runtime,
-including production and hosted previews, return HTTP 503. Existing quotas
+request returns HTTP 403. Hosted previews and unconfigured production return
+HTTP 503. Existing quotas
 still apply. Keyword search remains available during semantic outages.
 
-The Supabase `regulation_search` role is reserved for a future public research
-release. Its RLS policies restrict evidence to published, reviewed chunks in
+[Production research](../api-security.md#production-guest-verification) uses
+keyword retrieval with the Supabase `regulation_search` role. Its RLS policies
+restrict evidence to published, reviewed chunks in
 `indonesia-export-regulations-prod` and exclude Ditjen PP references. It has no
 corpus writes or access to private answers, usage counters, or vector caches.
 
@@ -76,11 +77,11 @@ subsequent requests. The two endpoints verify signed identity before opening
 the research runtime and return HTTP 401 for a supplied invalid or expired
 cookie. Opening the local research page again replaces a rejected cookie.
 
-The cookie expires after seven days. Activity in its final day renews it with
-the same guest ID. Local HTTP uses a separate host-only cookie name. Production
+Local cookies expire after seven days. Local activity in the final day renews
+the cookie with the same guest ID. Local HTTP uses a separate host-only cookie name. Production
 cookie configuration uses `__Host-trade-guest` with Secure, HttpOnly,
-SameSite=Lax, Path=/, and an explicit expiration. Production issuance stays
-closed until verified human access is implemented.
+SameSite=Lax, Path=/, and an explicit seven-day expiration. Production
+issuance and renewal after expiration require a successful Turnstile check.
 
 Use a dedicated secret created from 32 cryptographically random bytes, encoded
 as 64 hex characters, for `GUEST_SESSION_SECRET`. Keep the value server-side.

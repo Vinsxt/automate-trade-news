@@ -1,26 +1,28 @@
 import "server-only";
 
-import type { PublicProviderBudget } from "@/lib/ai/public-limits";
+import { publicRequestContext, type PublicProviderBudget } from "@/lib/ai/public-limits";
 import type { NextRequest } from "next/server";
 import { localGuestSession } from "@/lib/auth/guest-session";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { RegulationDatabase } from "@/lib/regulations/database.types";
 import { loadE5Counter } from "@/lib/regulations/documents/chunk";
 import { hybridSearch } from "@/lib/regulations/hybrid/engine";
 import type { SearchInput } from "@/lib/regulations/hybrid/query";
 import { openPinecone, vectorConfig } from "@/lib/regulations/vectors/pinecone";
 import { queryPublishedVectors } from "@/lib/regulations/vectors/search";
+import { createProductionRegulationClient } from "@/lib/supabase/public-ai";
 
 export function regulationSearchRuntime(request: NextRequest, signal: AbortSignal, timings?: Record<string, number>) {
   const started = performance.now();
-  const session = localGuestSession(request);
+  const production = process.env.NODE_ENV === "production";
+  const session = production ? publicRequestContext(request) : localGuestSession(request);
   if (timings) timings.guest_verify = performance.now() - started;
   if (session.denied !== null) return session;
   const index = process.env.PINECONE_INDEX_NAME ?? "";
-  const namespace = process.env.PINECONE_NAMESPACE ?? "";
+  const namespace = production ? "indonesia-export-regulations-prod" : process.env.PINECONE_NAMESPACE ?? "";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key || namespace !== "indonesia-export-regulations-dev") return { denied: 503 as const };
+  if (production ? !index : !url || !key || namespace !== "indonesia-export-regulations-dev") return { denied: 503 as const };
   const timedFetch: typeof fetch = async (input, init) => {
     const started = performance.now();
     try {
@@ -35,12 +37,20 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
       }
     }
   };
-  const db = createClient<RegulationDatabase>(url, key, {
-    auth: { autoRefreshToken: false, persistSession: false },
-    global: { fetch: timedFetch },
-  });
+  let db: SupabaseClient<RegulationDatabase>;
+  try {
+    if (production) {
+      db = createProductionRegulationClient(timedFetch);
+    } else {
+      if (!url || !key || !namespace) return { denied: 503 as const };
+      db = createClient<RegulationDatabase>(url, key, {
+        auth: { autoRefreshToken: false, persistSession: false },
+        global: { fetch: timedFetch },
+      });
+    }
+  } catch { return { denied: 503 as const }; }
   async function search(input: SearchInput, budget: PublicProviderBudget) {
-    const pineconeKey = process.env.REGULATION_SEARCH_PINECONE_KEY?.trim() || process.env.PINECONE_API_KEY;
+    const pineconeKey = production ? undefined : process.env.REGULATION_SEARCH_PINECONE_KEY?.trim() || process.env.PINECONE_API_KEY;
     const tokenizer = process.env.REGULATION_E5_TOKENIZER;
     const freshness = Number(process.env.REGULATION_STATUS_FRESHNESS_DAYS ?? 30);
     return hybridSearch(input, db, {
@@ -70,5 +80,6 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
       } : undefined,
     });
   }
-  return { ...session, db, search, cacheScope: ["local", index, namespace] };
+  const localSession = !("pool" in session) ? session : undefined;
+  return { denied: null, localSession, db, search, cacheScope: [index, namespace] };
 }

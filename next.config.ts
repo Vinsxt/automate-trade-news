@@ -3,10 +3,11 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 export default function nextConfig(phase: string): NextConfig {
   const dev = phase === PHASE_DEVELOPMENT_SERVER;
+  const challengeOrigin = "https://challenges.cloudflare.com";
   // Next's prerendered App Router shells need its inline bootstrap and Flight data.
   const policy = [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ` ${challengeOrigin}`}`,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
@@ -15,6 +16,7 @@ export default function nextConfig(phase: string): NextConfig {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
+    ...(!dev ? [`frame-src ${challengeOrigin}`] : []),
     "frame-ancestors 'none'",
   ].join("; ");
 

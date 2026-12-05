@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
   const timings: Record<string, number> = {};
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]);
   const runtime = regulationSearchRuntime(request, signal, timings);
-  if (runtime.denied === 401) return failure(401, "invalid_guest_session");
+  if (runtime.denied === 401) return failure(401, "code" in runtime ? String(runtime.code) : "invalid_guest_session");
   if (runtime.denied !== null) return failure(runtime.denied, runtime.denied === 403 ? "regulation_ask_cross_origin" : "regulation_ask_not_configured");
   return withPublicAi(request, async (budget) => {
     try {
@@ -31,5 +31,5 @@ export async function POST(request: NextRequest) {
         canRetryGeneration: Boolean(result.generationFailure && result.generationFailure !== "budget_unavailable"),
         usage: result.usage, generationFailure: result.generationFailure }, { headers });
     } catch { return failure(signal.aborted ? 504 : 503, "regulation_ask_unavailable"); }
-  }, runtime, timings);
+  }, runtime.localSession, timings);
 }

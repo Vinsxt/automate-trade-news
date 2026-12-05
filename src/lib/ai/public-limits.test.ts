@@ -107,6 +107,7 @@ test("loopback quota overrides do not become production quota arguments", async 
     VERCEL_ENV: "production", PUBLIC_AI_TRUST_VERCEL: "true", PUBLIC_AI_ORIGIN: "https://trade.example",
     PUBLIC_AI_IP_SECRET: "bb".repeat(32), GUEST_SESSION_SECRET: "cc".repeat(32),
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-reader-key",
+    TURNSTILE_SITE_KEY: "site_fixture_live", TURNSTILE_SECRET_KEY: "secret_fixture_live",
     PUBLIC_AI_SUPABASE_JWT: `header.${Buffer.from(JSON.stringify({ role: "public_ai_runtime", exp: 4_000_000_000 })).toString("base64url")}.signature`,
   };
   const now = Math.floor(Date.now() / 1000);

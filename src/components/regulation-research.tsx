@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { RegulationVerification } from "@/components/regulation-verification";
 import { Button } from "@/components/ui/button";
 import { readQuotaNotice } from "@/lib/ai/quota-notice";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
@@ -38,6 +39,17 @@ const warningLabels: Record<string, string> = {
 
 type Product = { hsCode: string; name: string };
 
+type Question = { query: string; productHs?: string };
+type DailyQuota = { remaining: number; resetAt: string };
+type SessionStatus = { state: "ready"; quota: DailyQuota } | { state: "verification_required"; siteKey: string } | { state: "unavailable" };
+const quotaStillApplies = (retryAt: number) => Date.now() < retryAt;
+const formatReset = (date: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
+const readSession = (signal: AbortSignal): Promise<SessionStatus> =>
+  fetch("/api/guest/session", { signal }).then((response) => response.json());
+const post = (body: object, signal: AbortSignal): RequestInit => ({
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+});
+
 export function RegulationResearch({ product, products }: { product?: Product; products: Product[] }) {
   const [result, setResult] = useState<Answer>();
   const [loading, setLoading] = useState(false);
@@ -45,16 +57,31 @@ export function RegulationResearch({ product, products }: { product?: Product; p
   const controller = useRef<AbortController | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const quota = useRef<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  const [dailyQuota, setDailyQuota] = useState<DailyQuota>();
+  const [challenge, setChallenge] = useState<{ siteKey: string; question: Question }>();
+  const startingStatus = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const initial = new AbortController();
+    startingStatus.current = initial;
+    void readSession(initial.signal).then((data) => {
+      if (!initial.signal.aborted && data.state === "ready") setDailyQuota(data.quota);
+    }).catch(() => {});
+    return () => { initial.abort(); controller.current?.abort(); };
+  }, []);
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (controller.current) return;
-    if (quota.current && Date.now() < quota.current.retryAt) { setError(quota.current.message); return; }
+    if (controller.current || challenge) return;
+    if (quota.current && quotaStillApplies(quota.current.retryAt)) { setError(quota.current.message); return; }
     const fields = new FormData(event.currentTarget);
     const query = String(fields.get("query") ?? "").trim();
     const productHs = String(fields.get("productHs") ?? "");
     if (query.length < 2) { setError("Enter a question with at least two characters."); return; }
+    startingStatus.current?.abort();
+    await submit({ query, ...(productHs && { productHs }) });
+  }
+
+  async function submit(question: Question, canVerify = true) {
     const pending = new AbortController();
     controller.current = pending;
     setLoading(true);
@@ -62,19 +89,61 @@ export function RegulationResearch({ product, products }: { product?: Product; p
     setError("");
     try {
       const answer = await withMinimumLoading(async () => {
-        const response = await fetch("/api/regulations/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query, ...(productHs && { productHs }) }), signal: pending.signal });
+        const response = await fetch("/api/regulations/ask", post(question, pending.signal));
+        const remaining = response.headers.get("X-Research-Remaining");
+        const resetAt = response.headers.get("X-Research-Reset");
+        if (remaining !== null && resetAt) setDailyQuota({ remaining: Number(remaining), resetAt });
         const limited = await readQuotaNotice(response);
         if (limited) { quota.current = limited; throw new Error(limited.message); }
+        if (response.status === 401 && canVerify) {
+          const session = await readSession(pending.signal);
+          if (session.state === "verification_required") return { siteKey: session.siteKey };
+          if (session.state === "ready") return { siteKey: null };
+        }
         if (!response.ok) throw new Error("Regulation search is temporarily unavailable. Try again.");
         return await response.json() as Answer;
       }, 2800, pending.signal);
-      setResult(answer);
+      if ("siteKey" in answer) {
+        if (answer.siteKey) setChallenge({ siteKey: answer.siteKey, question });
+        else {
+          await submit(question, false);
+        }
+      } else setResult(answer);
     } catch (cause) {
       if (!pending.signal.aborted) setError(cause instanceof Error ? cause.message : "Regulation search is temporarily unavailable. Try again.");
     } finally {
       controller.current = null;
       if (!pending.signal.aborted) setLoading(false);
+    }
+  }
+
+  async function verify(token: string) {
+    if (!challenge) return "Submit your question to start verification.";
+    const pending = new AbortController();
+    controller.current = pending;
+    try {
+      const response = await fetch("/api/guest/session", post({ token }, pending.signal));
+      pending.signal.throwIfAborted();
+      if (response.status === 429) {
+        const { error } = await response.json() as { error: { resetAt: string } };
+        const message = `Human verification is at capacity. Try again after ${formatReset(error.resetAt)}.`;
+        quota.current = { message, retryAt: Date.parse(error.resetAt) };
+        setChallenge(undefined);
+        setError(message);
+        return;
+      }
+      if (!response.ok) {
+        return response.status >= 500 ? "Human verification is temporarily unavailable. Try again."
+          : "Human verification couldn’t complete. Try again.";
+      }
+      const data = await response.json() as SessionStatus;
+      if (data.state !== "ready") return "Human verification is temporarily unavailable. Try again.";
+      pending.signal.throwIfAborted();
+      setDailyQuota(data.quota);
+      setChallenge(undefined);
+      await submit(challenge.question, false);
+    } finally {
+      if (controller.current === pending) controller.current = null;
     }
   }
 
@@ -86,7 +155,7 @@ export function RegulationResearch({ product, products }: { product?: Product; p
       <form ref={form} className="surface space-y-4 p-4 sm:p-6" action="/api/regulations/ask" method="post" onSubmit={ask}>
         <div className="space-y-2">
           <label htmlFor="regulation-product-select" className="block font-semibold">Product (optional)</label>
-          <select id="regulation-product-select" name="productHs" key={product?.hsCode} defaultValue={product?.hsCode ?? ""}
+          <select id="regulation-product-select" name="productHs" key={product?.hsCode} defaultValue={product?.hsCode ?? ""} disabled={Boolean(challenge)}
             className="min-h-12 w-full rounded-lg border border-line bg-background px-3 text-base focus-visible:ring-2 focus-visible:ring-ring">
             <option value="">General export research</option>
             {products.map((item) => <option key={item.hsCode} value={item.hsCode}>{item.name} · HS {item.hsCode}</option>)}
@@ -95,10 +164,21 @@ export function RegulationResearch({ product, products }: { product?: Product; p
         <div className="space-y-2">
           <label htmlFor="regulation-question" className="block font-semibold">Your export question</label>
           <textarea id="regulation-question" name="query" required minLength={2} maxLength={360} rows={3}
-            aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
+            readOnly={Boolean(challenge)} aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
           <p id="question-help" className="text-sm text-secondary">Include a product name, HS code, or regulation number if you know it.</p>
         </div>
-        <Button type="submit" size="lg" disabled={loading}>{loading ? "Checking sources…" : "Ask about regulations"}</Button>
+        {dailyQuota && <p className="text-sm text-secondary" role="status">
+          {dailyQuota.remaining} daily research {dailyQuota.remaining === 1 ? "request" : "requests"} remaining.
+          Resets <time dateTime={dailyQuota.resetAt}>{formatReset(dailyQuota.resetAt)}</time>.
+        </p>}
+        {challenge && <>
+          <RegulationVerification siteKey={challenge.siteKey} verify={verify} />
+          <Button type="button" variant="outline" onClick={() => {
+            controller.current?.abort();
+            setChallenge(undefined);
+          }}>Cancel verification</Button>
+        </>}
+        <Button type="submit" size="lg" disabled={loading || Boolean(challenge)}>{loading ? "Checking sources…" : "Ask about regulations"}</Button>
       </form>
     </search>
     <p role="status" aria-live="polite" className={loading ? "text-sm text-secondary" : "sr-only"}>

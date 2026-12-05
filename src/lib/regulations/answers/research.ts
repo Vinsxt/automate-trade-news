@@ -35,20 +35,24 @@ export async function researchRegulation(input: SearchInput, runtime: Extract<Re
   let deadline: AbortSignal | undefined;
   try {
     const output = setting(process.env.REGULATION_ANSWER_OUTPUT_TOKENS, 600, 128, 1500);
-    const key = digest(JSON.stringify([runtime.cacheScope, regulatoryPrompt, answerModel(), output, context, evidence]));
-    const cached = await runtime.db.rpc("read_regulation_answer", { key });
-    if (!cached.error && cached.data) {
-      try {
-        const validation = performance.now();
-        const chosen = validateSelection(cached.data, evidence, search.query);
-        timings.grounding = performance.now() - validation;
-        return { answer: answerFromEvidence(search, evidence, chosen, "cache") };
-      } catch { /* Revalidate current sources if the saved selection is invalid. */ }
+    const key = budget.pool === "local"
+      ? digest(JSON.stringify([["local", ...runtime.cacheScope], regulatoryPrompt, answerModel(), output, context, evidence]))
+      : null;
+    if (key) {
+      const cached = await runtime.db.rpc("read_regulation_answer", { key });
+      if (!cached.error && cached.data) {
+        try {
+          const validation = performance.now();
+          const chosen = validateSelection(cached.data, evidence, search.query);
+          timings.grounding = performance.now() - validation;
+          return { answer: answerFromEvidence(search, evidence, chosen, "cache") };
+        } catch { /* Revalidate current sources if the saved selection is invalid. */ }
+      }
+      const reservation = await runtime.db.rpc("reserve_regulation_answer", {
+        cap: setting(process.env.REGULATION_ANSWER_DAILY_CAP, 10, 1, 100),
+      });
+      if (reservation.error || !reservation.data) return { answer: fallback, generationFailure: "budget_unavailable" };
     }
-    const reservation = await runtime.db.rpc("reserve_regulation_answer", {
-      cap: setting(process.env.REGULATION_ANSWER_DAILY_CAP, 10, 1, 100),
-    });
-    if (reservation.error || !reservation.data) return { answer: fallback, generationFailure: "budget_unavailable" };
 
     started = performance.now();
     deadline = AbortSignal.timeout(12_000);
@@ -64,7 +68,7 @@ export async function researchRegulation(input: SearchInput, runtime: Extract<Re
       generationFailure = error instanceof ZodError || error instanceof SyntaxError ? "invalid_model_output" : "invalid_grounding";
     }
     timings.grounding = performance.now() - validation;
-    await runtime.db.rpc("finish_regulation_answer", {
+    if (key) await runtime.db.rpc("finish_regulation_answer", {
       key, selected: chosen ? JSON.stringify({ sections: chosen }) : null, prompt_tokens: result.input, completion_tokens: result.output,
     });
     return {

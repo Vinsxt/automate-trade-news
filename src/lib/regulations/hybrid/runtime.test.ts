@@ -24,7 +24,7 @@ test("private research requires the loopback launcher, an allowed request, and t
       const admitted = runtime({ host, origin: `http://${host}` });
       assert.equal(admitted.denied, null);
       assert.ok(admitted.db);
-      assert.ok(admitted.guest.guestId);
+      assert.ok(admitted.localSession?.guest.guestId);
     }
     for (const headers of [
       { host: "preview.example.com" },

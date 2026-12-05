@@ -4,10 +4,11 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { guestSessionConfiguration, localGuestSession, verifyGuestSession } from "../auth/guest-session";
+import { guestSessionCookie, localGuestSession, verifyGuestSession } from "../auth/guest-session";
 import { localDevelopmentAccess } from "../local-development";
 import { createPublicAiClient } from "../supabase/public-ai";
 import { allowsAiOrigin } from "../api/request";
+import { turnstileConfiguration } from "../auth/turnstile";
 
 const requestLimits = {
   guest_day: [5, 200], ip_hour: [20, 200], guest_minute: [2, 10],
@@ -53,6 +54,10 @@ export function networkAddress(value: string | null) {
   return groups.slice(0, 4).join(":") + "::/64";
 }
 
+export function dailyResearchLimit(pool: "local" | "production") {
+  return setting(pool === "local" ? "local_guest_day" : "guest_day", requestLimits.guest_day[pool === "local" ? 1 : 0]);
+}
+
 export function publicRequestContext(request: Request, verified?: ReturnType<typeof localGuestSession>) {
   const local = localDevelopmentAccess(request) === null;
   const enabled = process.env.PUBLIC_AI_ENABLED;
@@ -65,26 +70,38 @@ export function publicRequestContext(request: Request, verified?: ReturnType<typ
       ip: createHash("sha256").update("trade-local-loopback").digest("hex") };
   }
 
-  if (process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" ||
+  const production = productionGuestContext(cookieRequest);
+  if (production.denied !== null) return production;
+  if (!production.session) return { denied: 401 as const, code: "verification_required" };
+  const { config, session, ip } = production;
+  return { denied: null, pool: "production" as const, guest: session.guest.guestId, ip,
+    cookie: session.signedWithPrevious ? guestSessionCookie(session.guest, config.cookies) : undefined };
+}
+
+export function productionGuestContext(request: NextRequest, allowMissingOrigin = false) {
+  if (process.env.PUBLIC_AI_ENABLED !== "true" || process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" ||
       process.env.PUBLIC_AI_TRUST_VERCEL !== "true") return { denied: 503 as const, code: "public_ai_unavailable" };
 
-  if (!allowsAiOrigin(request)) return { denied: 403 as const, code: "public_ai_cross_origin" };
+  const config = turnstileConfiguration();
+  if (!config) return { denied: 503 as const, code: "public_ai_unavailable" };
+  if (!allowsAiOrigin(request, allowMissingOrigin)) return { denied: 403 as const, code: "public_ai_cross_origin" };
 
   // Only the platform-owned header is read, after explicit deployment opt-in.
   const ip = networkAddress(request.headers.get("x-vercel-forwarded-for"));
   const secret = process.env.PUBLIC_AI_IP_SECRET;
-  const config = guestSessionConfiguration();
-  if (!ip || !secret || !/^[0-9a-f]{64}$/i.test(secret) || secret.length !== 64 || !config) {
+  if (!ip || !secret || !/^[0-9a-f]{64}$/i.test(secret) || secret.length !== 64) {
     return { denied: 503 as const, code: "public_ai_unavailable" };
   }
-  const value = cookieRequest.cookies.get(config.name)?.value;
-  const session = value ? verifyGuestSession(value, config) : null;
-  if (!session) return { denied: 401 as const, code: "invalid_guest_session" };
-  return { denied: null, pool: "production" as const, guest: session.guest.guestId,
+  const value = request.cookies.get(config.cookies.name)?.value;
+  const session = value ? verifyGuestSession(value, config.cookies) : null;
+  return { denied: null, config, session,
     ip: createHmac("sha256", Buffer.from(secret, "hex")).update(ip).digest("hex") };
 }
 
-const decisionSchema = z.object({ reason: z.string().nullable(), reset_at: z.iso.datetime({ offset: true }).nullable() });
+export const researchQuotaSchema = z.object({ remaining: z.number().int().nonnegative(), resetAt: z.iso.datetime({ offset: true }) });
+export const decisionSchema = z.object({
+  reason: z.string().nullable(), reset_at: z.iso.datetime({ offset: true }).nullable(), quota: researchQuotaSchema.optional(),
+});
 
 class RateLimit extends Error {
   constructor(readonly reason: string, readonly reset: string | null) { super(reason); }
@@ -192,6 +209,10 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
       } finally {
         await release();
       }
+    }
+    if (decision.quota) {
+      response.headers.set("X-Research-Remaining", String(decision.quota.remaining));
+      response.headers.set("X-Research-Reset", decision.quota.resetAt);
     }
     if (timings) {
       recordDuration(timings, "gate_total", started);

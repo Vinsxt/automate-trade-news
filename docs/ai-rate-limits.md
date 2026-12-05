@@ -50,9 +50,9 @@ as IPv4. Shared-network visitors share the IP limit while retaining guest
 quotas. An independent `PUBLIC_AI_IP_SECRET` produces the stored pseudonyms.
 No raw addresses are written. Expired visitor rows are pruned on admission.
 
-The current regulation corpus remains private to localhost. Production guest
-issuance awaits human verification. Use `PUBLIC_AI_ENABLED=false` in any runtime
-to stop public provider activity without disabling trade statistics.
+Development evidence remains private to localhost. Production guest issuance
+requires [Turnstile verification](api-security.md#production-guest-verification).
+Use the environment kill switch to stop public provider activity without disabling trade statistics.
 
 ## Provider budgets
 

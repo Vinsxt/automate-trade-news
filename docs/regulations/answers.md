@@ -11,7 +11,9 @@ in response to a question.
 Use the [local research configuration](hybrid.md#local-research) and run
 `npm run dev`. Open `/regulations` on localhost. The form sends the question
 to its own server without an Authorization header. Database and provider
-credentials stay on the server. Production and hosted preview APIs are disabled.
+credentials stay on the server. [Production](../api-security.md#production-guest-verification)
+requires a verified guest cookie and uses the approved corpus. Hosted previews
+keep research disabled.
 
 Set `REGULATION_ANSWERS_ENABLED=true` with the existing `GEMINI_API_KEY`
 to enable generation. The page can return evidence-only answers before
@@ -24,7 +26,7 @@ and [structured output](https://ai.google.dev/gemini-api/docs/structured-output)
 
 | Server setting | Default |
 | --- | --- |
-| `REGULATION_ANSWER_DAILY_CAP` | 10 model calls per Pacific calendar day |
+| `REGULATION_ANSWER_DAILY_CAP` | 10 loopback model calls per Pacific calendar day |
 | `REGULATION_ANSWER_QUERY_CHARS` | 360 |
 | `REGULATION_ANSWER_EVIDENCE_LIMIT` | 6 whole evidence items |
 | `REGULATION_ANSWER_CONTEXT_TOKENS` | 6,500, budgeted conservatively using UTF-8 bytes as a proxy |
@@ -32,7 +34,7 @@ and [structured output](https://ai.google.dev/gemini-api/docs/structured-output)
 
 The shared search rate limit applies before retrieval. An independent
 reservation caps model calls. Supabase records reported input and output
-tokens. The cache stores validated selections by model, prompt, question
+tokens. The loopback cache stores validated selections by model, prompt, question
 hash and complete evidence for 24 hours. A bounded repair drops invalid
 sections and retains independently validated sections. If none qualify or
 Gemini is unavailable, the response falls back to official excerpts.

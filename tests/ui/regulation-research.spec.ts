@@ -113,3 +113,77 @@ test("capacity shows the reset and prevents another request before it", async ({
   await expect(alert).toBeVisible();
   expect(requests).toBe(1);
 });
+
+test("verification loads on demand, recovers from rejection, and resumes the selected product question", async ({ page }) => {
+  const viewport = page.viewportSize();
+  if (viewport && viewport.width < 400) await page.setViewportSize({ width: 320, height: viewport.height });
+  const question = { query: "What export documents are needed?", productHs: "090111" };
+  const resetAt = new Date(Date.now() + 3_600_000).toISOString();
+  let scriptLoads = 0;
+  let verifications = 0;
+  const questions: unknown[] = [];
+  await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit", (route) => {
+    scriptLoads++;
+    return route.fulfill({ contentType: "application/javascript", body: `
+      window.turnstile = {
+        render(container, options) {
+          const control = document.createElement("button");
+          control.type = "button";
+          control.dataset.fixture = "true";
+          control.dataset.widgetSize = options.size;
+          control.textContent = "Verify human";
+          control.addEventListener("click", () => options.callback("widget-token"));
+          container.append(control);
+          return "fixture-widget";
+        },
+        remove() { document.querySelector("button[data-fixture]")?.remove(); },
+      };
+    ` });
+  });
+  await page.route("**/api/guest/session", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { state: "verification_required", siteKey: "site_fixture_live" } });
+    }
+    expect(route.request().postDataJSON()).toEqual({ token: "widget-token" });
+    if (++verifications === 1) return route.fulfill({ status: 403, json: { error: { code: "verification_failed" } } });
+    return route.fulfill({ json: { state: "ready", quota: { remaining: 5, resetAt } } });
+  });
+  await page.route("**/api/regulations/ask", (route) => {
+    questions.push(route.request().postDataJSON());
+    if (questions.length === 1) return route.fulfill({ status: 401, json: { error: { code: "verification_required" } } });
+    if (questions.length === 3) return route.fulfill({
+      status: 429, headers: { "X-Research-Remaining": "0", "X-Research-Reset": resetAt },
+      json: { error: { code: "guest_day", resetAt } },
+    });
+    return route.fulfill({
+      headers: { "X-Research-Remaining": "4", "X-Research-Reset": resetAt },
+      json: { ...question, answer: "Check the official record.", evidenceStatus: "partial",
+        mode: "current", asOf: "2026-12-05", coverage, warnings: [], sections: [], citations: [] },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Regulations", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Export regulation research" })).toBeVisible();
+  expect(scriptLoads).toBe(0);
+  await page.getByRole("combobox", { name: "Product (optional)" }).selectOption(question.productHs);
+  await page.getByRole("textbox", { name: "Your export question" }).fill(question.query);
+  const ask = page.getByRole("button", { name: "Ask about regulations" });
+  await ask.click();
+  const verify = page.getByRole("button", { name: "Verify human" });
+  await expect(verify).toBeVisible();
+  await expect(verify).toHaveAttribute("data-widget-size", viewport && viewport.width < 400 ? "compact" : "flexible");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await verify.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("couldn’t complete");
+  await page.getByRole("button", { name: "Retry verification" }).click();
+  await verify.click();
+  await expect(page.getByText("Check the official record.")).toBeVisible();
+  await expect(page.getByText("4 daily research requests remaining.", { exact: false })).toBeVisible();
+  expect(questions).toEqual([question, question]);
+  expect(scriptLoads).toBe(1);
+  await ask.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Your research limit was reached.");
+  await expect(page.getByText("0 daily research requests remaining.", { exact: false })).toBeVisible();
+  await expect(page.locator(`time[datetime="${resetAt}"]`)).toBeVisible();
+  expect(verifications).toBe(2);
+});
