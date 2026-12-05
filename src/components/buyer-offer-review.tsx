@@ -2,6 +2,7 @@
 
 import { ChevronDown, Copy, Sparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { readQuotaNotice } from "@/lib/ai/quota-notice";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 import { buyerFollowUp, buyerIssueResponse, buyerQuestions, compareBuyerOffer, scanBuyerOffer, type OfferInputs } from "@/lib/export-plan/buyer-offer";
 import { savedBuyerTermsSchema, type CoffeePlan } from "@/lib/export-plan/coffee";
@@ -32,6 +33,7 @@ export function BuyerOfferReview({ plan, onApply }: {
   const [offer, setOffer] = useState<OfferInputs | null>(null);
   const [answer, setAnswer] = useState<{ key: string; result: Answer } | null>(null);
   const [loading, setLoading] = useState(false);
+  const quota = useRef<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
   const [notice, setNotice] = useState("");
   const [confirmedTiming, setConfirmedTiming] = useState<string | null>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -71,10 +73,13 @@ export function BuyerOfferReview({ plan, onApply }: {
     try {
       const response = await withMinimumLoading(async () => {
         try {
+          if (quota.current && Date.now() < quota.current.retryAt) { setNotice(quota.current.message); return fallback; }
           const reply = await fetch("/api/ai/buyer-offer", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ issues }), signal: controller.signal,
           });
+          const limited = await readQuotaNotice(reply);
+          if (limited) { quota.current = limited; setNotice(limited.message); return fallback; }
           const parsed = reply.ok ? buyerIssueResponse.safeParse(await reply.json()) : null;
           return parsed?.success && issues.includes(parsed.data.issue) ? parsed.data : fallback;
         } catch {

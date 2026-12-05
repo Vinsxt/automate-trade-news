@@ -9,8 +9,9 @@ to see monthly history or compare it with another destination.
 
 1. Install dependencies with `npm ci`.
 2. Copy `.env.example` to `.env.local`. Configure the Supabase URL and public
-   reader key for the app. Add `BPS_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` only
-   to the operator environment that runs the backfill.
+   reader key for the app. Keep `BPS_API_KEY` in the backfill operator
+   environment. Keep `SUPABASE_SERVICE_ROLE_KEY` server-side for operator jobs
+   and private localhost regulation research.
 3. Run `npm run dev` and open [localhost:3000](http://localhost:3000).
 
 ## Update the data
@@ -26,6 +27,21 @@ See the [operator runbook](docs/vertical-slice.md), [architecture](docs/architec
 Run `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` before
 releasing. Use `npm run build -- --webpack` where the local environment requires
 Webpack.
+
+## Local regulation research
+
+Use the [local research configuration](docs/regulations/hybrid.md#local-research)
+for Supabase and Pinecone, then open [localhost:3000/regulations](http://localhost:3000/regulations).
+The development server binds to loopback and assigns a signed seven-day guest
+session automatically. It uses a fresh signing key at each start unless you set
+a dedicated `GUEST_SESSION_SECRET` in `.env.local` to preserve local sessions
+across restarts. See [guest session operation](docs/regulations/hybrid.md#guest-sessions).
+Keep the development listener off public interfaces, reverse proxies, and
+tunnels. Local research needs no Turnstile setup. Hosted previews keep research
+closed. See [production verification setup](docs/api-security.md#production-guest-verification)
+for the opt-in production flow.
+See the [public AI usage policy](docs/ai-rate-limits.md) for quotas, provider budgets, and the kill switch.
+See the [API authorization inventory](docs/api-security.md) for backend roles and deployment requirements.
 
 ## Regulatory ingestion
 

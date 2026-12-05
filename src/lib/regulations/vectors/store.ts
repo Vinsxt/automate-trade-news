@@ -53,7 +53,7 @@ export function vectorMetadata(chunk: Chunk, doc: Doc, model: string, validity: 
   return { ...metadata, metadata_hash: hash };
 }
 
-export function destination(config: VectorConfig, provider: VectorProvider) {
+export function destination(config: VectorConfig, provider: Pick<VectorProvider, "indexKey">) {
   return { index_key: provider.indexKey, namespace: config.namespace, embedding_model: config.model };
 }
 
@@ -73,7 +73,7 @@ export function usageMeter(db: Db, config: VectorConfig, tokenLimit: number) {
   return { adjust, totals };
 }
 
-export async function readPublications(db: Db, config: VectorConfig, provider: VectorProvider) {
+export async function readPublications(db: Db, config: VectorConfig, provider: Pick<VectorProvider, "indexKey">) {
   return pages((offset) => db.from("regulation_vector_publications").select().match(destination(config, provider)).order("document_id").range(offset, offset + 199));
 }
 

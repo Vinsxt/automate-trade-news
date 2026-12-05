@@ -1,3 +1,5 @@
+import { generateWithBudget } from "../ai/public-gemini";
+import type { PublicProviderBudget } from "../ai/public-limits";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { BEGINNER_CHOICES } from "../trade/beginner-brief";
 import type { ExplanationModel, rankingEvidence } from "../trade/ranked-explanation";
@@ -10,10 +12,10 @@ export function createRankedGemini(apiKey: string) {
 }
 
 export async function selectRankedFindings(ai: GoogleGenAI, misses: ReturnType<typeof rankingEvidence>[], model: ExplanationModel,
-  mode: "ranked" | "beginner" | "coffee" | "coffee-comparison" = "ranked", shipment?: "sample" | "order" | "") {
+  mode: "ranked" | "beginner" | "coffee" | "coffee-comparison" = "ranked", shipment?: "sample" | "order" | "", budget?: PublicProviderBudget) {
   const coffee = mode === "coffee" || mode === "coffee-comparison";
   // Send transformed signals only. Exact values, product, market and release IDs stay local.
-  const response = await ai.models.generateContent({
+  const response = await generateWithBudget(ai, {
     model,
     contents: JSON.stringify(misses.map((row, slot) => ({
       slot, evidence: row.findings.map(({ id, signal }) => ({ id, signal })),
@@ -38,6 +40,6 @@ export async function selectRankedFindings(ai: GoogleGenAI, misses: ReturnType<t
         }, required: ["slot", "findings"] },
       },
     },
-  });
+  }, budget);
   return response.text ?? "";
 }

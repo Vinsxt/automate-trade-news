@@ -2,6 +2,7 @@
 
 import { ChevronDown, Copy, Sparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { readQuotaNotice } from "@/lib/ai/quota-notice";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 import { datesIn, oneCandidate, termsIn, tradeTerms, type TradeTerm } from "@/lib/export-plan/delivery-terms";
 import {
@@ -25,6 +26,7 @@ export function FreightQuoteReview({ applied, hasManualCosts, onApply }: {
   const [review, setReview] = useState<Review | null>(null);
   const [confirmations, setConfirmations] = useState<Record<number, ChargeConfirmation>>({});
   const [loading, setLoading] = useState(false);
+  const quota = useRef<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
   const [notice, setNotice] = useState("");
   const [otherCostsConfirmed, setOtherCostsConfirmed] = useState(false);
   const [tradeTerm, setTradeTerm] = useState<TradeTerm | "">("");
@@ -48,10 +50,13 @@ export function FreightQuoteReview({ applied, hasManualCosts, onApply }: {
     try {
       const result = await withMinimumLoading(async () => {
         try {
+          if (quota.current && Date.now() < quota.current.retryAt) { setNotice(quota.current.message); return fallback; }
           const response = await fetch("/api/ai/freight-quote", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ signals: scanned.signals }), signal: controller.signal,
           });
+          const limited = await readQuotaNotice(response);
+          if (limited) { quota.current = limited; setNotice(limited.message); return fallback; }
           return response.ok ? quoteReviewResponseSchema.parse(await response.json()) : fallback;
         } catch {
           return fallback;

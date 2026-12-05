@@ -1,48 +1,35 @@
+import { readApiJson } from "@/lib/api/request";
+import { withPublicAi } from "@/lib/ai/public-limits";
+import type { NextRequest } from "next/server";
 import { regulationAnswerSetting, researchRegulation } from "@/lib/regulations/answers/research";
-import { searchInput } from "@/lib/regulations/hybrid/query";
-import { boundedJson, regulationDevelopmentEnabled, regulationSearchAuthorized, regulationSearchRuntime } from "@/lib/regulations/hybrid/runtime";
+import { researchInput } from "@/lib/regulations/hybrid/query";
+import { regulationSearchRuntime } from "@/lib/regulations/hybrid/runtime";
 
 export const maxDuration = 30;
 const headers = { "Cache-Control": "no-store" };
-const failure = (status: number, code: string, extra?: HeadersInit) =>
-  Response.json({ error: { code } }, { status, headers: { ...headers, ...extra } });
+const failure = (status: number, code: string) =>
+  Response.json({ error: { code } }, { status, headers });
 
-export async function POST(request: Request) {
-  const development = regulationDevelopmentEnabled();
-  const origin = request.headers.get("origin");
-  const requestUrl = new URL(request.url);
-  const host = request.headers.get("host") ?? "";
-  // Next dev can canonicalize a loopback request URL to localhost.
-  const sameLoopbackOrigin = development && /^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(host) &&
-    origin === `${requestUrl.protocol}//${host}`;
-  if (request.headers.get("sec-fetch-site") === "cross-site" || (origin && origin !== requestUrl.origin && !sameLoopbackOrigin)) {
-    return failure(403, "regulation_ask_cross_origin");
-  }
-  const accessKey = process.env.REGULATION_SEARCH_ACCESS_KEY;
-  if (development && (!accessKey || !regulationSearchAuthorized(request, accessKey))) {
-    return failure(401, "regulation_ask_unauthorized");
-  }
-  const started = performance.now();
+export async function POST(request: NextRequest) {
   const timings: Record<string, number> = {};
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]);
-  const runtime = regulationSearchRuntime(signal, development, development ? timings : undefined);
-  if (!runtime) return failure(503, "regulation_ask_not_configured");
-  try {
-    const admission = await runtime.db.rpc("admit_regulation_search");
-    if (admission.error) return failure(503, "regulation_ask_unavailable");
-    if (!admission.data) return failure(429, "regulation_ask_rate_limited", { "Retry-After": "60" });
-    let payload: unknown;
-    try { payload = await boundedJson(request, signal); }
-    catch { return failure(signal.aborted ? 408 : 400, "invalid_regulation_ask_body"); }
-
-    const parsed = searchInput.safeParse(payload);
-    const maxQuery = regulationAnswerSetting(process.env.REGULATION_ANSWER_QUERY_CHARS, 360, 20, 480);
-    if (!parsed.success || parsed.data.query.length > maxQuery) return failure(400, "invalid_regulation_ask_parameters");
-    const result = await researchRegulation(parsed.data, runtime, signal, timings);
-    timings.total = performance.now() - started;
-    const timingHeader = Object.entries(timings).map(([name, elapsed]) => `${name};dur=${elapsed.toFixed(1)}`).join(", ");
-    return Response.json({ ...result.answer, ...(development && { usage: result.usage, generationFailure: result.generationFailure }) }, {
-      headers: { ...headers, ...(development && { "Server-Timing": timingHeader }) },
-    });
-  } catch { return failure(signal.aborted ? 504 : 503, "regulation_ask_unavailable"); }
+  const runtime = regulationSearchRuntime(request, signal, timings);
+  if (runtime.denied === 401) return failure(401, "code" in runtime ? String(runtime.code) : "invalid_guest_session");
+  if (runtime.denied !== null) return failure(runtime.denied, runtime.denied === 403 ? "regulation_ask_cross_origin" : "regulation_ask_not_configured");
+  return withPublicAi(request, async (budget) => {
+    try {
+      if (request.nextUrl.search) return failure(400, "invalid_regulation_ask_parameters");
+      const payload = await readApiJson(request, signal);
+      if (payload.status) return failure(payload.status, payload.status === 413 ? "request_body_too_large" : "invalid_regulation_ask_body");
+      const processing = performance.now();
+      const parsed = researchInput.safeParse(payload.body);
+      timings.query_processing = performance.now() - processing;
+      const maxQuery = regulationAnswerSetting(process.env.REGULATION_ANSWER_QUERY_CHARS, 360, 20, 480);
+      if (!parsed.success || parsed.data.query.length > maxQuery) return failure(400, "invalid_regulation_ask_parameters");
+      const result = await researchRegulation(parsed.data, runtime, signal, timings, budget);
+      return Response.json({ ...result.answer,
+        canRetryGeneration: Boolean(result.generationFailure && result.generationFailure !== "budget_unavailable"),
+        usage: result.usage, generationFailure: result.generationFailure }, { headers });
+    } catch { return failure(signal.aborted ? 504 : 503, "regulation_ask_unavailable"); }
+  }, runtime.localSession, timings);
 }

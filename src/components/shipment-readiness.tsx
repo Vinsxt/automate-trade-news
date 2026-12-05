@@ -2,6 +2,7 @@
 
 import { ArrowRight, ChevronDown, Copy, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { readQuotaNotice } from "@/lib/ai/quota-notice";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 import type { CoffeePlan } from "@/lib/export-plan/coffee";
 import { MAX_PLAN_MONEY } from "@/lib/export-plan/freight-quote";
@@ -39,6 +40,7 @@ export function ShipmentReadiness({ plan, onCashAvailable }: { plan: CoffeePlan;
   const active = useRef<AbortController | null>(null);
   const [answer, setAnswer] = useState<{ key: string; result: Answer } | null>(null);
   const [loading, setLoading] = useState(false);
+  const quota = useRef<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
   const [notice, setNotice] = useState("");
   useEffect(() => () => active.current?.abort(), []);
 
@@ -65,10 +67,13 @@ export function ShipmentReadiness({ plan, onCashAvailable }: { plan: CoffeePlan;
     try {
       const response = await withMinimumLoading(async () => {
         try {
+          if (quota.current && Date.now() < quota.current.retryAt) { setNotice(quota.current.message); return fallback; }
           const reply = await fetch("/api/ai/shipment-readiness", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ issues: check.issues }), signal: controller.signal,
           });
+          const limited = await readQuotaNotice(reply);
+          if (limited) { quota.current = limited; setNotice(limited.message); return fallback; }
           const parsed = reply.ok ? readinessResponse.safeParse(await reply.json()) : null;
           return parsed?.success && check.issues.includes(parsed.data.issue) ? parsed.data : fallback;
         } catch {

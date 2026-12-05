@@ -1,3 +1,5 @@
+import { generateWithBudget } from "../../ai/public-gemini";
+import type { PublicProviderBudget } from "../../ai/public-limits";
 import { ThinkingLevel } from "@google/genai";
 import { createRankedGemini } from "../../gemini/ranked";
 import { EXPLANATION_MODEL, EXPLANATION_MODELS } from "../../trade/ranked-explanation";
@@ -7,8 +9,8 @@ export const answerModel = () => EXPLANATION_MODELS.find((model) => model === pr
 
 export async function selectRegulationEvidence(apiKey: string, research: { question: string; mode: string; asOf: string;
   product: { hsCode: string; name: string } | null; coverage?: string }, evidence: ReturnType<typeof buildEvidence>,
-  maxOutputTokens: number, abortSignal: AbortSignal) {
-  const result = await createRankedGemini(apiKey).models.generateContent({
+  maxOutputTokens: number, abortSignal: AbortSignal, budget: PublicProviderBudget) {
+  const result = await generateWithBudget(createRankedGemini(apiKey), {
     model: answerModel(), contents: JSON.stringify({ ...research, evidence }),
     config: { abortSignal, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, maxOutputTokens,
       systemInstruction: regulatoryPrompt, responseMimeType: "application/json",
@@ -19,7 +21,7 @@ export async function selectRegulationEvidence(apiKey: string, research: { quest
         required: ["kind", "evidenceIds", "takeaway"],
       } } }, required: ["sections"] },
     },
-  });
+  }, budget);
   return { text: result.text ?? "", input: result.usageMetadata?.promptTokenCount ?? 0,
     output: (result.usageMetadata?.candidatesTokenCount ?? 0) + (result.usageMetadata?.thoughtsTokenCount ?? 0) };
 }
