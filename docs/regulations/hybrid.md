@@ -24,66 +24,31 @@ when their text or affected articles are relevant. The corpus covers
 Indonesian export requirements. Destination-country rules remain outside
 scope.
 
-## Operator setup
+## Local research
 
-Apply the regulation migrations to the intended Supabase project. The route
-uses a server-side `REGULATION_SEARCH_SUPABASE_JWT` whose role claim is
-`regulation_search`, signed by the project's trusted signer. Issue and rotate
-a short-lived token using your project's signing workflow. Keep the token
-on the search server. This role can read the regulatory corpus and invoke
-bounded quota functions. It has no permission to mutate corpus records or
-read the vector cache. Restricted RLS policies also exclude Ditjen PP
-references, their dependent records, and the private vector namespace.
+Apply the regulation migrations to the intended Supabase project. Supply the
+server-only `SUPABASE_SERVICE_ROLE_KEY` and the existing
+`PINECONE_NAMESPACE=indonesia-export-regulations-dev`, index, Starter plan,
+and pinned tokenizer settings from the [vector runbook](vectors.md). Local
+research uses the operator `PINECONE_API_KEY` by default. You can supply
+`REGULATION_SEARCH_PINECONE_KEY` with index describe, model lookup, inference,
+and vector query permissions where the plan supports it.
 
-Set `REGULATION_SEARCH_ACCESS_KEY` to 32 cryptographically random bytes
-encoded as hex. Keep separate values in local `.env.local` and the deployed
-server's secret store. Give each environment's key to its trusted callers.
-Requests authenticate with `Authorization: Bearer <key>`.
-The route enforces one shared 30-request-per-minute limit in PostgreSQL.
-The deadline for upstream calls is 11 seconds. Do not attach the access key,
-JWT, or Pinecone credential to a browser bundle.
+Run `npm run dev` and open [localhost:3000/regulations](http://localhost:3000/regulations).
+The launcher binds to IPv4 loopback by default. For IPv6 loopback use
+`npm run dev -- --hostname ::1` and open `http://[::1]:3000/regulations`.
+The form and both localhost research APIs work without a caller key. Keep the
+listener off public interfaces, reverse proxies, and tunnels. A cross-origin
+request returns HTTP 403. Hosted previews and unconfigured production return
+HTTP 503. Existing quotas
+still apply. Keyword search remains available during semantic outages.
 
-To enable semantic search, configure a separate server-side Pinecone key as
-`REGULATION_SEARCH_PINECONE_KEY`, plus the index, namespace, Starter plan,
-and pinned tokenizer settings from the [vector runbook](vectors.md).
-The key needs index describe, model lookup, standalone inference, and vector
-query permissions. Pinecone currently offers only All permissions to
-Starter and Builder projects. Leave the route key blank when a scoped
-key is unavailable to run keyword-only search. Keep the ingestion key
-in the operator environment. [Pinecone API key permissions](https://docs.pinecone.io/admin/projects/manage-api-keys)
-
-To issue the Supabase token, use a project administrator's existing trusted
-signing workflow. Set the JWT's `role` to `regulation_search` and use a short
-expiration. Put the signed token in local `.env.local` or the deployed
-server's secret store and keep the signing key with the signer. Supabase's
-publishable or legacy anon key provides the gateway API key.
-[Supabase JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys)
-
-Keyword search remains available during semantic outages. A missing route
-configuration produces HTTP 503 with `regulation_search_not_configured`.
-With a configured route, a missing or wrong bearer token returns HTTP 401.
-An unavailable authoritative database produces an error. An empty result
-is labeled `insufficient_evidence`.
-
-### Private development search
-
-Run the development server on loopback with the existing operator environment.
-This environment supplies the index, `PINECONE_NAMESPACE=indonesia-export-regulations-dev`,
-the Starter plan, and the pinned E5 tokenizer path. The route reuses the
-server-only `SUPABASE_SERVICE_ROLE_KEY` and falls back to the existing
-`PINECONE_API_KEY` when no dedicated search key is configured. Use the same
-`REGULATION_SEARCH_ACCESS_KEY` authentication and keep the bearer in a trusted
-server-side client.
-
-```sh
-REGULATION_SEARCH_DEVELOPMENT=true npm run dev -- --hostname 127.0.0.1
-```
-
-This flag applies under `next dev` with the development namespace. Both
-search and the [development answer route](answers.md) require the existing
-bearer key when using private evidence. Public requests in production
-continue to use the restricted role. The development routes use the
-existing rate and inference quota controls.
+[Production research](../api-security.md#production-guest-verification) uses
+keyword retrieval as a temporary fallback with the Supabase `regulation_search`
+role. See the [production hybrid requirements](../api-security.md#production-hybrid-retrieval).
+The role's RLS policies restrict evidence to published, reviewed chunks in
+`indonesia-export-regulations-prod` and exclude Ditjen PP references. It has no
+corpus writes or access to private answers, usage counters, or vector caches.
 
 Example request body
 
@@ -97,10 +62,38 @@ general export provisions from verified national tariff-line evidence and
 reports gaps for the selected product. Optional arguments also include
 `mode` (`current` or `historical`), `asOf`
 (ISO calendar date), `rrfK` (10–100), and `filters` containing `category`
-or `year`. Bounds are 480 query characters, 60 candidates per channel,
-and 10 evidence chunks. Responses contain component scores and citation
+or `year`. Bounds are 480 query characters for search and a lower configured cap for answers.
+The HTTP API uses server-defined candidate and evidence limits. Responses contain component scores and citation
 locators. They omit Pinecone vector IDs, usage internals, and raw upstream
 errors. [Supabase full-text ranking](https://supabase.com/docs/guides/database/full-text-search)
+
+An import-only question outside the Indonesian export corpus returns
+`retrieval: "skipped"` with an insufficient-evidence status.
+
+## Guest sessions
+
+The local landing and research pages issue a signed guest cookie automatically.
+A first local API request without a cookie also receives one. Reuse it on
+subsequent requests. The two endpoints verify signed identity before opening
+the research runtime and return HTTP 401 for a supplied invalid or expired
+cookie. Opening the local research page again replaces a rejected cookie.
+
+Local cookies expire after seven days. Local activity in the final day renews
+the cookie with the same guest ID. Local HTTP uses a separate host-only cookie name. Production
+cookie configuration uses `__Host-trade-guest` with Secure, HttpOnly,
+SameSite=Lax, Path=/, and an explicit seven-day expiration. Production
+issuance and renewal after expiration require a successful Turnstile check.
+
+Use a dedicated secret created from 32 cryptographically random bytes, encoded
+as 64 hex characters, for `GUEST_SESSION_SECRET`. Keep the value server-side.
+For planned rotation, set the new active secret and retain the old value as
+`GUEST_SESSION_PREVIOUS_SECRET` for up to seven days. Verified active visitors
+receive a cookie signed with the new secret and keep their guest ID. Remove the
+old value immediately for revocation. The local launcher supplies an ephemeral
+key when a persistent secret is absent.
+
+Guest IDs carry no permissions. Shared IP and global limits still apply if a
+visitor deletes cookies. See the [public AI usage policy](../ai-rate-limits.md).
 
 ## Development HTTP verification
 
@@ -123,9 +116,8 @@ used hybrid retrieval. The dated request used PostgreSQL.
 
 Verified 26 distinct HTTP excerpts against the hosted Supabase chunk text,
 document IDs and page references. Checked 19 semantic hits against their
-published Pinecone vector IDs, chunk metadata and checkpoint hashes. Missing or
-wrong bearer tokens returned HTTP 401. An unknown request field returned
-HTTP 400. In local production mode the opt-in remained inactive. The hosted
+published Pinecone vector IDs, chunk metadata and checkpoint hashes. An unknown request field returned
+HTTP 400. The hosted
 `regulation_search` role saw zero Ditjen PP references, reviewed excerpts
 and development publications.
 

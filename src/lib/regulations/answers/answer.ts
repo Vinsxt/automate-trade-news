@@ -21,7 +21,7 @@ const scopes = {
   requirements: /\b(?:wajib|syarat|persyaratan|ketentuan|requirements?)\b/i,
   documents: /\b(?:dokumen|surat|sertifikat|peb|invoice|documents?)\b/i,
   licensing: /\b(?:izin|perizinan|persetujuan ekspor|licen[cs]e|permit)\b/i,
-  procedure: /\b(?:prosedur|tata cara|pengajuan|mengajukan|disampaikan|penyampaian|langkah|procedure)\b/i,
+  procedure: /\b(?:prosedur|tata cara|pengajuan|mengajukan|disampaikan|penyampaian|langkah|procedure|pemberitahuan pabean ekspor)\b/i,
   commodity: /\b(?:hs|komoditas|barang|commodity)\b/i,
   exceptions: /\b(?:kecuali|pengecualian|dikecualikan|dilarang|pembatasan|larangan|except)\b/i,
   regulations: /[\s\S]/,
@@ -145,10 +145,25 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   const conflict = search.evidence.some((item) => item.warnings.includes("conflicting_official_metadata"));
   const unverified = evidence.some((item) => item.binding && !item.current) && search.mode === "current";
   const warnings = [...new Set([...search.warnings, ...evidence.flatMap((item) => item.warnings),
-    ...(specific && !scoped ? ["commodity_evidence_missing"] : []), ...(!chosen && evidence.length ? ["evidence_only"] : [])])];
+    ...(specific && !scoped && !understood.foreignImportOnly ? ["commodity_evidence_missing"] : []),
+    ...(!chosen && evidence.length ? ["evidence_only"] : [])])];
+  const missingInformation = specific && !scoped && !understood.foreignImportOnly
+    ? [lang === "en" ? "Verified product-specific requirements for this question."
+      : "Ketentuan khusus produk yang terverifikasi untuk pertanyaan ini."] : [];
+  if (understood.invoiceComparison) missingInformation.push(lang === "en"
+    ? "The cited clause lists both documents separately. The corpus does not define the difference between them."
+    : "Pasal yang dirujuk mencantumkan keduanya secara terpisah. Kumpulan sumber ini belum menjelaskan perbedaannya.");
+  if (understood.companyEligibility && !evidence.length) missingInformation.push(lang === "en"
+    ? "The available sources do not establish whether your export activity requires a company."
+    : "Sumber yang tersedia belum menetapkan apakah kegiatan ekspor Anda memerlukan perusahaan.");
+  if (search.mode === "current" && /\b(?:tarif|rates?)\b/.test(understood.normalized) &&
+    evidence.some((item) => item.productEvidence?.requirement === "duties")) {
+    missingInformation.push(lang === "en" ? "A verified current rate for the exact tariff line and shipment date."
+      : "Tarif terkini yang terverifikasi untuk pos tarif dan tanggal pengiriman.");
+  }
   const selected = chosen?.flatMap((group) => group.evidenceIds).map((id) => evidence.find((item) => item.id === id));
   const bindingSelected = selected?.some((item) => item?.binding && (search.mode === "historical" || item.current));
-  const evidenceStatus = !evidence.length ? "insufficient" : conflict ? "conflicting" : specific && !scoped ? "partial" :
+  const evidenceStatus = !evidence.length ? "insufficient" : conflict ? "conflicting" : (specific && !scoped) || understood.invoiceComparison ? "partial" :
     unverified || !evidence.some((item) => item.binding) ? "requires_verification" : bindingSelected ? "supported" : "partial";
   const message = {
     en: { insufficient: "The available sources are insufficient to answer this question.",
@@ -175,8 +190,7 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   return {
     query: search.query, answer, evidenceStatus, mode: search.mode, asOf: search.asOf, warnings,
     generation, retrieval: search.retrieval,
-    missingInformation: specific && !scoped ? [lang === "en" ? "Verified product-specific requirements for this question."
-      : "Ketentuan khusus produk yang terverifikasi untuk pertanyaan ini."] : [],
+    missingInformation,
     sections: (chosen ? groups : (evidence.length ? [{ kind: "regulations" as const, evidenceIds: evidence.map((item) => item.id) }] : []))
       .map((group) => ({ title: labels[lang][group.kind], evidenceIds: group.evidenceIds,
         content: "takeaway" in group ? group.takeaway : undefined })),

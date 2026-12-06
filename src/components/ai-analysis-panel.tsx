@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
 import type { CoffeeAnalysisView } from "@/lib/ai/coffee-analysis";
+import { readQuotaNotice } from "@/lib/ai/quota-notice";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 
 export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2800, comparison = false }: {
@@ -12,6 +13,7 @@ export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2800, c
   comparison?: boolean;
 }) {
   const panelId = useId();
+  const [quota, setQuota] = useState<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
   const active = useRef<AbortController | null>(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -28,13 +30,16 @@ export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2800, c
       return;
     }
     setOpen(true);
-    if (analysis) return;
+    if (analysis && (!quota || Date.now() < quota.retryAt)) return;
+    setQuota(null);
     const controller = new AbortController();
     active.current = controller;
     setLoading(true);
     try {
       const result = await withMinimumLoading(async () => {
         const response = await fetch(endpoint, { method: "POST", signal: controller.signal, cache: "no-store" });
+        const limited = await readQuotaNotice(response);
+        if (limited) setQuota(limited);
         if (!response.ok) throw new Error("Analysis unavailable");
         return await response.json() as CoffeeAnalysisView;
       }, minimumLoadingMs, controller.signal);
@@ -62,6 +67,7 @@ export function AiAnalysisPanel({ endpoint, fallback, minimumLoadingMs = 2800, c
         {loading ? <><span aria-hidden="true" className="ai-spinner" />Preparing AI insights…</>
           : analysis ? (comparison ? "Comparison ready." : "Outlook ready.") : ""}
       </p>
+      {quota && <p role="status" className="px-4 pt-3 text-sm text-secondary">{quota.message}</p>}
       {analysis && <div className="space-y-4 p-4 text-sm leading-relaxed">
         {analysis.state === "outdated" && <p className="text-xs font-semibold text-muted">Outdated analysis</p>}
         {analysis.state === "data" && <p className="text-xs font-semibold text-muted">{comparison ? "Data-based comparison" : "Data-based outlook"}</p>}

@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { catalogProduct, hasProduct } from "@/lib/regulations/products";
-import { regulationDevelopmentEnabled } from "@/lib/regulations/hybrid/runtime";
 import { PRODUCTS } from "@/lib/trade/cohort";
 import type { Metadata } from "next";
 import { TradeHeader } from "@/components/trade-header";
@@ -14,7 +13,7 @@ export const metadata: Metadata = {
 async function ProductResearch({ searchParams }: Pick<PageProps<"/regulations">, "searchParams">) {
   const { hs } = await searchParams;
   return <RegulationResearch product={typeof hs === "string" && hasProduct(hs) ? catalogProduct(hs) : undefined}
-    products={Object.keys(PRODUCTS).sort().map(catalogProduct)} development={regulationDevelopmentEnabled()} />;
+    products={Object.keys(PRODUCTS).sort().map(catalogProduct)} />;
 }
 
 export default function RegulationsPage({ searchParams }: PageProps<"/regulations">) {

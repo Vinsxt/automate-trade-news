@@ -8,19 +8,16 @@ in response to a question.
 
 ## Configuration
 
-Apply the regulation migrations and configure
-`REGULATION_SEARCH_SUPABASE_JWT` as described in the
-[hybrid search runbook](hybrid.md). The browser sends the question to its
-own server. Database and provider credentials remain on that server.
-The page can return evidence-only answers before Gemini is enabled.
+Use the [local research configuration](hybrid.md#local-research) and run
+`npm run dev`. Open `/regulations` on localhost. The form sends the question
+to its own server without an Authorization header. Database and provider
+credentials stay on the server. [Production](../api-security.md#production-guest-verification)
+requires a verified guest cookie and uses the approved corpus. Hosted previews
+keep research disabled.
 
 Set `REGULATION_ANSWERS_ENABLED=true` with the existing `GEMINI_API_KEY`
-to enable generation. In private development, also set
-`REGULATION_SEARCH_DEVELOPMENT=true` under `next dev` and bind to loopback
-as described in the [hybrid search runbook](hybrid.md). The research form
-asks for the existing search bearer key in that mode. Trusted API callers
-send the same key in the Authorization header. Database and provider keys
-stay on the server. The private mode is unavailable in a production build.
+to enable generation. The page can return evidence-only answers before
+Gemini is enabled.
 
 Model selection uses `TRADE_EXPLANATION_MODEL`
 and the application's existing model allowlist. Check provider allowances
@@ -29,7 +26,7 @@ and [structured output](https://ai.google.dev/gemini-api/docs/structured-output)
 
 | Server setting | Default |
 | --- | --- |
-| `REGULATION_ANSWER_DAILY_CAP` | 10 model calls per Pacific calendar day |
+| `REGULATION_ANSWER_DAILY_CAP` | 10 loopback model calls per Pacific calendar day |
 | `REGULATION_ANSWER_QUERY_CHARS` | 360 |
 | `REGULATION_ANSWER_EVIDENCE_LIMIT` | 6 whole evidence items |
 | `REGULATION_ANSWER_CONTEXT_TOKENS` | 6,500, budgeted conservatively using UTF-8 bytes as a proxy |
@@ -37,7 +34,7 @@ and [structured output](https://ai.google.dev/gemini-api/docs/structured-output)
 
 The shared search rate limit applies before retrieval. An independent
 reservation caps model calls. Supabase records reported input and output
-tokens. The cache stores validated selections by model, prompt, question
+tokens. The loopback cache stores validated selections by model, prompt, question
 hash and complete evidence for 24 hours. A bounded repair drops invalid
 sections and retains independently validated sections. If none qualify or
 Gemini is unavailable, the response falls back to official excerpts.
@@ -67,6 +64,9 @@ The coverage reflects the official Indonesian sources ingested into the
 corpus. It does not establish real-time applicability.
 
 ## Live development evaluation
+
+See the [Task 12 end-to-end evaluation](end-to-end-evaluation.md) for the
+before-and-after results, product coverage and provider fault checks.
 
 On 5 December 2026, 17 real HTTP requests used the existing hosted corpus,
 Pinecone development namespace, and the configured Gemini model. Six
@@ -116,10 +116,7 @@ and 9.3 s, respectively.
 | Total | 10.64 s | All 17 responses, range 6.97–18.92 s |
 
 The private response reports timings with `Server-Timing` and usage when
-Gemini reports it. Missing or wrong bearer credentials return HTTP 401,
-and a cross-origin request returns HTTP 403. Next development canonicalized
-the loopback request URL to localhost. The form now accepts the matching
-loopback Host origin while rejecting cross-origin requests.
+Gemini reports it. The research endpoints reject cross-origin requests.
 
 ### Manual source checks
 

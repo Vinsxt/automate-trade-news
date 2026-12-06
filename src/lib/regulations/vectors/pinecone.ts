@@ -97,19 +97,21 @@ export async function openPinecone(config: VectorConfig, create = false, fetchAp
       ...init, signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(25_000)]) : AbortSignal.timeout(25_000),
     }),
   });
-  const model = await retryVector(() => pc.inference.getModel(config.model));
+  const [model, existing] = await Promise.all([
+    retryVector(() => pc.inference.getModel(config.model)),
+    retryVector(async () => {
+      try { return await pc.indexes.describe(config.index); }
+      catch (error) {
+        if (error instanceof Errors.PineconeNotFoundError) return null;
+        throw error;
+      }
+    }),
+  ]);
   if (model.model !== config.model || model.vectorType !== "dense" || model.defaultDimension !== dimension ||
       (model.supportedMetrics && !model.supportedMetrics.includes("cosine")) ||
       (model.supportedOn && !model.supportedOn.includes("standalone_inference"))) {
     throw new VectorFailure("pinecone_model_incompatible");
   }
-  const existing = await retryVector(async () => {
-    try { return await pc.indexes.describe(config.index); }
-    catch (error) {
-      if (error instanceof Errors.PineconeNotFoundError) return null;
-      throw error;
-    }
-  });
   if (!existing && !create) throw new VectorFailure("pinecone_index_missing");
   const description = existing ?? await retryVector(() => pc.indexes.create({
     name: config.index, schema: { fields: { _values: { type: "dense_vector", dimension, metric: "cosine" } } },

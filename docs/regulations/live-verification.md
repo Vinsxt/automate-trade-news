@@ -92,14 +92,9 @@ is still pending. [BPK base and repeal record](https://peraturan.bpk.go.id/Detai
 
 ## HTTP search and ranking
 
-A server-only access key was generated in local `.env.local`. The actual
-loopback POST returned HTTP 503, `regulation_search_not_configured`, and
-`Cache-Control: no-store`. The existing Supabase service role and Pinecone
-operator key serve ingestion. Successful HTTP search requires a short-lived
-`regulation_search` JWT from the project's trusted signer. Hybrid HTTP
-search also requires a separate scoped Pinecone key, available only where
-the Pinecone plan supports custom permissions. No deployed endpoint was
-available for verification. See the [HTTP configuration](hybrid.md#operator-setup).
+At the time of this verification, the loopback POST returned HTTP 503,
+`regulation_search_not_configured`, and `Cache-Control: no-store`. See the
+[current localhost setup](hybrid.md#local-research).
 
 Direct comparison against the live providers used ten semantic candidates
 and up to eight returned evidence chunks per query.

@@ -7,7 +7,7 @@ import { hydrate, readPublications, revisionKey, usageMeter, vectorId } from "./
 
 type QueryUsage = Parameters<ReturnType<typeof usageMeter>["adjust"]>[0];
 
-export async function queryPublishedVectors(query: string, config: VectorConfig, provider: VectorProvider, count: CountTokens,
+export async function queryPublishedVectors(query: string, config: VectorConfig, provider: Pick<VectorProvider, "indexKey" | "embed" | "query">, count: CountTokens,
   db = createRegulationClient(), topK = 30, reserve?: (usage: QueryUsage) => Promise<void>) {
   const text = z.string().trim().min(1).max(4000).parse(query);
   const active = (await readPublications(db, config, provider)).filter((row) => row.indexing_version === indexingVersion);
