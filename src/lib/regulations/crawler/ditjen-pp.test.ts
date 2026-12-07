@@ -1,14 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "cheerio";
-import { ditjenPp } from "./adapters/ditjen-pp";
-import { registryCandidate } from "./registry-review";
+import { ditjenPp, registryTopics } from "./adapters/ditjen-pp";
+import { registryCandidate, verifyRegistryPdfHeading } from "./registry-review";
+import { legislation } from "./adapters/common";
 import { runRegulations, parseRegulationArgs } from "./operator";
 import type { createRegulationClient } from "../repository";
 
 const search = new URL("https://peraturan.go.id/cariglobal?PeraturanSearch%5Bidglobal%5D=Ekspor");
 const detail = new URL("https://peraturan.go.id/id/permendag-no-23-tahun-2023");
 const pdf = "https://peraturan.go.id/files/permendag-no-23-tahun-2023.pdf";
+
+test("quarantine discovery accepts export commodity rules and verifies the agency instrument", () => {
+  const form = "Peraturan Badan Karantina Indonesia Republik Indonesia";
+  const subject = "Perubahan Atas Peraturan Badan Karantina Indonesia Nomor 1 Tahun 2024 Tentang Jenis Komoditas Wajib Periksa Karantina Hewan, Ikan, dan Tumbuhan";
+  const document = legislation({ judul: `${form} Nomor 5 Tahun 2025 Tentang ${subject}`, bentuk: form,
+    nomor: "5", tahun: "2025", "t.e.u.": "Badan Karantina Indonesia" }, [], [])!;
+  assert.deepEqual(registryTopics(subject), ["quarantine"]);
+  assert.deepEqual(registryTopics("Tata Naskah Dinas di Lingkungan Badan Karantina Indonesia"), []);
+  assert.equal(ditjenPp.candidateKey?.(document), "badan karantina indonesia:perbarantin:5:2025");
+  assert.doesNotThrow(() => verifyRegistryPdfHeading("PERATURAN BADAN KARANTINA INDONESIA NOMOR 5 TAHUN 2025 TENTANG", document));
+  assert.throws(() => verifyRegistryPdfHeading("PERATURAN BADAN KARANTINA INDONESIA NOMOR 1 TAHUN 2024 TENTANG", document));
+});
 const table = (title: string) => load(`<section id="description"><h1>${title}</h1><table>
 <tr><th>Pemrakarsa</th><td>Kementerian Perdagangan</td></tr>
 <tr><th>Jenis/Bentuk Peraturan</th><td>Peraturan Menteri</td></tr>

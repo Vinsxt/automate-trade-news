@@ -8,6 +8,8 @@ const instrumentTypes = new Map(Object.entries({
   "peraturan menteri keuangan": "PMK",
   "peraturan pemerintah": "PP",
   "peraturan presiden": "Perpres",
+  "peraturan badan karantina indonesia": "Perbarantin",
+  "peraturan badan karantina indonesia republik indonesia": "Perbarantin",
   "undang-undang": "UU",
 }));
 

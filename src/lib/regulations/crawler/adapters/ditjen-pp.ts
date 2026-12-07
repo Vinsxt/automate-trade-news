@@ -22,6 +22,8 @@ const subjects = [
   ["restrictions", "Pembatasan Ekspor", /pembatasan.*ekspor|ekspor.*dibatasi/i],
   ["documentation", "Surat Keterangan Asal", /surat keterangan asal|dokumen keterangan asal|certificate of origin/i],
   ["documentation", "Dokumen Ekspor", /dokumen.*ekspor|laporan surveyor/i],
+  ["quarantine", "Jenis Komoditas Wajib Periksa", /jenis komoditas wajib periksa karantina|peraturan pelaksanaan undang-undang.*karantina hewan/i],
+  ["quarantine", "Pengeluaran Media Pembawa", /pengeluaran media pembawa|tindakan karantina di lintas batas negara/i],
   ["export-proceeds", "Devisa Hasil Ekspor", /devisa hasil ekspor/i],
   ["parcels", "Ekspor Barang Kiriman", /ekspor barang kiriman|barang kiriman.*ekspor/i],
   ["export-policy", "Ekspor", /ekspor.*(?:komoditas|kelapa sawit|batu bara|emas|produk|pertanian|perikanan|kehutanan)|(?:komoditas|produk|ketentuan).*ekspor/i],
