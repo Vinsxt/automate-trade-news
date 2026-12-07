@@ -11,6 +11,36 @@ type Recovery = {
 // Reviewed against the rendered official originals using local Indonesian/English OCR.
 // Bind every page decision to the stored bytes. A new version must pass normal extraction.
 const reviewed: Record<string, Recovery> = {
+  "1871004be501f437f7e5a8d3523bdcfd62b86c4be1ebecdd4788b3c5a9f9abb8": { // Permenperin 9/2025
+    bodyThrough: 40,
+    signing: { page: 40, date: "24 Januari 2025", gazette: 62 },
+    legal: {
+      starts: [{ page: 39, effectiveOn: "2025-07-24", wording: "Pasal 58 — Peraturan Menteri ini mulai berlaku setelah 6 (enam) bulan terhitung sejak tanggal diundangkan." }],
+      relationships: [{
+        type: "revokes", identifier: "Peraturan Menteri Perindustrian Nomor 76/M-IND/PER/9/2015",
+        scope: "document", locator: "Pasal 57 huruf a, PDF 39",
+        evidence: "Peraturan Menteri Perindustrian Nomor 76/M-IND/PER/9/2015 tentang Pemberlakuan Standar Nasional Indonesia Ban Secara Wajib dicabut dan dinyatakan tidak berlaku.",
+      }],
+    },
+  },
+  "5ad948fd449f8cbad4b1c3c499803ba141b68938d64fb33bb8fbe0a302374f2f": { // Permenperin 24/2026
+    bodyThrough: 9,
+    signing: { page: 9, date: "17 September 2026", gazette: 642 },
+    legal: {
+      starts: [],
+      relationships: [{
+        type: "amends", identifier: "Peraturan Menteri Perindustrian Nomor 9 Tahun 2025",
+        scope: "partial", locator: "Pasal I angka 1–4, PDF 3–8",
+        evidence: "Pasal 10 dan Pasal 11 ayat (1) diubah, Pasal 53A ditambahkan, dan Lampiran diganti.",
+        provisions: [
+          { operation: "amend", article: "10", effectiveOn: "2026-09-17" },
+          { operation: "amend", article: "11", paragraph: "1", effectiveOn: "2026-09-17" },
+          { operation: "insert", article: "53A", effectiveOn: "2026-09-17" },
+          { operation: "replace", annex: "Lampiran", effectiveOn: "2026-09-17" },
+        ],
+      }],
+    },
+  },
   "34fae785311379b1f4b526080fb6269f90f37cd487a32b5dfc68882d21b05eca": { // Permendag 109/2018
     legal: {
       starts: [{ page: 12, effectiveOn: "2019-01-12", wording: "Pasal 26 — Peraturan Menteri ini mulai berlaku setelah 30 (tiga puluh) hari terhitung sejak tanggal diundangkan." }],

@@ -68,6 +68,15 @@ const quarantineExportRows = [
   [397, "784", "9403.60.90", "Perabotan kayu lainnya — lain-lain", "KT-1, KT-2 atau KT-4"],
 ] as const;
 const reviewedRows: Record<string, ReviewedRow[]> = {
+  "1871004be501f437f7e5a8d3523bdcfd62b86c4be1ebecdd4788b3c5a9f9abb8": [
+    {
+      article: "2", page: 6, row: "Pasal 2 ayat (2), (4), dan (6), PDF pp. 5–6", original: "ex 4011.10.00",
+      edition: "BTKI 2022", requirement: "certification", verifiedOn: "2026-12-07",
+      description: "Ban mobil penumpang — SNI 98:2019 dan lingkup pemasaran di Indonesia",
+      conditions: "Pasal 2 ayat (6) membatasi pemberlakuan pada ban yang dipasarkan di Indonesia. Ketentuan ini tidak menetapkan persyaratan sertifikasi ekspor.",
+      text: "Pasal 2 ayat (2) huruf a dan ayat (4) huruf a (PDF p. 5): SNI 98:2019 untuk ban mobil penumpang, antara lain ex. 4011.10.00. Pasal 2 ayat (6) (PDF p. 6): Ban tersebut merupakan hasil produksi dalam negeri dan/atau impor yang dipasarkan di dalam wilayah Negara Kesatuan Republik Indonesia.",
+    },
+  ],
   "482f60590d73f64ba0ad2366d0fc34d670f6b4cc1cee3a500d9fd58be047dce0":
     quarantineExportRows.map(([page, row, original, description, documents]) => ({
       annex: "Lampiran", page, row, original, description, edition: "BTKI 2022", requirement: "inspection",
