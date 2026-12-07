@@ -2,6 +2,27 @@
 
 This run used the existing Ditjen PP development adapter, private regulatory Storage, extraction worker, and Pinecone Starter development namespace. Source and document checks retained their existing behavior. Ditjen PP requests used the repository's declared crawler identity, one download at a time, a delay of at least 2.2 seconds, and bounded retries. The audit retained the raw registry observations and SHA-256 of the original bytes. The development operator used the monthly passage embedding ledger and an absolute ceiling of 1,000,000 tokens including existing usage.
 
+## Hosted results on 7 December 2026
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Unique private originals by SHA-256 | 33 | 85 |
+| Indexed development documents | 30 | 61 |
+| Extracted pages with a usable text layer | 1,254 | 3,160 |
+| Stored chunks, including held extractions | 2,394 | 4,533 |
+| Searchable published chunks | 1,398 | 2,463 |
+| Physical Pinecone development vectors | 1,398 | 2,463 |
+| Verified registry relationship records | 5 | 62 |
+| Reviewed tariff-line annex excerpts | 5 | 23 |
+| Stored documents awaiting extraction review | 3 | 24 |
+| Private Storage bytes | 42,908,198 | 111,258,911 |
+| Provider-reported passage embedding tokens for the month | 306,459 | 576,279 |
+| Production publications and vectors | 0 | 0 |
+
+The 26 crawl batches made 654 requests. Fifty-one distinct registry candidates remain quarantined before storage. All 31 newly validated and eligible documents advanced to the development index, and none remained in the extraction queue. The 18 new tariff-line excerpts represent 14 source table rows. The passenger-tyre scope excerpt comes from an article. Passage embedding consumed 269,820 provider-reported tokens, independently of the guest research quotas used for live checks.
+
+The corpus reached 61 indexed documents against the 100–200 target. The final discovery checkpoint retained one historical palm permit item after a source timeout. Additional current coverage depends on signed official copies and verified annex rows.
+
 ## Reviewed annexes and legal status
 
 | Official instrument | Verified development evidence | Remaining evidence |
@@ -42,3 +63,6 @@ The sampled origin annexes for D-8, Indonesia–Japan and Indonesia–Mozambique
 - The RBD palm olein answer returned the amended PDF p. 10, including the exact `ex 1511.90.36` packaging case in the evidence. The cocoa butter answer returned the plant quarantine row on p. 359 and general PEB procedure. Both used hybrid retrieval and Gemini.
 - The passenger tyre answer returned the domestic marketing clause with the general PEB provision. The Permendag 12/2026 question surfaced the signed amendment. Both returned HTTP 200 and used the evidence-only response after Gemini was unavailable.
 - The 12-product HTTP search matrix initially hit three timeouts and one keyword fallback. All three timed-out products succeeded on bounded follow-up checks. The later HTTP checks found the correct plant-quarantine rows for coffee, cocoa butter, cocoa powder, CPO and wooden furniture.
+- Early vector readback failures recovered through smaller, cache-backed batches and a final retry of the tyre amendment. One failed extraction and one stalled extraction completed on retry and remained held for OCR review. The final Pinecone count matched the published development chunk count.
+- The local production build returned HTTP 200 for browsing and HTTP 503 for search and answers with public AI disabled. Supabase RLS remained enabled on the corpus tables, anonymous SELECT remained denied and the original-file bucket remained private.
+- Lint, typecheck, all 149 tests and the production build passed.
