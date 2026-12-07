@@ -1,9 +1,11 @@
 import type { PdfPage } from "./extract-pdf";
+import type { legalPdfEvidence } from "../validity/provisions";
 
 type Recovery = {
   bodyThrough?: number;
   revision?: number;
   signing?: { page: number; date: string; gazette: number };
+  legal?: Pick<ReturnType<typeof legalPdfEvidence>, "starts" | "relationships">;
 };
 
 // Reviewed against the rendered official originals using local Indonesian/English OCR.
@@ -17,6 +19,26 @@ const reviewed: Record<string, Recovery> = {
   "b401189e55b3ac06dd28806cf86b9aa291bfa3e9f34774f390476db09358e1b2": { bodyThrough: 19 }, // PMK 179/2019
   "19f4e22e65d1ed608733e0d715272c70a083bc20d6d88aa9dcb4acf18974768d": { bodyThrough: 125 }, // PMK 237/2020
   "1aae39738025e45c5a2020417f54e36eff0b936b4d1ef92f18aefa42a23479aa": { bodyThrough: 10, signing: { page: 10, date: "3 Juni 2024", gazette: 294 } }, // PMK 38/2024
+  "8ce0423fc9fc0b00d50ec713f64f2c7b4fc8fbbbc1f7cbc133d9e230d9da73d0": { // PMK 68/2025
+    bodyThrough: 4,
+    signing: { page: 4, date: "15 Oktober 2025", gazette: 830 },
+    legal: {
+      starts: [{ page: 3, effectiveOn: "2025-10-22", wording: "Pasal II — Peraturan Menteri ini mulai berlaku setelah 7 (tujuh) hari terhitung sejak tanggal diundangkan." }],
+      relationships: [{
+        type: "amends", identifier: "Peraturan Menteri Keuangan Nomor 38 Tahun 2024", scope: "partial",
+        locator: "Pasal I angka 1–4, PDF 2–3",
+        evidence: "Ketentuan ayat (2) Pasal 2 dan Pasal 9 diubah, Pasal 12A disisipkan, Lampiran huruf B dan huruf C diubah dan Lampiran huruf G ditambahkan.",
+        provisions: [
+          { operation: "amend", article: "2", paragraph: "2", effectiveOn: "2025-10-22" },
+          { operation: "amend", article: "9", effectiveOn: "2025-10-22" },
+          { operation: "insert", article: "12A", effectiveOn: "2025-10-22" },
+          { operation: "replace", annex: "Lampiran B", effectiveOn: "2025-10-22" },
+          { operation: "replace", annex: "Lampiran C", effectiveOn: "2025-10-22" },
+          { operation: "insert", annex: "Lampiran G", effectiveOn: "2025-10-22" },
+        ],
+      }],
+    },
+  },
   "a29bce402c48effa9915cec3fd5580dd3145c150cade23c2d6ff073fa512b97f": { bodyThrough: 21, signing: { page: 21, date: "3 Februari 2025", gazette: 72 } }, // PMK 4/2025
   "9aeff1c499abfa17242bf539d8aed8db235d8ab3de76c9a41b2191547b0e766f": { signing: { page: 20, date: "31 Desember 2024", gazette: 1088 } }, // PMK 114/2024
   "d3f123d2e537cceda366597b6fda63ea1fa415c87ecba6824e07a9b6c119fc41": { signing: { page: 59, date: "31 Desember 2024", gazette: 1089 } }, // PMK 115/2024
@@ -56,7 +78,7 @@ export function recoverRegistryPdf(pages: PdfPage[], sha256: string) {
       : line),
   }) : body;
   return {
-    body, evidencePages, signing, revision: recovery.revision ?? 1,
+    body, evidencePages, signing, reviewedLegal: recovery.legal, revision: recovery.revision ?? 1,
     omittedAnnex: body.length < pages.length ? { from: body.length + 1, through: pages.length } : null,
   };
 }

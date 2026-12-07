@@ -12,7 +12,7 @@ import { createDocumentDownloader } from "../documents/downloader";
 import { bpk } from "./adapters/bpk";
 import { beacukai } from "./adapters/beacukai";
 import { ditjenPp } from "./adapters/ditjen-pp";
-import { registrySnapshot, verifyRegistryPdfHeading } from "./registry-review";
+import { registrySnapshot, reviewedRegistryOriginal, verifyRegistryPdfHeading } from "./registry-review";
 import { kemendag } from "./adapters/kemendag";
 import { approvedUrl } from "./filters";
 import { crawlSource, initialProgress, progressSchema, type CrawlCandidate, type CrawlProgress } from "./index";
@@ -360,7 +360,8 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
               mode: dev ? "development" : "discovery",
               sourceOwnerPermission: "unconfirmed", productionAuthorization: "disabled" });
             if (dev) {
-              if (snapshot.status === "quarantined") throw new CrawlFailure("registry_quarantined");
+              const reviewed = reviewedRegistryOriginal(url, snapshot);
+              if (snapshot.status === "quarantined" && !reviewed) throw new CrawlFailure("registry_quarantined");
               if (!topic && !productHs && options.limit <= 5 && !options.resume) {
                 acceptedTopic = snapshot.topics.find((category) => !usedTopics.has(category));
                 if (!acceptedTopic) {
@@ -375,13 +376,15 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
                 maxBytes: options["max-file-mb"] * 1_000_000, timeoutMs, retries: options["download-retries"], redirects: 0,
               });
               if (original.finalUrl.href !== pdfUrls[0]) throw new CrawlFailure("registry_pdf_url_changed");
-              await validatePdf(original.body, timeoutMs, (text) => verifyRegistryPdfHeading(text, document));
               const sha256 = digest(original.body);
+              if (reviewed && sha256 !== reviewed.sha256) throw new CrawlFailure("registry_quarantined");
+              await validatePdf(original.body, timeoutMs, (text) => verifyRegistryPdfHeading(text, document));
               candidate = {
                 ...candidate, fetchPdf: async () => original, validatedOriginalSha256: sha256,
-                document: { ...document, raw: { ...document.raw,
+                document: { ...document, title: reviewed?.title ?? document.title, raw: { ...document.raw,
                   ingestion_mode: "development", validated_pdf_sha256: sha256,
                   validated_metadata_sha256: snapshot.metadataSha256,
+                  ...(reviewed && { registry_reported_title: document.title, registry_review_issuer: reviewed.issuerUrl }),
                 } },
               };
               report({ event: "registry_pdf_validated", url, pdfUrl: pdfUrls[0], sha256, bytes: original.body.length });

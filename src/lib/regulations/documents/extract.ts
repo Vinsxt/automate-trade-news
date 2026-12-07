@@ -75,6 +75,10 @@ export async function extractRegulationOriginals(
       }
 
       const legalEvidence = pdf && category === "legislation" ? legalPdfEvidence(title, recovery?.evidencePages ?? pages, body.tablePages) : null;
+      if (legalEvidence && recovery?.reviewedLegal) {
+        legalEvidence.starts.push(...recovery.reviewedLegal.starts);
+        legalEvidence.relationships.push(...recovery.reviewedLegal.relationships);
+      }
       if (legalEvidence && recovery?.signing) {
         const signingPage = recovery.evidencePages.filter((page) => page.number === recovery.signing?.page);
         for (const date of legalPdfEvidence(title, signingPage, []).otherDates) {
@@ -133,7 +137,7 @@ export async function extractRegulationOriginals(
         if (!evidence) continue;
         failure = "product_hs_metadata_write_failed";
         const tagged = await db.from("regulation_chunks").update({
-          hs_codes: [evidence.code], hs_edition: evidence.edition, hs_verified_on: "2026-12-04",
+          hs_codes: [evidence.code], hs_edition: evidence.edition, hs_verified_on: evidence.verifiedOn ?? "2026-12-04",
         }).eq("id", chunk.id).select("id").single();
         if (tagged.error || !tagged.data) throw new Error(failure);
       }

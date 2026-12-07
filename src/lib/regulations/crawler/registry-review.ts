@@ -5,6 +5,18 @@ import { normalizeLegalStatus } from "../validity/status";
 import { instrumentKey } from "../validity/relationships";
 import type { DiscoveredDocument } from "./types";
 
+// The registry calls the PDF a draft. The signed original and the issuer's
+// record agree on its enacted title, promulgation date and gazette number.
+export function reviewedRegistryOriginal(url: string, snapshot: ReturnType<typeof registrySnapshot>) {
+  if (url !== "https://peraturan.go.id/id/permenkeu-no-68--tahun-2025" ||
+      snapshot.metadataSha256 !== "43aef51be7438f791017ce4ca6d3b75c636f8472347160f8435d7c7b8dfa9f34") return;
+  return {
+    sha256: "8ce0423fc9fc0b00d50ec713f64f2c7b4fc8fbbbc1f7cbc133d9e230d9da73d0",
+    title: "Peraturan Menteri Keuangan Nomor 68 Tahun 2025 Tentang Perubahan Atas Peraturan Menteri Keuangan Nomor 38 Tahun 2024 Tentang Penetapan Barang Ekspor yang Dikenakan Bea Keluar dan Tarif Bea Keluar",
+    issuerUrl: "https://jdih.kemenkeu.go.id/dok/pmk-68-tahun-2025",
+  };
+}
+
 function nonbindingFilename(input: string) {
   try {
     const filename = decodeURIComponent(new URL(input).pathname);

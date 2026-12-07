@@ -20,6 +20,7 @@ const locator = z.object({
   row: z.string(),
   conditions: z.string(),
   qualified: z.boolean(),
+  verifiedOn: z.iso.date().optional(),
 });
 
 export type ProductEvidence = z.infer<typeof locator>;
@@ -45,7 +46,38 @@ const rubberRequirements = [
 // Rows are only added from the pinned original reviewed against its rendered annex.
 const palmDutyConditions = "Check the applicable reference price and subsequent changes, including PMK 68/2025. This excerpt records the tariff-line entry; current rates have not been verified.";
 const furnitureConditions = "Confirm the national tariff line and the applicable exceptions in the signed regulations.";
+const palmPriceCeilings = [680, 730, 780, 830, 880, 930, 980, 1030, 1080, 1130, 1180, 1230, 1280, 1330, 1380, 1430];
+const amendedPalmRows = [
+  [9, "6", "Crude Palm Oil (CPO)", ["1511.10.00"], [0, 3, 18, 33, 52, 74, 124, 148, 178, 201, 220, 240, 250, 260, 270, 280, 288]],
+  [9, "10", "Crude Palm Olein", ["1511.90.42", "1511.90.49"], [0, 0, 0, 0, 0, 14, 60, 78, 99, 119, 138, 142, 148, 153, 159, 165, 170]],
+  [9, "11", "Crude Palm Stearin", ["1511.90.41"], [0, 0, 0, 0, 0, 10, 53, 64, 88, 116, 134, 137, 143, 148, 154, 160, 164]],
+  [10, "19", "RBD Palm Olein", ["1511.90.36", "1511.90.37", "1511.90.39"], [0, 0, 0, 2, 12, 26, 71, 88, 104, 118, 137, 140, 150, 160, 170, 180, 192]],
+  [10, "20", "RBD Palm Oil", ["1511.90.20"], [0, 0, 0, 0, 5, 17, 61, 76, 91, 105, 108, 110, 118, 126, 134, 142, 151]],
+  [10, "21", "RBD Palm Stearin", ["1511.90.31", "1511.90.32"], [0, 0, 0, 0, 4, 15, 56, 67, 84, 103, 105, 108, 114, 122, 129, 137, 146]],
+  [10, "25", "RBD Palm Olein dalam kemasan bermerk dan dikemas dengan berat netto ≤25 kg", ["ex 1511.90.36"], [0, 0, 0, 0, 0, 0, 31, 33, 48, 61, 63, 65, 68, 71, 73, 75, 81]],
+] as const;
+const amendedPalmConditions = "Berlaku mulai 22 Oktober 2025. Gunakan Harga Referensi yang berlaku pada tanggal ekspor untuk memilih tarif bea keluar dalam US$/MT.";
 const reviewedRows: Record<string, ReviewedRow[]> = {
+  "8ce0423fc9fc0b00d50ec713f64f2c7b4fc8fbbbc1f7cbc133d9e230d9da73d0": amendedPalmRows.flatMap(
+    ([page, row, description, codes, rates]) => codes.map((original): ReviewedRow => {
+      const exception = row === "25"
+        ? " Khusus kemasan bermerk dengan berat netto ≤25 kg. Pasal 9 menetapkan bahwa daftar mereknya ditentukan oleh Menteri Perdagangan."
+        : row === "19" && original === "1511.90.36"
+          ? " Untuk kemasan bermerk dengan berat netto ≤25 kg, lihat baris 25."
+          : "";
+      const schedule = [
+        `≤${palmPriceCeilings[0]}: ${rates[0]}`,
+        ...palmPriceCeilings.slice(1).map((upper, index) => `>${palmPriceCeilings[index]}–${upper}: ${rates[index + 1]}`),
+        `>${palmPriceCeilings.at(-1)}: ${rates.at(-1)}`,
+      ].join(", ");
+      const conditions = amendedPalmConditions + exception;
+      return {
+        annex: "Lampiran C", page, row, original, edition: "BTKI 2022", description, requirement: "duties",
+        verifiedOn: "2026-12-07", conditions,
+        text: `Lampiran C — Tarif Bea Keluar Kelapa Sawit, CPO, dan Produk Turunannya. Baris ${row}: ${description} | HS ${original}. ${conditions}\nHarga Referensi (USD) → tarif bea keluar (US$/MT): ${schedule}.`,
+      };
+    }),
+  ),
   "1aae39738025e45c5a2020417f54e36eff0b936b4d1ef92f18aefa42a23479aa": [
     { annex: "Lampiran C", page: 15, row: "6", original: "1511.10.00", edition: "BTKI 2022",
       description: "Crude Palm Oil (CPO)", requirement: "duties", conditions: palmDutyConditions,

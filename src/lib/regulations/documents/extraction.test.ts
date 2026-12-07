@@ -6,6 +6,7 @@ import { chunkEvidence, loadE5Counter, maxTokens } from "./chunk";
 import { extractHtml } from "./extract-html";
 import { extractPdf, type PdfPage } from "./extract-pdf";
 import { parseLegalPages } from "./legal";
+import { reviewedProductSections } from "./product-evidence";
 import { recoverRegistryPdf } from "./registry-recovery";
 
 const context = { documentId: "document", versionId: "version", title: "Ketentuan Ekspor", identifier: "155/PMK.04/2022", guidance: false };
@@ -23,6 +24,19 @@ test("reviewed recovery binds the withheld annex to the stored original hash", (
   assert.equal(recoverRegistryPdf(pages, sha)?.body.length, 27);
   assert.deepEqual(recoverRegistryPdf(pages, sha)?.omittedAnnex, { from: 28, through: 30 });
   assert.equal(recoverRegistryPdf(pages, "0".repeat(64)), undefined);
+});
+
+test("PMK 68/2025 retains the price bands and the branded palm olein exception", () => {
+  const rows = reviewedProductSections("8ce0423fc9fc0b00d50ec713f64f2c7b4fc8fbbbc1f7cbc133d9e230d9da73d0");
+  assert.equal(rows.length, 11);
+  const cpo = rows.find(({ productEvidence }) => productEvidence?.code === "15111000");
+  assert.equal(cpo?.parts[0].page, 9);
+  assert.match(cpo!.parts[0].text, /≤680: 0, >680–730: 3.*>1380–1430: 280, >1430: 288/);
+  const olein = rows.filter(({ productEvidence }) => productEvidence?.code === "15119036");
+  assert.equal(olein.length, 2);
+  assert.match(olein[0].productEvidence!.conditions, /lihat baris 25/);
+  assert.equal(olein[1].productEvidence?.qualified, true);
+  assert.match(olein[1].parts[0].text, /≤25 kg[\s\S]*>1430: 81/);
 });
 
 test("keeps an article across pages and preserves exceptions, thresholds and footnotes", () => {
