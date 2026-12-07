@@ -50,7 +50,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
   const productRequirement = /\b(?:bea keluar|dut(?:y|ies))\b/i.test(input.query) ? "duties"
     : /\b(?:izin|perizinan|persetujuan|permits?|licen[cs]\w+)\b/i.test(input.query) ? "licensing"
       : /\b(?:larangan|dilarang|pembatasan|restriction\w*|prohibited)\b/i.test(input.query) ? "restrictions"
-        : /\b(?:pemeriksaan|inspections?|surveyor)\b/i.test(input.query) ? "inspection"
+        : /\b(?:pemeriksaan|inspections?|surveyor|karantina|quarantine)\b/i.test(input.query) ? "inspection"
           : /\b(?:sertifikasi|sertifikat|certificat\w*|sni)\b/i.test(input.query) ? "certification"
           : /\b(?:dokumen|documents?)\b/i.test(input.query) ? "documents" : undefined;
   const options = validityOptions.parse({ mode: input.mode ?? (query.historical || input.asOf ? "historical" : "current"),

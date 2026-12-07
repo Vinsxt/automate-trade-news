@@ -16,7 +16,7 @@ const locator = z.object({
   code: z.string(),
   edition: z.literal("BTKI 2022"),
   description: z.string(),
-  requirement: z.enum(["licensing", "duties", "restrictions", "certification", "documents"]),
+  requirement: z.enum(["licensing", "duties", "restrictions", "certification", "documents", "inspection"]),
   row: z.string(),
   conditions: z.string(),
   qualified: z.boolean(),
@@ -57,7 +57,23 @@ const amendedPalmRows = [
   [10, "25", "RBD Palm Olein dalam kemasan bermerk dan dikemas dengan berat netto ≤25 kg", ["ex 1511.90.36"], [0, 0, 0, 0, 0, 0, 31, 33, 48, 61, 63, 65, 68, 71, 73, 75, 81]],
 ] as const;
 const amendedPalmConditions = "Berlaku mulai 22 Oktober 2025. Gunakan Harga Referensi yang berlaku pada tanggal ekspor untuk memilih tarif bea keluar dalam US$/MT.";
+const quarantineConditions = "Berlaku mulai 28 Februari 2025 untuk pengeluaran (ekspor), pada pos tarif yang tercantum. Konfirmasikan jenis dokumen yang sesuai dengan pengiriman kepada Badan Karantina Indonesia.";
+const quarantineExportRows = [
+  [331, "255", "0901.11.20", "Kopi Arabika, tidak digongseng dan tidak dihilangkan kafeinnya", "KT-1 atau KT-2"],
+  [331, "256", "0901.11.30", "Kopi Robusta, tidak digongseng dan tidak dihilangkan kafeinnya", "KT-1 atau KT-2"],
+  [331, "257", "0901.11.90", "Kopi lainnya, tidak digongseng dan tidak dihilangkan kafeinnya", "KT-1 atau KT-2"],
+  [358, "492", "1511.10.00", "Minyak kelapa sawit mentah", "KT-1, KT-2 atau KT-4"],
+  [359, "504", "1804.00.00", "Mentega, lemak dan minyak kakao", "KT-1, KT-2 atau KT-4"],
+  [359, "505", "1805.00.00", "Bubuk kakao tanpa tambahan gula atau bahan pemanis lainnya", "KT-1, KT-2 atau KT-4"],
+  [397, "784", "9403.60.90", "Perabotan kayu lainnya — lain-lain", "KT-1, KT-2 atau KT-4"],
+] as const;
 const reviewedRows: Record<string, ReviewedRow[]> = {
+  "482f60590d73f64ba0ad2366d0fc34d670f6b4cc1cee3a500d9fd58be047dce0":
+    quarantineExportRows.map(([page, row, original, description, documents]) => ({
+      annex: "Lampiran", page, row, original, description, edition: "BTKI 2022", requirement: "inspection",
+      verifiedOn: "2026-12-07", conditions: quarantineConditions,
+      text: `Lampiran III.B — Daftar Jenis Komoditas Wajib Periksa Karantina Tumbuhan, Pengeluaran (Ekspor). Baris ${row}: ${description} | HS ${original} | Jenis dokumen yang diterbitkan: ${documents}. ${quarantineConditions}`,
+    })),
   "8ce0423fc9fc0b00d50ec713f64f2c7b4fc8fbbbc1f7cbc133d9e230d9da73d0": amendedPalmRows.flatMap(
     ([page, row, description, codes, rates]) => codes.map((original): ReviewedRow => {
       const exception = row === "25"

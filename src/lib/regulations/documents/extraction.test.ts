@@ -39,6 +39,18 @@ test("PMK 68/2025 retains the price bands and the branded palm olein exception",
   assert.match(olein[1].parts[0].text, /≤25 kg[\s\S]*>1430: 81/);
 });
 
+test("quarantine excerpts preserve export rows and tariff-line-specific document choices", () => {
+  const rows = reviewedProductSections("482f60590d73f64ba0ad2366d0fc34d670f6b4cc1cee3a500d9fd58be047dce0");
+  assert.equal(rows.length, 7);
+  assert.ok(rows.every((row) => row.parts[0].page >= 303 && row.productEvidence?.requirement === "inspection"));
+  const cocoaPowder = rows.find((row) => row.productEvidence?.code === "18050000")!;
+  assert.equal(cocoaPowder.parts[0].page, 359);
+  assert.match(cocoaPowder.parts[0].text, /KT-1, KT-2 atau KT-4/);
+  const coffee = rows.find((row) => row.productEvidence?.code === "09011120")!;
+  assert.match(coffee.parts[0].text, /KT-1 atau KT-2/);
+  assert.equal(rows.some((row) => row.productEvidence?.code === "94036010"), false);
+});
+
 test("keeps an article across pages and preserves exceptions, thresholds and footnotes", () => {
   const parsed = parseLegalPages([
     page(2, ["- 2 -", "BABI", "Ketentuan Umum", "Pasal 1", "( 1) Barang tidak dapat diekspor"]),

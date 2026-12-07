@@ -11,6 +11,22 @@ type Recovery = {
 // Reviewed against the rendered official originals using local Indonesian/English OCR.
 // Bind every page decision to the stored bytes. A new version must pass normal extraction.
 const reviewed: Record<string, Recovery> = {
+  "482f60590d73f64ba0ad2366d0fc34d670f6b4cc1cee3a500d9fd58be047dce0": { // Perbarantin 5/2025
+    bodyThrough: 3,
+    signing: { page: 3, date: "28 Februari 2025", gazette: 140 },
+    legal: {
+      starts: [{ page: 2, effectiveOn: "2025-02-28", wording: "Pasal II — Peraturan Badan ini mulai berlaku pada tanggal diundangkan." }],
+      relationships: [{
+        type: "amends", identifier: "Peraturan Badan Karantina Indonesia Nomor 1 Tahun 2024", scope: "partial",
+        locator: "Pasal I angka 1–2, PDF 2",
+        evidence: "Pasal 4 ditambah ayat (3) dan Lampiran Peraturan Badan Karantina Indonesia Nomor 1 Tahun 2024 diganti.",
+        provisions: [
+          { operation: "insert", article: "4", paragraph: "3", effectiveOn: "2025-02-28" },
+          { operation: "replace", annex: "Lampiran", effectiveOn: "2025-02-28" },
+        ],
+      }],
+    },
+  },
   "b292a552838705c8cac0d37f76f6bc706e5c13ed0e11d13da2b72ebaa3c81f7a": { bodyThrough: 19, revision: 2, signing: { page: 19, date: "14 Januari 2026", gazette: 20 } }, // Permendag 1/2026
   "ecb587ad6eb21c94a8d157be19a7b9b6f979baf23d8728e280d7d73740551694": { bodyThrough: 7, signing: { page: 7, date: "29 April 2026", gazette: 278 } }, // Permendag 12/2026
 
