@@ -10,6 +10,7 @@ type Recovery = {
 // Bind every page decision to the stored bytes. A new version must pass normal extraction.
 const reviewed: Record<string, Recovery> = {
   "b292a552838705c8cac0d37f76f6bc706e5c13ed0e11d13da2b72ebaa3c81f7a": { bodyThrough: 19, revision: 2, signing: { page: 19, date: "14 Januari 2026", gazette: 20 } }, // Permendag 1/2026
+  "ecb587ad6eb21c94a8d157be19a7b9b6f979baf23d8728e280d7d73740551694": { bodyThrough: 7, signing: { page: 7, date: "29 April 2026", gazette: 278 } }, // Permendag 12/2026
 
   "0951119ca4a56589013bb479b31a0fab6934b41ab10bf69690215444ffcf24c2": { bodyThrough: 6 }, // PMK 125/2021
   "f27fad9bb793d77e57055a63957b23636c4c4f3674d5d467f2156aafed22f646": { bodyThrough: 27 }, // PMK 155/2022
@@ -17,6 +18,8 @@ const reviewed: Record<string, Recovery> = {
   "19f4e22e65d1ed608733e0d715272c70a083bc20d6d88aa9dcb4acf18974768d": { bodyThrough: 125 }, // PMK 237/2020
   "1aae39738025e45c5a2020417f54e36eff0b936b4d1ef92f18aefa42a23479aa": { bodyThrough: 10, signing: { page: 10, date: "3 Juni 2024", gazette: 294 } }, // PMK 38/2024
   "a29bce402c48effa9915cec3fd5580dd3145c150cade23c2d6ff073fa512b97f": { bodyThrough: 21, signing: { page: 21, date: "3 Februari 2025", gazette: 72 } }, // PMK 4/2025
+  "9aeff1c499abfa17242bf539d8aed8db235d8ab3de76c9a41b2191547b0e766f": { signing: { page: 20, date: "31 Desember 2024", gazette: 1088 } }, // PMK 114/2024
+  "d3f123d2e537cceda366597b6fda63ea1fa415c87ecba6824e07a9b6c119fc41": { signing: { page: 59, date: "31 Desember 2024", gazette: 1089 } }, // PMK 115/2024
   "fbb2ec952e6b744958e3ce0b432032b6285f2e707df66487911edd574d3f25c2": { signing: { page: 22, date: "31 Juli 2026", gazette: 531 } }, // PMK 51/2026
   "d6493908235dd2e26d1e0e4eec918c2afdb584ea85a8fc0af2ab2e7989571986": { bodyThrough: 4 }, // PMK 71/2023
   "75b7cf120ca95125c2ffef41eb642f40dcb4547e224805b82d77f8f8c6f14c69": { bodyThrough: 53 }, // PMK 96/2023
