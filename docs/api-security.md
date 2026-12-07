@@ -30,11 +30,11 @@ and a verified guest cookie. See [rate limits](ai-rate-limits.md).
   `regulations` Storage bucket and quarantine records remain operator-only.
   The corpus role cannot read the private answer cache or invoke its mutation
   RPCs. Privileged SQL uses explicit grants, RLS, and fixed search paths.
-- The public web runtime's Pinecone access is currently loopback-only. The
-  [production hybrid requirements](#production-hybrid-retrieval) describe the path
-  to approved production vectors. Grounded Gemini calls use the shared
-  provider meter. The private answer cache and its legacy meter are scoped
-  to loopback.
+- Production and loopback research use server-selected Pinecone namespaces.
+  Production only queries revisions approved in Supabase. The request budget,
+  scoped corpus reader, and server-only credentials limit public access.
+  See [production hybrid retrieval](#production-hybrid-retrieval).
+  The private answer cache and its legacy meter are scoped to loopback.
 - JSON bodies are bounded to 8 KiB and parsed as strict UTF-8. Zod rejects
   unrecognized keys, invalid HS codes and dates, and client retrieval or provider
   settings. Follow-ups submit a new question. The server accepts no caller-supplied
@@ -97,41 +97,43 @@ UTC reset come from the same database counter used for admission.
 
 ## Production hybrid retrieval
 
-Production keyword retrieval is a temporary fallback. The current runtime
-explicitly leaves the Pinecone key undefined in production, so installing
-a key alone cannot enable semantic search. Loopback can fall back to the
-operator key. Its semantic callback calls a legacy quota RPC that the
-production corpus reader cannot execute. The current Pinecone Starter plan
-offers project-wide `All` keys, and the private development vectors share that
-project. See [Pinecone API key permissions](https://docs.pinecone.io/admin/projects/manage-api-keys).
-On 5 December 2026 the configured index contained 1,398 development records
-and zero production records. Supabase held 30 development publication rows
-and zero production publication rows.
+Pinecone Starter is the selected plan. Its API keys have project-wide
+permissions. Development and production namespaces provide logical
+isolation. The application fixes the production index and namespace and
+allows only bounded query embeddings and vector queries. Supabase
+publication records and RLS authorize each hydrated chunk. Pinecone
+metadata is used for filtering and matching. Production never accepts
+index names, namespaces, vector IDs or arbitrary provider filters from
+the visitor.
 
-To enable hybrid in production:
+Use a separate Pinecone key for production so it can be rotated or
+revoked independently. Set `REGULATION_PRODUCTION_PINECONE_KEY` in the
+server deployment secrets. Both keys retain project-wide privileges.
+A stolen key can read or modify development and production vectors;
+index deletion protection helps prevent accidental deletion and can be
+disabled by a privileged key. Keep the key out of client configuration,
+responses, and logs. No paid Pinecone plan is required.
+[Pinecone API key permissions](https://docs.pinecone.io/admin/projects/manage-api-keys)
 
-1. Review publication rights, legal validity and product applicability.
-   Publish the approved chunks and their matching vectors through the
-   operator workflow, using the fixed
-   `indonesia-export-regulations-prod` namespace and matching index, model
-   and revision metadata. Keep Supabase RLS and private Storage in place.
-2. Provide server-only Pinecone access to query the approved corpus and
-   run E5 query inference, scoped so it cannot read the private development
-   corpus or mutate vectors. A namespace selected in code is a retrieval
-   filter. Credential permissions must enforce the access boundary.
-   Target the approved index by its trusted host when using custom permissions,
-   and use the pinned E5 tokenizer for the existing query budget.
-   Verify supported permissions or evaluate isolation separately before
-   adopting an operator key or changing the plan.
-3. Wire the existing semantic callback to the fixed production namespace
-   and the scoped Supabase reader. Use the shared public provider budget
-   and keep the legacy quota RPC on loopback. Reuse publication-filtered
-   vector hydration, hybrid ranking, validity and applicability checks,
-   grounded Gemini selection, and official citations. Retain keyword
-   retrieval if the semantic provider is unavailable.
-4. Before turning on production research, verify the guest gate and quota,
-   budget reservations, exclusion of development and unpublished revisions,
-   production hybrid results, and keyword fallback.
+Before production activation:
+
+1. Review publication rights, validity, product applicability, and annex
+   coverage. Copy the approved document vectors with the
+   [operator publication command](regulations/vectors.md#publish-approved-vectors).
+   Both the Pinecone vectors and the matching Supabase production publication
+   must exist before semantic retrieval can use them.
+2. Configure the existing guest and Supabase settings above, the production
+   Pinecone key, the approved index name, `PINECONE_PLAN=starter`, and a
+   deployed copy of the pinned tokenizer at `REGULATION_E5_TOKENIZER`.
+   Set the existing Gemini configuration when enabling answer generation.
+3. Verify approved hybrid results, official citations, exclusion of private
+   and withdrawn evidence, request and provider meters, and keyword fallback.
+   Enable public access only after the authorized deployment checks pass.
+
+The shared provider budget meters production embeddings and vector queries.
+Missing Pinecone configuration, an empty publication set, or provider
+failure disables the semantic path. Approved Supabase keyword retrieval
+remains available where the guest gate, corpus role, and budgets permit it.
 
 ## Hosted guest quota migration recovery
 

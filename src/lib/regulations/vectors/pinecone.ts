@@ -9,6 +9,8 @@ export const inferenceBatchLimit = 96;
 export const indexingVersion = "vectors-1";
 export const embeddingConfig = "e5-1024-nfc-provider-prefix-1";
 export const vectorPrefix = "reg-";
+export const developmentNamespace = "indonesia-export-regulations-dev";
+export const productionNamespace = "indonesia-export-regulations-prod";
 
 const slug = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const envSchema = z.object({

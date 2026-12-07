@@ -100,3 +100,50 @@ organization-wide traffic. Local defaults are 4M estimated or actual tokens,
 
 The [hybrid retrieval endpoint](hybrid.md) combines published vector
 matches with PostgreSQL text and exact identifier search.
+
+## Publish approved vectors
+
+After operator review, specify each approved document UUID explicitly.
+The command reads the active development publication and copies its
+compatible vector values into the fixed production namespace in the
+same index.
+
+```sh
+npm run regulations:publish -- --document-id=<approved-document-uuid>
+```
+
+Current chunks must match the full development publication, have a
+successful validated extraction, and come from an eligible source.
+Ditjen PP remains outside the public corpus. The command confirms
+production visibility before committing the document’s production
+publication through the existing Supabase RPC. Pinecone upserts use
+stable vector IDs. Repeating the command skips matching values and
+does not regenerate embeddings. Partial copies are invisible until
+publication commits. Run operator publication serially.
+
+To withdraw a release, the database operator removes its exact
+production publication row using the document ID, index key, namespace,
+and embedding model. Do this before any Pinecone cleanup. Supabase
+denies the removed evidence even if vectors remain. A replacement
+publication supersedes the previous revision, and the reader only
+admits active validated chunks.
+
+## Credential and vector recovery
+
+1. Set `PUBLIC_AI_ENABLED=false` in the production runtime to stop research.
+   Revoke the compromised key in Pinecone and create a new project key.
+2. Replace the corresponding server-side secret. Use
+   `REGULATION_PRODUCTION_PINECONE_KEY` for production and
+   `PINECONE_API_KEY` for the operator. Update any affected development
+   search key as well. Keep deletion protection enabled on the index.
+3. Restore missing development vectors with
+   `npm run regulations:reindex -- --development --document-id=<document-uuid>`.
+   This reconstructs vectors from validated Supabase chunks, using the
+   existing embedding cache when compatible. For confirmed corrupt vectors
+   that still match the metadata audit, remove only the affected IDs before
+   reindexing. Copy approved releases again
+   with the publication command. It checks existing production values and
+   replaces missing or mismatched records.
+4. Verify the restored production publication IDs and live retrieval
+   results against approved evidence. Confirm withdrawn records remain
+   excluded, then restore research only after the deployment checks pass.
