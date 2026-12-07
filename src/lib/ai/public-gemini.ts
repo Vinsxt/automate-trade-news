@@ -1,5 +1,5 @@
 import type { GenerateContentParameters, GoogleGenAI } from "@google/genai";
-import type { PublicProviderBudget } from "./public-limits";
+import { recordProviderFailure, type PublicProviderBudget } from "./public-limits";
 
 export async function generateWithBudget(ai: GoogleGenAI, params: GenerateContentParameters, budget?: PublicProviderBudget) {
   if (!budget) return ai.models.generateContent(params);
@@ -10,6 +10,9 @@ export async function generateWithBudget(ai: GoogleGenAI, params: GenerateConten
   const response = await ai.models.generateContent({
     ...params, config: { ...config, maxOutputTokens: config.maxOutputTokens ?? 768,
       abortSignal: AbortSignal.any(abortSignal ? [abortSignal, budget.signal] : [budget.signal]) },
+  }).catch(async (error: unknown) => {
+    if (!budget.signal.aborted) await recordProviderFailure(budget.db, budget.pool, "gemini", abortSignal?.aborted ? "timeout" : "upstream_error");
+    throw error;
   });
   const usage = response.usageMetadata;
   if (usage) await budget.record(reservation, {

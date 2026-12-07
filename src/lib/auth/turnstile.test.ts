@@ -88,11 +88,16 @@ test("production requires verification and reuses the verified identity for ques
   assert.equal((await POST(request({ token: "not-needed", cookie: pair }))).headers.get("Set-Cookie"), null);
   const answer = await ask(request({ cookie: pair, query: "What is needed for an export?" }));
   assert.equal(answer.status, 200);
+  assert.equal((await answer.json()).retrieval, "keyword");
   assert.equal(answer.headers.get("X-Research-Remaining"), "4");
   assert.equal(answer.headers.get("X-Research-Reset"), resetAt);
   assert.ok(calls.includes("search_regulation_chunks"));
   assert.equal(calls.filter((name) => name === "siteverify").length, 1);
   assert.equal(calls.filter((name) => name === "reserve_guest_verification").length, 1);
+  const callsBeforeMissingCredential = calls.length;
+  delete process.env.REGULATION_SEARCH_SUPABASE_JWT;
+  assert.equal((await ask(request({ cookie: pair, query: "What is needed for an export?" }))).status, 503);
+  assert.equal(calls.length, callsBeforeMissingCredential);
 });
 
 test("expired and invalid cookies, previews, missing configuration and official dummy credentials fail closed", async (t) => {
@@ -191,6 +196,7 @@ test("the production route meters semantic work against the fixed namespace and 
   const cookie = `${issued.name}=${issued.value}`;
   const calls: string[] = [];
   let failProvider = false;
+  let stallProvider = false;
   let approved = true;
   const vector = Array<number>(1024).fill(0.125);
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -213,6 +219,9 @@ test("the production route meters semantic work against the fixed namespace and 
       if (name === "embed") {
         assert.equal(data.parameters.input_type, "query");
         assert.ok(calls.includes("reserve_embedding"));
+        if (stallProvider) {
+          return await new Promise<never>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason), { once: true }));
+        }
         if (failProvider) return Response.json({ message: "fixture" }, { status: 400 });
         return Response.json({ model: "multilingual-e5-large", vector_type: "dense", usage: { total_tokens: 7 },
           data: [{ vector_type: "dense", values: vector }] });
@@ -244,6 +253,12 @@ test("the production route meters semantic work against the fixed namespace and 
   assert.equal(calls.filter((name) => name === "record_public_ai_provider").length, 2);
   failProvider = true;
   assert.equal((await (await run()).json()).retrieval, "keyword");
+  failProvider = false;
+  stallProvider = true;
+  const nativeTimeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, "timeout", (ms: number) => nativeTimeout(ms === 8_000 ? 120 : ms));
+  assert.equal((await (await run()).json()).retrieval, "keyword");
+  assert.equal(calls.filter((name) => name === "record_public_ai_event").length, 2);
   approved = false;
   calls.length = 0;
   assert.equal((await (await run()).json()).retrieval, "keyword");
@@ -255,4 +270,29 @@ test("the production route meters semantic work against the fixed namespace and 
   calls.length = 0;
   assert.equal((await ask(hostile)).status, 400);
   assert.ok(!calls.includes("embed") && !calls.includes("query"));
+});
+
+test("a Turnstile timeout returns 504, records failure, and issues no cookie", async (t) => {
+  production(t);
+  const timeout = new AbortController();
+  const nativeTimeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, "timeout", (ms: number) => ms === 4_000 ? timeout.signal : nativeTimeout(ms));
+  const reported: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string | URL, init?: RequestInit) => {
+    if (String(url).endsWith("/siteverify")) {
+      const failed = new Promise<never>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason), { once: true }));
+      timeout.abort();
+      return failed;
+    }
+    if (String(url).endsWith("/record_public_ai_event")) {
+      reported.push(JSON.parse(String(init?.body)).p_event);
+      return Response.json(null);
+    }
+    assert.ok(String(url).endsWith("/reserve_guest_verification"));
+    return Response.json({ reason: null, reset_at: null });
+  });
+  const response = await POST(request({ token: "fixture" }));
+  assert.equal(response.status, 504);
+  assert.equal(response.headers.has("Set-Cookie"), false);
+  assert.deepEqual(reported, ["failed_turnstile"]);
 });

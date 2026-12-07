@@ -153,3 +153,22 @@ signatures after restoring admission. Keep the counter and lease tables and
 their rows. The previous application revision can resume research without
 the quota read. Verify the admission grants, private bucket, RLS, and active
 counters again. Keep the applied migration in the ledger.
+
+## Security monitoring before activation
+
+Apply the `public_ai_monitoring` migration to the target database before
+public rollout. Check the [usage and retention runbook](ai-rate-limits.md#monitoring-and-retention)
+and verify access to the existing application logs. Confirm the trusted
+Vercel ingress supplies the configured IP header before enabling IP
+trust, and verify Turnstile, scoped database credentials, publication
+withdrawal, and Pinecone resource admission on the deployed runtime.
+
+Local HTTP and browser checks plus isolated SQL and controlled-provider
+fixtures exercise these boundaries without production activation. A
+four-request localhost sample on 7 December 2026 returned hybrid results
+and two citations each time, with no semantic fallback or Pinecone timeout.
+Pinecone query time was 2.28–2.57 seconds. The full semantic stage took
+6.74–8.77 seconds for the three cached answers and 6.52 seconds for the
+one generated answer. The cache reuses the grounded answer after
+retrieval, so these cache hits still used Pinecone. This small sample
+does not establish a production latency or timeout rate.

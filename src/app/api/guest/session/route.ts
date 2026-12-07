@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { dailyResearchLimit, decisionSchema, productionGuestContext, publicRequestContext, researchQuotaSchema } from "@/lib/ai/public-limits";
+import { dailyResearchLimit, decisionSchema, productionGuestContext, publicRequestContext, recordProviderFailure, researchQuotaSchema } from "@/lib/ai/public-limits";
+import { securityEvent } from "@/lib/ai/security-events";
 import { readApiJson } from "@/lib/api/request";
 import { guestSessionCookie, newGuestSession } from "@/lib/auth/guest-session";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
@@ -18,6 +19,11 @@ function response(body: object, status = 200, cookie?: Cookie, resetAt?: string)
   const result = NextResponse.json(body, { status, headers });
   if (cookie) result.cookies.set(cookie);
   return result;
+}
+
+function verificationFailure(code: string, status: number, resetAt?: string) {
+  securityEvent("verification_failed", { pool: "production", category: code });
+  return response({ error: { code, ...(resetAt && { resetAt }) } }, status, undefined, resetAt);
 }
 
 async function ready(pool: "local" | "production", guest: string, signal: AbortSignal, cookie?: Cookie) {
@@ -55,12 +61,12 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const context = productionGuestContext(request);
-    if (context.denied !== null) return response({ error: { code: context.code } }, context.denied);
-    if (request.nextUrl.search) return response({ error: { code: "invalid_verification_request" } }, 400);
+    if (context.denied !== null) return verificationFailure(context.code, context.denied);
+    if (request.nextUrl.search) return verificationFailure("invalid_verification_request", 400);
     const input = await readApiJson(request);
-    if (input.status) return response({ error: { code: "invalid_verification_request" } }, input.status);
+    if (input.status) return verificationFailure("invalid_verification_request", input.status);
     const parsed = bodySchema.safeParse(input.body);
-    if (!parsed.success) return response({ error: { code: "invalid_verification_request" } }, 400);
+    if (!parsed.success) return verificationFailure("invalid_verification_request", 400);
 
     if (context.session) {
       const { guest, signedWithPrevious } = context.session;
@@ -69,24 +75,30 @@ export async function POST(request: NextRequest) {
     }
 
     const token = parsed.data.token;
-    const reservation = await createPublicAiClient("production").rpc("reserve_guest_verification", {
+    const db = createPublicAiClient("production");
+    const reservation = await db.rpc("reserve_guest_verification", {
       p_ip: context.ip, p_token: createHash("sha256").update(token).digest("hex"),
     }).abortSignal(AbortSignal.any([request.signal, AbortSignal.timeout(3_000)]));
     if (reservation.error) throw new Error("verification_reservation_unavailable");
     const decision = decisionSchema.parse(reservation.data);
     if (decision.reason === "verification_limit" && decision.reset_at) {
-      return response({ error: { code: decision.reason, resetAt: decision.reset_at } }, 429, undefined, decision.reset_at);
+      return verificationFailure(decision.reason, 429, decision.reset_at);
     }
-    if (decision.reason === "verification_replayed") return response({ error: { code: decision.reason } }, 409);
+    if (decision.reason === "verification_replayed") return verificationFailure(decision.reason, 409);
     if (decision.reason !== null) throw new Error("invalid_reservation_result");
 
     const verified = await verifyTurnstile(token, context.config, request.signal);
-    if (verified === "invalid") return response({ error: { code: "verification_failed" } }, 403);
-    if (verified === "timeout") return response({ error: { code: "verification_timeout" } }, 504);
+    if (verified === "invalid") return verificationFailure("verification_failed", 403);
+    if ((verified === "timeout" || verified === "unavailable") && !request.signal.aborted) {
+      await recordProviderFailure(db, "production", "turnstile", verified === "timeout" ? "timeout" : "upstream_error");
+    }
+    if (verified === "timeout") return verificationFailure("verification_timeout", 504);
     if (verified !== "verified") throw new Error("verification_unavailable");
     const guest = newGuestSession();
-    return await ready("production", guest.guestId, request.signal, guestSessionCookie(guest, context.config.cookies));
+    const issued = await ready("production", guest.guestId, request.signal, guestSessionCookie(guest, context.config.cookies));
+    securityEvent("guest_session_created", { pool: "production" });
+    return issued;
   } catch {
-    return response({ error: { code: "verification_unavailable" } }, 503);
+    return verificationFailure("verification_unavailable", 503);
   }
 }
