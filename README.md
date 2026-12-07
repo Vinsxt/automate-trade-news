@@ -38,7 +38,7 @@ a dedicated `GUEST_SESSION_SECRET` in `.env.local` to preserve local sessions
 across restarts. See [guest session operation](docs/regulations/hybrid.md#guest-sessions).
 Keep the development listener off public interfaces, reverse proxies, and
 tunnels. Local research needs no Turnstile setup. Hosted previews keep research
-closed. See [production verification setup](docs/api-security.md#production-guest-verification)
+closed. See the [production deployment sequence](docs/api-security.md#production-deployment)
 for the opt-in production flow.
 See the [public AI usage policy](docs/ai-rate-limits.md) for quotas, provider budgets, and the kill switch.
 See the [API authorization inventory](docs/api-security.md) for backend roles and deployment requirements.

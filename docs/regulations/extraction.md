@@ -6,6 +6,8 @@ verifies their stored bytes against SHA-256, and processes up to 20 per
 invocation by default. It uses the same server-only Supabase credentials as
 download ingestion.
 
+## Setup
+
 Download the pinned multilingual E5 tokenizer asset into an operator-managed
 location. The worker checks its SHA-256 before reading the queue. This is a
 one-time setup step and requires no model weights or inference API.

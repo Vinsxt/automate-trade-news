@@ -80,9 +80,17 @@ Usage above an estimate is charged to the originating window. Provider
 quota can be spent outside this application, and actual usage can exceed an
 estimate on a call already in progress.
 
-Check the active project limits in Google AI Studio and the Pinecone console
-before enabling public traffic. Pinecone and Gemini caps vary by project,
-model, plan, and current usage. Existing provider limits need no billing
+Before enabling public traffic, compare these settings with the active
+project limits and usage. In Google AI Studio, confirm the model selected
+by `TRADE_EXPLANATION_MODEL` (default `gemini-3.5-flash-lite`), project tier,
+requests per minute and day, token throughput, and any spending limit.
+Check the Pinecone Starter project's remaining query read units, embedding
+token throughput and monthly E5 allowance, and consumption from development
+and operator indexing. The data-plane credential verifies index readiness
+and namespace inventory. Account-level allowances need console verification.
+Also confirm the shared admitted-per-day and in-flight limits against
+hosting concurrency and traffic. [Gemini limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+[Pinecone limits](https://docs.pinecone.io/reference/api/database-limits/rate-limits) Existing provider limits need no billing
 upgrade for this change. Regulation answer caches include the private corpus
 namespace. Local coffee AI cache entries are scoped separately from shared
 published answers. Cache hits reserve provider usage only for calls they
