@@ -11,6 +11,18 @@ type Recovery = {
 // Reviewed against the rendered official originals using local Indonesian/English OCR.
 // Bind every page decision to the stored bytes. A new version must pass normal extraction.
 const reviewed: Record<string, Recovery> = {
+  "34fae785311379b1f4b526080fb6269f90f37cd487a32b5dfc68882d21b05eca": { // Permendag 109/2018
+    legal: {
+      starts: [{ page: 12, effectiveOn: "2019-01-12", wording: "Pasal 26 — Peraturan Menteri ini mulai berlaku setelah 30 (tiga puluh) hari terhitung sejak tanggal diundangkan." }],
+      relationships: [
+        "Peraturan Menteri Perdagangan Nomor 41/M-DAG/PER/9/2009",
+        "Peraturan Menteri Perdagangan Nomor 10/M-DAG/PER/5/2011",
+      ].map((identifier) => ({
+        type: "revokes", scope: "document", identifier, locator: "Pasal 25 huruf b, PDF 11–12",
+        evidence: "Peraturan Menteri Perdagangan Nomor 41/M-DAG/PER/9/2009 sebagaimana telah diubah dengan Peraturan Menteri Perdagangan Nomor 10/M-DAG/PER/5/2011 dicabut dan dinyatakan tidak berlaku.",
+      })),
+    },
+  },
   "482f60590d73f64ba0ad2366d0fc34d670f6b4cc1cee3a500d9fd58be047dce0": { // Perbarantin 5/2025
     bodyThrough: 3,
     signing: { page: 3, date: "28 Februari 2025", gazette: 140 },

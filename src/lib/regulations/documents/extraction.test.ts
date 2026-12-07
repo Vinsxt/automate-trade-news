@@ -42,7 +42,7 @@ test("PMK 68/2025 retains the price bands and the branded palm olein exception",
 test("quarantine excerpts preserve export rows and tariff-line-specific document choices", () => {
   const rows = reviewedProductSections("482f60590d73f64ba0ad2366d0fc34d670f6b4cc1cee3a500d9fd58be047dce0");
   assert.equal(rows.length, 7);
-  assert.ok(rows.every((row) => row.parts[0].page >= 303 && row.productEvidence?.requirement === "inspection"));
+  assert.ok(rows.every((row) => (row.parts[0].page ?? 0) >= 303 && row.productEvidence?.requirement === "inspection"));
   const cocoaPowder = rows.find((row) => row.productEvidence?.code === "18050000")!;
   assert.equal(cocoaPowder.parts[0].page, 359);
   assert.match(cocoaPowder.parts[0].text, /KT-1, KT-2 atau KT-4/);
