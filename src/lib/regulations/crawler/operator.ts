@@ -43,6 +43,7 @@ const cliSchema = z.object({
   development: z.boolean().default(false),
   manifest: z.string().min(1).optional(),
   topic: z.string().trim().min(2).max(100).regex(/^[\p{L}\p{N} .()/-]+$/u).optional(),
+  "registry-permendag": z.string().regex(/^[1-9]\d{0,2}\/20\d{2}$/).optional(),
   resume: z.uuid().optional(),
   "product-hs": z.string().refine((code) => code === "all" || hasProduct(code)).optional(),
   help: z.boolean().default(false),
@@ -52,6 +53,9 @@ const cliSchema = z.object({
     "Only Ditjen PP discovery supports more than 20 candidates")
   .refine((options) => !options["product-hs"] || (options.source === "ditjen_pp" && !options.topic &&
     (options["product-hs"] !== "all" || options["dry-run"])), "Product discovery requires Ditjen PP and its own search topics")
+  .refine((options) => !options["registry-permendag"] || (options.source === "ditjen_pp" &&
+    (options.development || options["dry-run"]) && !options.topic && !options["product-hs"] && !options.resume),
+    "A registry instrument requires an explicit Ditjen PP development or dry run")
   .refine((options) => !options.development || (options.source === "ditjen_pp" && !options["dry-run"] &&
     options["delay-ms"] >= 2200 && options["download-concurrency"] === 1),
     "Development writes require Ditjen PP, one download at a time and at least 2200 ms between requests");
@@ -68,9 +72,19 @@ export function parseRegulationArgs(args: string[]) {
     "delay-ms": { type: "string" }, "timeout-ms": { type: "string" }, retries: { type: "string" },
     "dry-run": { type: "boolean" }, development: { type: "boolean" }, manifest: { type: "string" }, topic: { type: "string" }, "product-hs": { type: "string" }, resume: { type: "string" }, help: { type: "boolean" },
     "max-file-mb": { type: "string" }, downloads: { type: "string" }, "download-concurrency": { type: "string" },
+    "registry-permendag": { type: "string" },
     "download-timeout-ms": { type: "string" }, "download-retries": { type: "string" }, "download-redirects": { type: "string" },
   } });
   return cliSchema.parse(values);
+}
+
+function initialFrontier(adapter: SourceAdapter, options: WorkerOptions) {
+  const instrument = options["registry-permendag"];
+  if (!instrument) return initialProgress(adapter, options.topic);
+  const [number, year] = instrument.split("/");
+  // Exact known instruments can be absent from the public search form results.
+  const url = `https://peraturan.go.id/id/permendag-no-${number}-tahun-${year}`;
+  return { pending: [{ url, kind: "REGULATION_DETAIL" as const, depth: 0 }], seen: [] };
 }
 
 function unwrap<T>(response: { data: T; error: unknown }, code: string): NonNullable<T> {
@@ -87,7 +101,7 @@ async function openRun(db: RegulationClient, adapter: SourceAdapter, options: Wo
   }
   return unwrap(await db.from("regulation_ingestion_runs").insert({
     source_id: adapter.id,
-    crawl_checkpoint: { frontier: initialProgress(adapter, options.topic), topic: options.topic ?? null, development: options.development, productHs: options["product-hs"] },
+    crawl_checkpoint: { frontier: initialFrontier(adapter, options), topic: options.topic ?? null, development: options.development, productHs: options["product-hs"] },
   }).select().single(), "run_creation_failed");
 }
 
@@ -294,7 +308,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
     let download: ReturnType<typeof createDocumentDownloader> | undefined;
     let run: Run | undefined;
     let revision = 0;
-    let frontier = initialProgress(adapter, options.topic);
+    let frontier = initialFrontier(adapter, options);
     let topic = options.topic;
     const counters: RunCounters = {
       documents_discovered: 0, documents_downloaded: 0, documents_updated: 0, documents_skipped: 0, documents_failed: 0,
@@ -362,7 +376,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
             if (dev) {
               const reviewed = reviewedRegistryOriginal(url, snapshot);
               if (snapshot.status === "quarantined" && !reviewed) throw new CrawlFailure("registry_quarantined");
-              if (!topic && !productHs && options.limit <= 5 && !options.resume) {
+              if (!topic && !productHs && !options["registry-permendag"] && options.limit <= 5 && !options.resume) {
                 acceptedTopic = snapshot.topics.find((category) => !usedTopics.has(category));
                 if (!acceptedTopic) {
                   report({ event: "registry_candidate_skipped", url, code: "registry_topic_coverage" });

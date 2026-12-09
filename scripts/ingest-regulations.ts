@@ -6,6 +6,7 @@ async function main() {
   if (options.help) {
     console.log("Usage: npm run ingest:regulations -- [--source=all|bpk|kemendag|djbc|ditjen_pp] [--dry-run] [--development] [--manifest=<json>] [--limit=20] [--requests=120] [--topic=Ekspor] [--product-hs=090111|all] [--resume=<run-id>] [--delay-ms=2200] [--timeout-ms=15000] [--retries=2]");
     console.log("Download options: [--max-file-mb=25] [--downloads=20] [--download-concurrency=1] [--download-timeout-ms=30000] [--download-retries=2] [--download-redirects=3]");
+    console.log("Exact Ditjen PP instrument: [--registry-permendag=63/2020] with --development or --dry-run");
     return;
   }
   const manifest = options.manifest ? await open(options.manifest, "wx", 0o600) : undefined;

@@ -4,12 +4,22 @@ import { load } from "cheerio";
 import { ditjenPp, registryTopics } from "./adapters/ditjen-pp";
 import { registryCandidate, verifyRegistryPdfHeading } from "./registry-review";
 import { legislation } from "./adapters/common";
+import { isRelevant } from "./filters";
 import { runRegulations, parseRegulationArgs } from "./operator";
 import type { createRegulationClient } from "../repository";
 
 const search = new URL("https://peraturan.go.id/cariglobal?PeraturanSearch%5Bidglobal%5D=Ekspor");
 const detail = new URL("https://peraturan.go.id/id/permendag-no-23-tahun-2023");
 const pdf = "https://peraturan.go.id/files/permendag-no-23-tahun-2023.pdf";
+
+test("exact Ditjen PP instrument selection stays in the operator and admits origin titles", () => {
+  const flags = ["--source=ditjen_pp", "--development", "--registry-permendag=63/2020"];
+  assert.equal(parseRegulationArgs(flags)["registry-permendag"], "63/2020");
+  assert.throws(() => parseRegulationArgs(flags.filter((flag) => flag !== "--development")));
+  assert.throws(() => parseRegulationArgs([...flags, "--topic=Ekspor"]));
+  assert.throws(() => parseRegulationArgs([...flags.slice(0, 2), "--registry-permendag=https://peraturan.go.id"]));
+  assert.equal(isRelevant({ title: "Ketentuan Penerbitan Dokumen Keterangan Asal" }), true);
+});
 
 test("quarantine discovery accepts export commodity rules and verifies the agency instrument", () => {
   const form = "Peraturan Badan Karantina Indonesia Republik Indonesia";
