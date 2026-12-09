@@ -38,6 +38,7 @@ const reviewed: Record<string, Recovery> = {
     },
   },
   "e5ed8ec3b4aaa20d2200e4b5750e1ae5740ab8a9ed1e8aaa7ddbb82f4766f596": { bodyThrough: 9 }, // Permendag 32/2022
+  "e01776185607316f0c9118b3d9c48c5a19be0caea4ea73dc18d1ca867c5862cb": { bodyThrough: 15 }, // Permendag 24/2018
   "89c3a193e0824331ce81d57ace991645e3649ea622effef7174c94d37efaf008": { // Permendag 19/2021
     bodyThrough: 50,
     legal: {
