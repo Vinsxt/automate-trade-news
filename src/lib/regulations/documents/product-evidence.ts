@@ -14,7 +14,7 @@ const locator = z.object({
   productCodes: z.array(z.string()),
   original: z.string(),
   code: z.string(),
-  edition: z.literal("BTKI 2022"),
+  edition: z.enum(["BTKI 2017", "BTKI 2022"]),
   description: z.string(),
   requirement: z.enum(["licensing", "duties", "restrictions", "certification", "documents", "inspection"]),
   row: z.string(),
@@ -67,7 +67,37 @@ const quarantineExportRows = [
   [359, "505", "1805.00.00", "Bubuk kakao tanpa tambahan gula atau bahan pemanis lainnya", "KT-1, KT-2 atau KT-4"],
   [397, "784", "9403.60.90", "Perabotan kayu lainnya — lain-lain", "KT-1, KT-2 atau KT-4"],
 ] as const;
+const coffeeExportLines = [
+  ["0901.11.10", "Kopi tidak digongseng dan tidak dihilangkan kafeinnya, Arabika WIB atau Robusta OIB"],
+  ["0901.11.90", "Lain-lain"],
+] as const;
+
+function coffeeRestrictionRows(page: number): ReviewedRow[] {
+  return coffeeExportLines.map(([original, description], index) => ({
+    annex: "Lampiran I", page, row: String(index + 1), original, description,
+    edition: "BTKI 2017", requirement: "restrictions", verifiedOn: "2026-12-09",
+    conditions: "Pos tarif historis. Pasal 2 dan Pasal 3 Permendag 109/2018 mengaitkan Lampiran I dengan penetapan Eksportir Terdaftar Kopi (ETK).",
+    text: `Lampiran I: ${original} — ${description}. Ketentuan historis ekspor kopi oleh Eksportir Terdaftar Kopi (ETK).`,
+  }));
+}
+
+const temporaryPalmBan = [
+  ["1511.10.00", "Crude Palm Oil (CPO)"],
+  ["1511.90.20", "Refined, Bleached and Deodorized Palm Oil (RBD Palm Oil)"],
+  ["1511.90.36", "RBD Palm Olein dalam kemasan dengan berat netto tidak melebihi 25 kg"],
+  ["1511.90.37", "RBD Palm Olein dengan bilangan iodin 55 atau lebih tetapi kurang dari 60"],
+  ["1511.90.39", "RBD Palm Olein lainnya"],
+] as const;
+
 const reviewedRows: Record<string, ReviewedRow[]> = {
+  "34fae785311379b1f4b526080fb6269f90f37cd487a32b5dfc68882d21b05eca": coffeeRestrictionRows(13),
+  "93c23f10aa3f1d96de4c4372448ab25be5efa9f86063d29dc82d5f10fccae61e": coffeeRestrictionRows(9),
+  "1b5a29acacbcadea7446a311aa197a084caecce83fe689ab2c156e23e40384eb": temporaryPalmBan.map(([original, description], index) => ({
+    annex: "Lampiran", page: 7, row: String(index + 1), original, description,
+    edition: "BTKI 2022", requirement: "restrictions", verifiedOn: "2026-12-09",
+    conditions: "Larangan mulai 28 April 2022. Pasal 6 mengizinkan ekspor yang sudah mendapat nomor pendaftaran PEB paling lambat 27 April 2022. Permendag 30/2022 mencabut larangan mulai 23 Mei 2022.",
+    text: `Lampiran: ${original} — ${description}. Larangan sementara ekspor (Pasal 2) dengan pengecualian pendaftaran PEB dalam Pasal 6.`,
+  })),
   "1871004be501f437f7e5a8d3523bdcfd62b86c4be1ebecdd4788b3c5a9f9abb8": [
     {
       article: "2", page: 6, row: "Pasal 2 ayat (2), (4), dan (6), PDF pp. 5–6", original: "ex 4011.10.00",

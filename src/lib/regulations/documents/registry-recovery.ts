@@ -11,6 +11,58 @@ type Recovery = {
 // Reviewed against the rendered official originals using local Indonesian/English OCR.
 // Bind every page decision to the stored bytes. A new version must pass normal extraction.
 const reviewed: Record<string, Recovery> = {
+  "10d442715c78b3dfb07aa57026e9736e8cdb636399cdefefff91cf5a77bf26cc": { // Permendag 6/2026
+    bodyThrough: 4,
+    signing: { page: 4, date: "26 Maret 2026", gazette: 198 },
+    legal: {
+      starts: [],
+      relationships: [{
+        type: "amends", scope: "partial", identifier: "Peraturan Menteri Perdagangan Nomor 22 Tahun 2023",
+        locator: "Pasal I, PDF 3", evidence: "Lampiran Peraturan Menteri Perdagangan Nomor 22 Tahun 2023 diubah.",
+        provisions: [{ operation: "replace", annex: "Lampiran", effectiveOn: "2026-04-01" }],
+      }],
+    },
+  },
+  "8620cf012088392f56ba57f83b51854f0a5605f7ef90d45ac8514c61161a81b8": { // Permendag 22/2023
+    bodyThrough: 5,
+    legal: { starts: [{ page: 5, effectiveOn: "2023-07-19", wording: "Peraturan Menteri ini mulai berlaku setelah 7 (tujuh) hari kerja terhitung sejak tanggal diundangkan." }], relationships: [] },
+  },
+  "c3b8e7bdbbc6342f4a5f41dad82757862e9f2d7418f408abd6a97c3ea444630e": { // Permendag 23/2023
+    bodyThrough: 46,
+    legal: {
+      starts: [{ page: 45, effectiveOn: "2023-07-19", wording: "Pasal 54 — Peraturan Menteri ini mulai berlaku setelah 7 (tujuh) hari kerja terhitung sejak tanggal diundangkan." }],
+      relationships: [{
+        type: "revokes", scope: "document", identifier: "Peraturan Menteri Perdagangan Nomor 19 Tahun 2021",
+        locator: "Pasal 53, PDF 45", evidence: "Peraturan Menteri Perdagangan Nomor 19 Tahun 2021 tentang Kebijakan dan Pengaturan Ekspor dicabut dan dinyatakan tidak berlaku.",
+      }],
+    },
+  },
+  "e5ed8ec3b4aaa20d2200e4b5750e1ae5740ab8a9ed1e8aaa7ddbb82f4766f596": { bodyThrough: 9 }, // Permendag 32/2022
+  "89c3a193e0824331ce81d57ace991645e3649ea622effef7174c94d37efaf008": { // Permendag 19/2021
+    bodyThrough: 50,
+    legal: {
+      starts: [{ page: 49, effectiveOn: "2021-11-15", wording: "Pasal 51 — Peraturan Menteri ini mulai berlaku setelah 228 (dua ratus dua puluh delapan) hari terhitung sejak tanggal diundangkan." }],
+      relationships: ["Peraturan Menteri Perdagangan Nomor 109 Tahun 2018", "Peraturan Menteri Perdagangan Nomor 80 Tahun 2019"].map((identifier) => ({
+        type: "revokes", scope: "document", identifier, locator: "Pasal 50 huruf r, PDF 49",
+        evidence: "Peraturan Menteri Perdagangan Nomor 109 Tahun 2018 tentang Ketentuan Ekspor Kopi sebagaimana telah diubah dengan Peraturan Menteri Perdagangan Nomor 80 Tahun 2019 dicabut dan dinyatakan tidak berlaku.",
+      })),
+    },
+  },
+  "93c23f10aa3f1d96de4c4372448ab25be5efa9f86063d29dc82d5f10fccae61e": { // Permendag 80/2019
+    bodyThrough: 8,
+    legal: {
+      starts: [{ page: 8, effectiveOn: "2019-11-22", wording: "Pasal II — Peraturan Menteri ini mulai berlaku setelah 30 (tiga puluh) hari terhitung sejak tanggal diundangkan." }],
+      relationships: [{
+        type: "amends", scope: "partial", identifier: "Peraturan Menteri Perdagangan Nomor 109 Tahun 2018",
+        locator: "Pasal I angka 6–7, PDF 7", evidence: "Lampiran I dan Lampiran II diubah dan Lampiran III dihapus.",
+        provisions: [
+          { operation: "replace", annex: "Lampiran I", effectiveOn: "2019-11-22" },
+          { operation: "replace", annex: "Lampiran II", effectiveOn: "2019-11-22" },
+          { operation: "remove", annex: "Lampiran III", effectiveOn: "2019-11-22" },
+        ],
+      }],
+    },
+  },
   "60fe4f258fa7af54158c00bca3b5fa95bc88ee1b508df88de9d8e5ee7b8d1aee": { // Permendag 8/2025
     bodyThrough: 4,
     signing: { page: 4, date: "10 Maret 2025", gazette: 166 },
@@ -37,7 +89,7 @@ const reviewed: Record<string, Recovery> = {
       }],
     },
   },
-  "1b5a29acacbcadea7446a311aa197a084caecce83fe689ab2c156e23e40384eb": { bodyThrough: 6 }, // Permendag 22/2022
+  "1b5a29acacbcadea7446a311aa197a084caecce83fe689ab2c156e23e40384eb": { bodyThrough: 6, revision: 2 }, // Permendag 22/2022
   "00eda7e32551736e3ea07f456695b1be59bc1536ceff049af9c0b370908fbfa6": { bodyThrough: 14 }, // Permendag 38/2022
   "1871004be501f437f7e5a8d3523bdcfd62b86c4be1ebecdd4788b3c5a9f9abb8": { // Permenperin 9/2025
     bodyThrough: 40,
@@ -70,6 +122,8 @@ const reviewed: Record<string, Recovery> = {
     },
   },
   "34fae785311379b1f4b526080fb6269f90f37cd487a32b5dfc68882d21b05eca": { // Permendag 109/2018
+    bodyThrough: 12,
+    revision: 2,
     legal: {
       starts: [{ page: 12, effectiveOn: "2019-01-12", wording: "Pasal 26 — Peraturan Menteri ini mulai berlaku setelah 30 (tiga puluh) hari terhitung sejak tanggal diundangkan." }],
       relationships: [

@@ -51,6 +51,17 @@ test("quarantine excerpts preserve export rows and tariff-line-specific document
   assert.equal(rows.some((row) => row.productEvidence?.code === "94036010"), false);
 });
 
+test("historical annex rows retain their source line, edition and shipment exception", () => {
+  const coffee = reviewedProductSections("93c23f10aa3f1d96de4c4372448ab25be5efa9f86063d29dc82d5f10fccae61e");
+  assert.deepEqual(coffee.map(({ productEvidence }) => productEvidence?.code), ["09011110", "09011190"]);
+  assert.ok(coffee.every(({ parts, productEvidence }) => parts[0].page === 9 && productEvidence?.edition === "BTKI 2017"));
+  const palm = reviewedProductSections("1b5a29acacbcadea7446a311aa197a084caecce83fe689ab2c156e23e40384eb");
+  assert.deepEqual(palm.map(({ productEvidence }) => productEvidence?.row), ["1", "2", "3", "4", "5"]);
+  const olein = palm.find(({ productEvidence }) => productEvidence?.code === "15119036")!;
+  assert.match(olein.parts[0].text, /25 kg/);
+  assert.match(olein.productEvidence!.conditions, /27 April 2022.*23 Mei 2022/);
+});
+
 test("keeps an article across pages and preserves exceptions, thresholds and footnotes", () => {
   const parsed = parseLegalPages([
     page(2, ["- 2 -", "BABI", "Ketentuan Umum", "Pasal 1", "( 1) Barang tidak dapat diekspor"]),
