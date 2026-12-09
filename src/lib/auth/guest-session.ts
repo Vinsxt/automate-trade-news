@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
+import { securityEvent } from "../ai/security-events";
 import { localDevelopmentAccess } from "../local-development";
 
 const day = 86_400;
@@ -74,8 +75,10 @@ export function localGuestSession(request: NextRequest, replaceInvalid = false, 
   const value = request.cookies.get(config.name)?.value;
   const verified = value === undefined ? null : verifyGuestSession(value, config, now);
   if (!verified) {
+    if (value !== undefined) securityEvent("invalid_session", { pool: "local" });
     if (value !== undefined && !replaceInvalid) return { denied: 401 as const };
     const guest = newGuestSession(now);
+    securityEvent("guest_session_created", { pool: "local" });
     return { denied: null, guest, cookie: guestSessionCookie(guest, config) };
   }
 

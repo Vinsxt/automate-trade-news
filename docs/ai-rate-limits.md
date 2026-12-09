@@ -87,3 +87,45 @@ upgrade for this change. Regulation answer caches include the private corpus
 namespace. Local coffee AI cache entries are scoped separately from shared
 published answers. Cache hits reserve provider usage only for calls they
 actually make, such as regulation retrieval before a Gemini cache lookup.
+
+## Monitoring and retention
+
+The existing runtime log emits JSON with a UTC timestamp, event name,
+and allowlisted operational context. Events include guest creation,
+invalid cookies, verification failure, admissions, rate and lease
+rejections, shared capacity, provider usage and failures, retired admin
+route access, quota store failures, and the explicit kill switch on its
+first observed request in a process. It includes no full questions,
+cookies, guest IDs, network addresses, credentials, or upstream bodies.
+Vercel Hobby retains runtime logs for one hour. [Vercel runtime logs](https://vercel.com/docs/logs/runtime)
+For local files or
+operator exports, configure rotation or deletion within seven days.
+Daily aggregates in Supabase outlive short hosting log windows.
+
+Run `npm run ai:usage` with existing operator credentials. It reports
+admitted requests, quota and concurrency rejections, Gemini and Pinecone
+usage, embedding usage, global capacity, active leases, and recorded
+provider failures for the current UTC day. A request admitted before
+hitting a provider cap appears in both totals. Authentication, body, and
+origin rejections before admission are visible in the HTTP status or
+runtime logs and are outside the quota rejection total. Provider failures
+during a store outage remain visible in logs even if aggregation fails.
+Remaining capacity uses the operator command's limit environment, so run
+it with the same settings as the runtime when checking non-default caps.
+Reported usage is provider-reported; accounted usage incorporates
+reservations and can be higher.
+
+Active visitor windows retain their original expiration. Traffic prunes
+expired visitor windows, verification records and leases in bounded
+batches. Daily request, provider and outcome aggregates keep seven days
+by default. Use `npm run ai:usage -- --cleanup --keep-days=3` to purge
+inactive pools or keep a shorter aggregate history. Each pass removes
+at most 100 expired counters and 100 expired leases per pool. It cannot
+touch active windows or any corpus records. Backlogs are removed over
+multiple passes. No dedicated cleanup scheduler is required.
+
+Successful requests add structured log lines, without additional
+database round trips. Rejections increment an aggregate inside the
+existing quota transaction. A failed provider call attempts one
+best-effort aggregate write with a 750 ms deadline. Expired leases
+never block admission while cleanup catches up.

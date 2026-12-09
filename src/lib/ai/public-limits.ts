@@ -9,15 +9,17 @@ import { localDevelopmentAccess } from "../local-development";
 import { createPublicAiClient } from "../supabase/public-ai";
 import { allowsAiOrigin } from "../api/request";
 import { turnstileConfiguration } from "../auth/turnstile";
+import { providerLimits, requestLimits, setting } from "./limits-config";
+import { securityEvent } from "./security-events";
 
-const requestLimits = {
-  guest_day: [5, 200], ip_hour: [20, 200], guest_minute: [2, 10],
-  global_day: [200, 300], guest_active: [1, 3], global_active: [5, 5],
-} as const;
-const providerLimits = {
-  gemini_calls: 10, gemini_input: 150_000, gemini_output: 20_000, embedding_calls: 200,
-  embedding_tokens: 50_000, pinecone_queries: 200, pinecone_reads: 5_000,
-};
+let killSwitchLogged = false;
+function enabledSetting() {
+  const enabled = process.env.PUBLIC_AI_ENABLED;
+  if (enabled === "false" && !killSwitchLogged) securityEvent("kill_switch_active");
+  killSwitchLogged = enabled === "false";
+  return enabled;
+}
+
 type Meter = Partial<Record<keyof typeof providerLimits, number>>;
 type Reserve = { reset: string; estimated: Meter };
 type Db = ReturnType<typeof createPublicAiClient>;
@@ -25,13 +27,6 @@ type Timings = Record<string, number>;
 
 function recordDuration(timings: Timings | undefined, stage: string, started: number) {
   if (timings) timings[stage] = (timings[stage] ?? 0) + performance.now() - started;
-}
-
-function setting(name: string, fallback: number) {
-  const raw = process.env["PUBLIC_AI_" + name.toUpperCase()];
-  const value = raw ? Number(raw) : fallback;
-  if (!Number.isSafeInteger(value) || value < 1 || value > 10_000_000) throw new Error("invalid_public_ai_configuration");
-  return value;
 }
 
 export function networkAddress(value: string | null) {
@@ -60,7 +55,7 @@ export function dailyResearchLimit(pool: "local" | "production") {
 
 export function publicRequestContext(request: Request, verified?: ReturnType<typeof localGuestSession>) {
   const local = localDevelopmentAccess(request) === null;
-  const enabled = process.env.PUBLIC_AI_ENABLED;
+  const enabled = enabledSetting();
   if (enabled !== "true" && !(local && !enabled)) return { denied: 503 as const, code: "public_ai_disabled" };
   const cookieRequest = request instanceof NextRequest ? request : new NextRequest(request.url, { headers: request.headers });
   if (local) {
@@ -79,7 +74,7 @@ export function publicRequestContext(request: Request, verified?: ReturnType<typ
 }
 
 export function productionGuestContext(request: NextRequest, allowMissingOrigin = false) {
-  if (process.env.PUBLIC_AI_ENABLED !== "true" || process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" ||
+  if (enabledSetting() !== "true" || process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" ||
       process.env.PUBLIC_AI_TRUST_VERCEL !== "true") return { denied: 503 as const, code: "public_ai_unavailable" };
 
   const config = turnstileConfiguration();
@@ -94,6 +89,7 @@ export function productionGuestContext(request: NextRequest, allowMissingOrigin 
   }
   const value = request.cookies.get(config.cookies.name)?.value;
   const session = value ? verifyGuestSession(value, config.cookies) : null;
+  if (value !== undefined && !session) securityEvent("invalid_session", { pool: "production" });
   return { denied: null, config, session,
     ip: createHmac("sha256", Buffer.from(secret, "hex")).update(ip).digest("hex") };
 }
@@ -119,6 +115,25 @@ function denied(code: string, status: number, reset?: string | null) {
   }, { status, headers });
 }
 
+const rejectionCode = z.enum(["guest_day", "ip_hour", "guest_minute", "global_day", "global_concurrency", "guest_concurrency", "provider_capacity"]);
+function logRejection(reason: string, pool: "local" | "production") {
+  const category = rejectionCode.safeParse(reason).data;
+  securityEvent(category?.endsWith("_concurrency") ? "concurrency_rejected"
+    : category === "global_day" || category === "provider_capacity" ? "global_budget_rejected" : "rate_limit_rejected",
+  { pool, category });
+}
+
+export async function recordProviderFailure(db: Db, pool: "local" | "production",
+  provider: "gemini" | "pinecone" | "turnstile", category: "timeout" | "upstream_error") {
+  securityEvent("provider_failure", { pool, provider, category });
+  try {
+    const result = await db.rpc("record_public_ai_event", { p_pool: pool, p_event: `failed_${provider}` }).abortSignal(AbortSignal.timeout(750));
+    if (result.error) securityEvent("quota_store_failure", { pool, category: "monitoring_write" });
+  } catch {
+    securityEvent("quota_store_failure", { pool, category: "monitoring_write" });
+  }
+}
+
 export class PublicProviderBudget {
   blocked?: Error;
   constructor(readonly db: Db, readonly signal: AbortSignal, readonly pool: "local" | "production", private timings?: Timings) {}
@@ -135,6 +150,7 @@ export class PublicProviderBudget {
       if (decision.reason) throw new RateLimit(decision.reason, decision.reset_at);
       if (!decision.reset_at) throw new Error("public_ai_meter_unavailable");
       this.signal.throwIfAborted();
+      securityEvent("provider_usage", { pool: this.pool, category: "reserved", usage: estimated });
       return { estimated, reset: decision.reset_at };
     } catch (error) {
       this.blocked = error instanceof Error ? error : new Error("public_ai_meter_unavailable");
@@ -151,6 +167,7 @@ export class PublicProviderBudget {
         p_reset: reservation.reset, p_reserved: reservation.estimated, p_actual: actual,
       }).abortSignal(AbortSignal.timeout(2_000));
       if (result.error) throw new Error("public_ai_meter_unavailable");
+      securityEvent("provider_usage", { pool: this.pool, category: "reported", usage: actual });
     } catch {
       this.blocked = new Error("public_ai_meter_unavailable");
     } finally {
@@ -178,7 +195,10 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
     const release = async () => {
       const releasing = performance.now();
       // An uncertain admission or a disconnected client can leave a committed lease.
-      try { await db.rpc("release_public_ai", { p_lease: lease }).abortSignal(AbortSignal.timeout(2_000)); } catch { /* lease expires */ }
+      try {
+        const result = await db.rpc("release_public_ai", { p_lease: lease }).abortSignal(AbortSignal.timeout(2_000));
+        if (result.error) throw new Error("release_failed");
+      } catch { securityEvent("quota_store_failure", { pool: context.pool, category: "release" }); }
       recordDuration(timings, "lease_release", releasing);
     };
     let decision: z.infer<typeof decisionSchema>;
@@ -196,8 +216,10 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
     }
     let response: Response;
     if (decision.reason) {
+      logRejection(decision.reason, context.pool);
       response = denied(decision.reason, 429, decision.reset_at);
     } else {
+      securityEvent("research_admitted", { pool: context.pool });
       const budget = new PublicProviderBudget(db, signal, context.pool, timings);
       try {
         signal.throwIfAborted();
@@ -205,6 +227,8 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
         if (budget.blocked) throw budget.blocked;
       } catch (error) {
         const failure = budget.blocked ?? error;
+        if (failure instanceof RateLimit) logRejection(failure.reason, context.pool);
+        else if (budget.blocked && !signal.aborted) securityEvent("quota_store_failure", { pool: context.pool, category: "provider_meter" });
         response = failure instanceof RateLimit ? denied(failure.reason, 429, failure.reset) : denied("public_ai_unavailable", 503);
       } finally {
         await release();
@@ -224,6 +248,7 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
     withCookie.cookies.set(context.cookie);
     return withCookie;
   } catch {
+    securityEvent("quota_store_failure", { pool: context.pool, category: "admission" });
     return denied("public_ai_unavailable", 503);
   }
 }
