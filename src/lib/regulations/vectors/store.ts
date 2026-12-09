@@ -1,10 +1,12 @@
+import { isDeepStrictEqual } from "node:util";
 import type { PineconeRecord, RecordMetadata } from "@pinecone-database/pinecone";
 import { digest, type CountTokens } from "../documents/chunk";
+import { overlapsOmittedAnnex } from "../documents/registry-recovery";
 import type { RegulationDatabase } from "../database.types";
 import { createRegulationClient } from "../repository";
 import { jakartaDate } from "../validity/dates";
 import { loadRegulationValidity } from "../validity/retrieval";
-import { embeddingConfig, embeddingInput, indexingVersion, retryVector, validVector, vectorPrefix, VectorFailure, type VectorConfig, type VectorProvider } from "./pinecone";
+import { developmentNamespace, productionNamespace, embeddingConfig, embeddingInput, indexingVersion, retryVector, validVector, vectorPrefix, VectorFailure, type VectorConfig, type VectorProvider } from "./pinecone";
 
 type Tables = RegulationDatabase["public"]["Tables"];
 type Chunk = Tables["regulation_chunks"]["Row"];
@@ -254,4 +256,93 @@ export async function indexRegulations(db: Db, provider: VectorProvider, config:
   return { processed, failed, promoted, auditFindings: problems.size + inventoryFindings, usage: meter.totals, dimension: stats.dimension,
     indexVectors: stats.totalRecordCount, namespaceVectors: stats.namespaces?.[config.namespace]?.recordCount,
     indexFullness: stats.indexFullness };
+}
+
+export async function publishProductionVectors(
+  db: Db, development: VectorProvider, production: VectorProvider, config: VectorConfig,
+  count: CountTokens, documentIds: string[], batch: number,
+) {
+  if (config.namespace !== productionNamespace || development.indexKey !== production.indexKey || !documentIds.length) {
+    throw new VectorFailure("invalid_production_vector_destination");
+  }
+  const scope = destination(config, production);
+  const developmentScope = { ...scope, namespace: developmentNamespace };
+  const meter = usageMeter(db, config, 0);
+  let copied = 0;
+  for (const doc of documentIds) {
+    const source = read(await db.from("regulation_vector_publications").select().match(developmentScope).eq("document_id", doc).maybeSingle());
+    const chunks = await pages((offset) => db.from("regulation_embedding_queue").select().eq("document_id", doc).order("id").range(offset, offset + 199));
+    const ids = chunks.map((chunk) => chunk.id);
+    const revisions = [...new Set(chunks.map(revisionKey))].sort();
+    if (!source || source.indexing_version !== indexingVersion || !ids.length ||
+        !isDeepStrictEqual([...source.chunk_ids].sort(), ids) ||
+        !isDeepStrictEqual([...source.revisions].sort(), revisions)) {
+      throw new VectorFailure("production_requires_current_development_publication");
+    }
+
+    const versions = read(await db.from("regulation_document_versions")
+      .select("id,source_reference_id,processing_status,omitted_annex:extraction_quality->recovery->omittedAnnex")
+      .in("id", [...new Set(chunks.map((chunk) => chunk.document_version_id))]));
+    const references = read(await db.from("regulation_source_references")
+      .select("id,source_id").in("id", [...new Set(versions?.map((version) => version.source_reference_id))]));
+    const publicReferences = new Set(references?.filter((reference) => reference.source_id !== "ditjen_pp").map((reference) => reference.id));
+    const eligible = new Map(versions?.filter((version) => version.processing_status === "succeeded" &&
+      publicReferences.has(version.source_reference_id)).map((version) => [version.id, version]));
+    if (chunks.some((chunk) => {
+      const version = eligible.get(chunk.document_version_id);
+      return !version || overlapsOmittedAnnex(chunk, version.omitted_annex);
+    })) {
+      throw new VectorFailure("production_requires_validated_public_source");
+    }
+
+    for (const group of batches(chunks, batch)) {
+      const chunkIds = group.map((chunk) => chunk.id);
+      const records = group.map((chunk) => vectorId(chunk.id, config.model));
+      const [sourceRows, targetRows, vectors, existing] = await Promise.all([
+        db.from("regulation_chunk_embeddings").select().match(developmentScope).eq("indexing_version", indexingVersion).in("chunk_id", chunkIds),
+        db.from("regulation_chunk_embeddings").select().match(scope).eq("indexing_version", indexingVersion).in("chunk_id", chunkIds),
+        retryVector(() => development.fetch(records)),
+        retryVector(() => production.fetch(records)),
+      ]);
+      await meter.adjust({ reads: (vectors.usage?.readUnits ?? 0) + (existing.usage?.readUnits ?? 0) });
+      const sourceByChunk = new Map(read(sourceRows)?.map((row) => [row.chunk_id, row]));
+      const targetByChunk = new Map(read(targetRows)?.map((row) => [row.chunk_id, row]));
+      const entries = group.map((chunk, i) => {
+        const id = records[i];
+        const checkpoint = sourceByChunk.get(chunk.id);
+        const record = vectors.records[id];
+        const revision = revisionKey(chunk);
+        const input = embeddingInput(chunk.embedding_text ?? "", "passage", count);
+        const meta = record?.metadata;
+        if (!checkpoint || checkpoint.status !== "indexed" || checkpoint.input_hash !== input.hash ||
+            checkpoint.vector_id !== id || checkpoint.revision_key !== revision || !checkpoint.metadata_hash ||
+            !record || record.id !== id || !validVector(record.values) || meta?.metadata_hash !== checkpoint.metadata_hash ||
+            meta.embedding_model !== config.model || meta.indexing_version !== indexingVersion ||
+            meta.chunk_id !== chunk.id || meta.revision_key !== revision || meta.vector_id !== id) {
+          throw new VectorFailure("production_requires_compatible_development_vector");
+        }
+        return { record, checkpoint, alreadyIndexed: targetByChunk.get(chunk.id) };
+      });
+      const missing = entries.filter(({ record }) => !isDeepStrictEqual(existing.records[record.id], record)).map(({ record }) => record);
+      if (missing.length) {
+        if (Buffer.byteLength(JSON.stringify(missing)) > 1_900_000) throw new VectorFailure("pinecone_upsert_payload_too_large");
+        await retryVector(async () => { await meter.adjust({ vectors: missing.length }); await production.upsert(missing); });
+        copied += missing.length;
+      }
+      const time = new Date().toISOString();
+      const updates = entries.filter(({ checkpoint, alreadyIndexed }) => !alreadyIndexed || alreadyIndexed.status !== "indexed" ||
+        alreadyIndexed.vector_id !== checkpoint.vector_id || alreadyIndexed.input_hash !== checkpoint.input_hash ||
+        alreadyIndexed.metadata_hash !== checkpoint.metadata_hash || alreadyIndexed.revision_key !== checkpoint.revision_key)
+        .map(({ checkpoint }) => ({ ...checkpoint, ...scope, status: "indexed", updated_at: time, indexed_at: time, last_error: null }));
+      const needsVisibility = new Set([...missing.map(({ id }) => id), ...updates.map(({ vector_id }) => vector_id)]);
+      if (needsVisibility.size) await visibility(production, entries.map(({ record }) => record).filter(({ id }) => needsVisibility.has(id)), meter);
+      if (updates.length && read(await db.rpc("save_regulation_vector_checkpoints", { entries: updates }))?.length !== updates.length) {
+        throw new VectorFailure("vector_checkpoint_identity_conflict");
+      }
+    }
+    if (!read(await db.rpc("publish_regulation_vectors", {
+      doc, destination: scope.index_key, space: scope.namespace, model_key: scope.embedding_model, config_key: indexingVersion, expected: ids,
+    }))) throw new VectorFailure("production_publication_changed");
+  }
+  return { copied, verified: documentIds.length };
 }

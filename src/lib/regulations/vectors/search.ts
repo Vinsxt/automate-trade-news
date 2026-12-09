@@ -31,13 +31,18 @@ export async function queryPublishedVectors(query: string, config: VectorConfig,
   });
   await adjust({ reads: result.usage?.readUnits ?? 0 });
 
-  const ids = (result.matches ?? []).flatMap((match) => z.uuid().safeParse(match.metadata?.chunk_id).data ?? []);
+  const publicationIds = new Set(active.flatMap((row) => row.chunk_ids));
+  const candidates = (result.matches ?? []).slice(0, topK).flatMap((match) => {
+    const id = z.uuid().safeParse(match.metadata?.chunk_id).data;
+    return id && publicationIds.has(id) && match.id === vectorId(id, config.model) ? [{ id, match }] : [];
+  });
+  const ids = candidates.map(({ id }) => id);
   const hydrated = await hydrate(db, ids);
   const byId = new Map(hydrated.map((chunk) => [chunk.id, chunk]));
   const published = new Map(active.map((row) => [row.document_id, { ids: new Set(row.chunk_ids), revisions: new Set(row.revisions) }]));
-  const evidence = (result.matches ?? []).flatMap((match) => {
-    const chunk = byId.get(String(match.metadata?.chunk_id));
-    if (!chunk || match.id !== vectorId(chunk.id, config.model)) return [];
+  const evidence = candidates.flatMap(({ id, match }) => {
+    const chunk = byId.get(id);
+    if (!chunk) return [];
     const release = published.get(chunk.document_id);
     if (!release?.ids.has(chunk.id) || !release.revisions.has(revisionKey(chunk)) ||
         match.metadata?.revision_key !== revisionKey(chunk)) return [];

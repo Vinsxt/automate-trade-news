@@ -176,3 +176,83 @@ test("loopback session and quota work without Turnstile configuration", async (t
   assert.match(cookie, /^trade-guest-dev=.*HttpOnly/i);
   assert.doesNotMatch(cookie, /; Secure/i);
 });
+
+const testTokenizer = process.env.REGULATION_E5_TOKENIZER;
+test("the production route meters semantic work against the fixed namespace and falls back safely", {
+  skip: !testTokenizer,
+}, async (t) => {
+  production(t);
+  Object.assign(process.env, {
+    REGULATION_PRODUCTION_PINECONE_KEY: "fixture-prod-key",
+    REGULATION_E5_TOKENIZER: testTokenizer,
+    PINECONE_PLAN: "starter",
+  });
+  const issued = guestSessionCookie(newGuestSession(), guestSessionConfiguration()!);
+  const cookie = `${issued.name}=${issued.value}`;
+  const calls: string[] = [];
+  let failProvider = false;
+  let approved = true;
+  const vector = Array<number>(1024).fill(0.125);
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const parsed = new URL(input instanceof Request ? input.url : input);
+    const name = parsed.pathname.split("/").at(-1)!;
+    calls.push(name);
+    const data = init?.body ? JSON.parse(String(init.body)) : {};
+    if (parsed.hostname.endsWith(".pinecone.io")) {
+      assert.equal(new Headers(init?.headers).get("Api-Key"), "fixture-prod-key");
+      if (parsed.pathname.startsWith("/models/")) return Response.json({
+        model: "multilingual-e5-large", type: "embed", vector_type: "dense", default_dimension: 1024,
+        supported_parameters: [], supported_metrics: ["cosine"], supported_on: ["standalone_inference"], max_batch_size: 96,
+      });
+      if (parsed.pathname.startsWith("/indexes/")) return Response.json({
+        name: "fixture-index", host: "fixture.svc.pinecone.io", status: { ready: true, state: "Ready" },
+        schema: { fields: { _values: { type: "dense_vector", metric: "cosine", dimension: 1024 } } },
+        deployment: { deployment_type: "managed", cloud: "aws", region: "us-east-1" },
+        read_capacity: { mode: "OnDemand" },
+      });
+      if (name === "embed") {
+        assert.equal(data.parameters.input_type, "query");
+        assert.ok(calls.includes("reserve_embedding"));
+        if (failProvider) return Response.json({ message: "fixture" }, { status: 400 });
+        return Response.json({ model: "multilingual-e5-large", vector_type: "dense", usage: { total_tokens: 7 },
+          data: [{ vector_type: "dense", values: vector }] });
+      }
+      assert.equal(name, "query");
+      assert.ok(calls.includes("reserve_query"));
+      assert.equal(data.namespace, "indonesia-export-regulations-prod");
+      assert.deepEqual(data.filter.revision_key, { $in: ["public-revision"] });
+      return Response.json({ matches: [], usage: { read_units: 1 } });
+    }
+    if (name === "reserve_public_ai_provider") {
+      calls.push(data.p_amounts.embedding_calls ? "reserve_embedding" : "reserve_query");
+      return Response.json({ reason: null, reset_at: resetAt });
+    }
+    if (name === "admit_public_ai") return Response.json({ reason: null, reset_at: null });
+    if (name === "release_public_ai" || name === "record_public_ai_provider") return Response.json(null);
+    if (name === "regulation_vector_publications") {
+      assert.equal(parsed.searchParams.get("namespace"), "eq.indonesia-export-regulations-prod");
+      return Response.json(approved ? [{ indexing_version: "vectors-1", revisions: ["public-revision"], chunk_ids: [] }] : []);
+    }
+    assert.notEqual(name, "reserve_regulation_search_usage");
+    return Response.json([]);
+  });
+
+  const run = () => ask(request({ cookie, query: "What export paperwork is needed?" }));
+  const initial = await run();
+  assert.equal(initial.status, 200);
+  assert.equal((await initial.json()).retrieval, "hybrid", calls.join(", "));
+  assert.equal(calls.filter((name) => name === "record_public_ai_provider").length, 2);
+  failProvider = true;
+  assert.equal((await (await run()).json()).retrieval, "keyword");
+  approved = false;
+  calls.length = 0;
+  assert.equal((await (await run()).json()).retrieval, "keyword");
+  assert.ok(!calls.includes("embed") && !calls.includes("query"));
+  const hostile = new NextRequest(`https://${host}/api/regulations/ask`, {
+    method: "POST", headers: request({ cookie, query: "export" }).headers,
+    body: JSON.stringify({ query: "export", namespace: "indonesia-export-regulations-dev", topK: 500 }),
+  });
+  calls.length = 0;
+  assert.equal((await ask(hostile)).status, 400);
+  assert.ok(!calls.includes("embed") && !calls.includes("query"));
+});

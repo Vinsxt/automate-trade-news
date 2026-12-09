@@ -23,6 +23,7 @@
     "extract:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/extract-regulations.ts",
     "inspect:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/inspect-regulation-validity.ts",
     "regulations:embed": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts embed",
+    "regulations:publish": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts publish",
     "regulations:reindex": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reindex",
     "regulations:reconcile": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reconcile",
     "regulations:hybrid": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts hybrid",

@@ -75,6 +75,7 @@ begin
       where chunk_id=chunk) then raise exception 'Wrong article surfaced'; end if;
   if has_function_privilege(current_user,'public.admit_regulation_search()','EXECUTE')
      or has_function_privilege(current_user,'public.finish_regulation_answer(text,text,int,int)','EXECUTE')
+     or has_function_privilege(current_user,'public.publish_regulation_vectors(uuid,text,text,text,text,uuid[])','EXECUTE')
      or has_table_privilege(current_user,'public.regulation_chunks','INSERT')
      or has_table_privilege(current_user,'public.regulation_vector_cache','SELECT') then
     raise exception 'Search exceeded privilege boundary';
@@ -86,6 +87,15 @@ begin
      or exists (select from public.regulation_download_receipts where version_id=ver)
      or exists (select from public.regulation_chunks where id=chunk) then
     raise exception 'Unreviewed evidence remained visible after publication';
+  end if;
+  reset role;
+  update public.regulation_document_versions set processing_status='succeeded' where id=ver;
+  delete from public.regulation_vector_publications where document_id=doc and namespace='indonesia-export-regulations-prod';
+  set local role regulation_search;
+  if exists (select from public.regulation_chunks where id=chunk)
+     or exists (select from public.search_regulation_chunks(array['kopi'],null,null,null,null,null,null,null,false,10,'export','indonesia-export-regulations-prod')
+       where chunk_id=chunk) then
+    raise exception 'Withdrawn production evidence remains visible';
   end if;
 end $$;
 rollback;

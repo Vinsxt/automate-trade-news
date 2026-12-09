@@ -4,13 +4,13 @@ import { hybridSearch } from "../src/lib/regulations/hybrid/engine";
 import { searchInput } from "../src/lib/regulations/hybrid/query";
 import { loadE5Counter } from "../src/lib/regulations/documents/chunk";
 import { createRegulationClient } from "../src/lib/regulations/repository";
-import { openPinecone, VectorFailure, vectorConfig } from "../src/lib/regulations/vectors/pinecone";
+import { developmentNamespace, productionNamespace, openPinecone, VectorFailure, vectorConfig } from "../src/lib/regulations/vectors/pinecone";
 import { queryPublishedVectors, searchRegulationVectors } from "../src/lib/regulations/vectors/search";
-import { indexRegulations } from "../src/lib/regulations/vectors/store";
+import { indexRegulations, publishProductionVectors } from "../src/lib/regulations/vectors/store";
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
-  const mode = z.enum(["embed", "reindex", "reconcile", "search", "hybrid"]).parse(command);
+  const mode = z.enum(["embed", "reindex", "reconcile", "search", "hybrid", "publish"]).parse(command);
   const { values } = parseArgs({ args, options: {
     limit: { type: "string", default: "100" }, batch: { type: "string", default: "32" },
     tokens: { type: "string", default: "50000" }, "document-id": { type: "string", multiple: true },
@@ -20,15 +20,19 @@ async function main() {
   } });
   const documentIds = [...new Set(z.array(z.uuid()).max(20).parse(values["document-id"] ?? []))];
   if (mode === "reindex" && documentIds.length !== 1 || values.repair && mode !== "reconcile" || values["create-index"] && mode !== "embed" ||
-      documentIds.length > 1 && (mode !== "embed" || !values.development)) {
+      documentIds.length > 1 && mode !== "publish" && (mode !== "embed" || !values.development)) {
     throw new VectorFailure("invalid_regulation_vector_options");
   }
   if ((mode === "hybrid" && !values.development) ||
       (values.development && (values["create-index"] || (!["search", "hybrid"].includes(mode) && !documentIds.length)))) {
     throw new VectorFailure("invalid_regulation_development_vector_options");
   }
-  const config = vectorConfig();
-  if (values.development && config.namespace !== "indonesia-export-regulations-dev") {
+  const config = vectorConfig(mode === "publish" ? { ...process.env, PINECONE_NAMESPACE: productionNamespace } : process.env);
+  if (mode === "publish" && (!documentIds.length || values.development || values.query) ||
+      config.namespace === productionNamespace && !["publish", "search"].includes(mode)) {
+    throw new VectorFailure("invalid_production_vector_options");
+  }
+  if (values.development && config.namespace !== developmentNamespace) {
     throw new VectorFailure("invalid_regulation_development_namespace");
   }
   const count = await loadE5Counter(z.string().min(1).parse(values.tokenizer));
@@ -48,6 +52,11 @@ async function main() {
   };
   const query = ["search", "hybrid"].includes(mode) ? z.string().trim().min(1).max(4000).parse(values.query) : null;
   const provider = await openPinecone(config, values["create-index"]);
+  if (mode === "publish") {
+    const development = await openPinecone({ ...config, namespace: developmentNamespace });
+    console.log(JSON.stringify(await publishProductionVectors(db, development, provider, config, count, documentIds, limits.batch)));
+    return;
+  }
   if (query && mode === "hybrid") {
     console.log(JSON.stringify(await hybridSearch(searchInput.parse({ query }), db, {
       index: config.index, namespace: config.namespace,

@@ -30,6 +30,14 @@ const reviewed: Record<string, Recovery> = {
   "4f94003acf7097873b4beda1ea86fdb93d9f9d92aa0f6a24a660975cba5ec6e4": { signing: { page: 7, date: "20 Mei 2026", gazette: 58 } }, // PP 24/2026
 };
 
+export function overlapsOmittedAnnex(chunk: { page_start: number | null; page_end: number | null }, omitted: unknown) {
+  if (omitted == null) return false;
+  if (typeof omitted !== "object" || !("from" in omitted) || !("through" in omitted) ||
+      typeof omitted.from !== "number" || typeof omitted.through !== "number" ||
+      chunk.page_start == null || chunk.page_end == null) return true;
+  return chunk.page_end >= omitted.from && chunk.page_start <= omitted.through;
+}
+
 export function recoverRegistryPdf(pages: PdfPage[], sha256: string) {
   const recovery = reviewed[sha256];
   if (!recovery) return;
