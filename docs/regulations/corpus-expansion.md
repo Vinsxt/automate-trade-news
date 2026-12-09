@@ -1,5 +1,7 @@
 # Development regulatory corpus expansion
 
+See [Task 13.1 targeted recovery](targeted-corpus-recovery.md) for the later hosted results.
+
 This run used the existing Ditjen PP development adapter, private regulatory Storage, extraction worker, and Pinecone Starter development namespace. Source and document checks retained their existing behavior. Ditjen PP requests used the repository's declared crawler identity, one download at a time, a delay of at least 2.2 seconds, and bounded retries. The audit retained the raw registry observations and SHA-256 of the original bytes. The development operator used the monthly passage embedding ledger and an absolute ceiling of 1,000,000 tokens including existing usage.
 
 ## Hosted results on 7 December 2026
