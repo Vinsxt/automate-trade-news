@@ -11,6 +11,34 @@ type Recovery = {
 // Reviewed against the rendered official originals using local Indonesian/English OCR.
 // Bind every page decision to the stored bytes. A new version must pass normal extraction.
 const reviewed: Record<string, Recovery> = {
+  "60fe4f258fa7af54158c00bca3b5fa95bc88ee1b508df88de9d8e5ee7b8d1aee": { // Permendag 8/2025
+    bodyThrough: 4,
+    signing: { page: 4, date: "10 Maret 2025", gazette: 166 },
+    legal: {
+      starts: [{ page: 3, effectiveOn: "2025-03-14", wording: "Pasal II — Peraturan Menteri ini mulai berlaku setelah 4 (empat) hari kerja terhitung sejak tanggal diundangkan." }],
+      relationships: [{
+        type: "amends", scope: "partial", identifier: "Peraturan Menteri Perdagangan Nomor 22 Tahun 2023",
+        locator: "Pasal I angka 1–2, PDF 3", evidence: "Pasal 6B disisipkan dan Lampiran diubah.",
+        provisions: [
+          { operation: "insert", article: "6B", effectiveOn: "2025-03-14" },
+          { operation: "replace", annex: "Lampiran", effectiveOn: "2025-03-14" },
+        ],
+      }],
+    },
+  },
+  "b4ba8fdb6860aee0aaa568f2f0e5492ffdd2608c3807292b0ef25187ea2e59fc": { // Permendag 30/2022
+    bodyThrough: 16,
+    legal: {
+      starts: [],
+      relationships: [{
+        type: "revokes", scope: "document", identifier: "Peraturan Menteri Perdagangan Nomor 22 Tahun 2022",
+        locator: "Pasal 20, PDF 15",
+        evidence: "Peraturan Menteri Perdagangan Nomor 22 Tahun 2022 tentang Larangan Sementara Ekspor CPO, RBD Palm Oil, RBD Palm Olein, dan UCO dicabut pada saat Peraturan Menteri ini mulai berlaku.",
+      }],
+    },
+  },
+  "1b5a29acacbcadea7446a311aa197a084caecce83fe689ab2c156e23e40384eb": { bodyThrough: 6 }, // Permendag 22/2022
+  "00eda7e32551736e3ea07f456695b1be59bc1536ceff049af9c0b370908fbfa6": { bodyThrough: 14 }, // Permendag 38/2022
   "1871004be501f437f7e5a8d3523bdcfd62b86c4be1ebecdd4788b3c5a9f9abb8": { // Permenperin 9/2025
     bodyThrough: 40,
     signing: { page: 40, date: "24 Januari 2025", gazette: 62 },
