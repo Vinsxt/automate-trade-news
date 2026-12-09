@@ -103,7 +103,10 @@ matches with PostgreSQL text and exact identifier search.
 
 ## Publish approved vectors
 
-After operator review, specify each approved document UUID explicitly.
+After operator review, record the approved document UUIDs and validate the
+current source, legal validity, product applicability and reviewed annex
+coverage. Confirm each release is indexed and has a current development
+publication. Specify each approved document UUID explicitly.
 The command reads the active development publication and copies its
 compatible vector values into the fixed production namespace in the
 same index.
@@ -119,7 +122,14 @@ production visibility before committing the document’s production
 publication through the existing Supabase RPC. Pinecone upserts use
 stable vector IDs. Repeating the command skips matching values and
 does not regenerate embeddings. Partial copies are invisible until
-publication commits. Run operator publication serially.
+publication commits. Run operator publication serially. Compare the
+production Supabase publication's index key, model, namespace, chunk IDs and
+revisions with its indexed checkpoints. Use the existing search operator
+command with `PINECONE_NAMESPACE=indonesia-export-regulations-prod` to verify
+the copied approved records and their citations before HTTP activation.
+A missing or incompatible development vector requires operator repair
+before publishing. An interrupted publication can be retried with the same
+UUIDs.
 
 To withdraw a release, the database operator removes its exact
 production publication row using the document ID, index key, namespace,

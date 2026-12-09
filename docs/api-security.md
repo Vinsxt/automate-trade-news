@@ -61,23 +61,7 @@ prerendering setup. Development alone allows `unsafe-eval` for local tooling.
 
 ## Production guest verification
 
-1. Create a managed widget on the [Cloudflare Turnstile Free plan](https://developers.cloudflare.com/turnstile/plans/).
-   Register the exact production hostname. Turnstile can be used without
-   Cloudflare hosting or DNS. The free plan includes unlimited challenges.
-2. Apply the guest verification database migration. Configure
-   `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, and the dedicated 32-byte hex
-   `GUEST_SESSION_SECRET` in the server environment. The public site key is
-   returned to visitors who need the widget. Use the site origin in
-   `PUBLIC_AI_ORIGIN` without a trailing slash. Siteverify must return that
-   origin's hostname and the `guest_session` action.
-3. Configure the existing production IP HMAC key and scoped public AI JWT.
-   For regulation research, set the expiring `REGULATION_SEARCH_SUPABASE_JWT`
-   to a project-signed token for the `regulation_search` role and set
-   `PINECONE_INDEX_NAME` to the index name recorded on reviewed production
-   publication rows. Only the operator workflow publishes eligible evidence.
-4. Confirm the platform-owned IP header on Vercel production before setting
-   `PUBLIC_AI_TRUST_VERCEL=true`. Once deployment checks pass, set
-   `PUBLIC_AI_ENABLED=true`. The switch remains closed by default.
+Use the [deployment sequence](#production-deployment) for configuration and activation.
 
 The first research question triggers the official widget when a session is
 needed and resumes after successful validation. Guests use the same cookie for
@@ -115,25 +99,88 @@ disabled by a privileged key. Keep the key out of client configuration,
 responses, and logs. No paid Pinecone plan is required.
 [Pinecone API key permissions](https://docs.pinecone.io/admin/projects/manage-api-keys)
 
-Before production activation:
-
-1. Review publication rights, validity, product applicability, and annex
-   coverage. Copy the approved document vectors with the
-   [operator publication command](regulations/vectors.md#publish-approved-vectors).
-   Both the Pinecone vectors and the matching Supabase production publication
-   must exist before semantic retrieval can use them.
-2. Configure the existing guest and Supabase settings above, the production
-   Pinecone key, the approved index name, `PINECONE_PLAN=starter`, and a
-   deployed copy of the pinned tokenizer at `REGULATION_E5_TOKENIZER`.
-   Set the existing Gemini configuration when enabling answer generation.
-3. Verify approved hybrid results, official citations, exclusion of private
-   and withdrawn evidence, request and provider meters, and keyword fallback.
-   Enable public access only after the authorized deployment checks pass.
-
 The shared provider budget meters production embeddings and vector queries.
-Missing Pinecone configuration, an empty publication set, or provider
-failure disables the semantic path. Approved Supabase keyword retrieval
-remains available where the guest gate, corpus role, and budgets permit it.
+The public regulation routes fail closed without the production Pinecone key,
+pinned tokenizer, scoped corpus role, available quota store, valid budgets,
+and a production publication matching the configured index and model.
+A temporary semantic provider failure can fall back to authorized Supabase
+keyword results. An upstream Pinecone credential rejection closes research.
+
+## Production deployment
+
+### Environment configuration
+
+| Scope | Existing settings |
+| --- | --- |
+| Published trade data | `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
+| Keyless local research | The published data settings, `SUPABASE_SERVICE_ROLE_KEY`, `PINECONE_API_KEY` or optional `REGULATION_SEARCH_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_NAMESPACE=indonesia-export-regulations-dev`, `PINECONE_PLAN=starter`, and the pinned `REGULATION_E5_TOKENIZER` |
+| Public production identity and budgets | `GUEST_SESSION_SECRET`, `PUBLIC_AI_IP_SECRET`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `PUBLIC_AI_ORIGIN`, `PUBLIC_AI_TRUST_VERCEL`, and `PUBLIC_AI_SUPABASE_JWT` |
+| Public production retrieval | `REGULATION_SEARCH_SUPABASE_JWT`, `REGULATION_PRODUCTION_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_PLAN=starter`, and `REGULATION_E5_TOKENIZER=.deploy/e5-tokenizer.json`. The runtime selects the fixed production namespace. |
+| Activation and grounded answers | `PUBLIC_AI_ENABLED` gates public research. Set `GEMINI_API_KEY` for Gemini-backed routes and `REGULATION_ANSWERS_ENABLED=true` for grounded regulation answers. Evidence-only research is available with generation disabled. |
+| Optional overrides | `GUEST_SESSION_PREVIOUS_SECRET` during rotation, `TRADE_EXPLANATION_MODEL`, and the existing [quota and provider overrides](ai-rate-limits.md). The application supplies finite defaults. |
+| Private operator only | `SUPABASE_SERVICE_ROLE_KEY`, the operator `PINECONE_API_KEY`, and crawler or BPS ingestion credentials. Keep them out of the deployed web runtime. |
+
+Use separate expiring JWTs signed for the Supabase project. Their roles
+must be `public_ai_runtime` and `regulation_search`, respectively.
+Signing and IP pseudonymization each need an independent 32-byte secret
+encoded as hexadecimal. Local development creates a guest signing secret
+when needed and skips Turnstile.
+
+### Sequence
+
+1. Confirm the actual Vercel plan permits the intended use. Hobby is for
+   personal non-commercial use. Verify Node.js Function limits, response
+   duration, bundle size, and log retention in the selected project. Confirm
+   Gemini and Pinecone quotas as described in the [budget runbook](ai-rate-limits.md#provider-budgets).
+   [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Function limits](https://vercel.com/docs/functions/limitations)
+2. Configure the environment above for **Production** and set
+   `PUBLIC_AI_ENABLED=false` and `PUBLIC_AI_TRUST_VERCEL=false` initially.
+   Confirm previews have no production secrets. Put the checked tokenizer
+   at the traced server-only path during the build.
+3. Confirm the target Supabase project. Apply pending migrations in ledger
+   order, including guest verification and monitoring, and check RLS,
+   the private bucket, and `npm run ai:usage`.
+4. Provision scoped database credentials and the server-only Gemini and
+   production Pinecone keys. Confirm Pinecone deletion protection and use
+   a separately revocable production key.
+5. Register a managed Cloudflare Turnstile Free widget for the exact production
+   hostname. Use its live credentials and set the exact HTTPS
+   `PUBLIC_AI_ORIGIN` without a trailing slash. The expected action is
+   `guest_session`. [Turnstile plans](https://developers.cloudflare.com/turnstile/plans/)
+6. After corpus review, use the [operator publication procedure](regulations/vectors.md#publish-approved-vectors).
+   Verify the production publication and matching index records before any
+   public rollout.
+7. Deploy with research disabled. Verify trade browsing, retired admin
+   routes, and failed guest issuance and regulation requests.
+8. Confirm HTTPS and exact Host and Origin on the real ingress. Verify Vercel
+   overwrites the client IP header through every allowed entry point. Then
+   set `PUBLIC_AI_TRUST_VERCEL=true`. Current runtime trust is limited to a
+   Vercel production deployment. [Vercel request headers](https://vercel.com/docs/headers/request-headers)
+9. On an access-restricted production deployment, temporarily enable research
+   for an authorized smoke test. Verify Turnstile, cookie reuse, readable quota
+   and reset, production hybrid results, citations, Gemini, and logged provider
+   usage. Confirm preview routes, manipulated headers, unauthorized evidence,
+   and quota exhaustion stay blocked. Keep the public origin disabled if it
+   cannot be access-restricted during these checks.
+10. Enable public research only after the operator confirms the hosted gates,
+    approved publications, and budget controls. Watch logs and the operator
+    usage summary during first traffic.
+
+For the production build, stage the public pinned tokenizer in `.deploy` using
+the [extraction runbook's pinned download](regulations/extraction.md#setup),
+then run `npm run build -- --webpack`. Verify its SHA-256 against
+`loadE5Counter` before rollout. Next.js traces it into the two regulation route
+bundles. Keep it outside `public/` and out of Git. CI can build without it.
+
+### Shutdown and rollback
+
+Set `PUBLIC_AI_ENABLED=false`, redeploy the affected production environment,
+and verify guest issuance and research now return 503 while trade browsing
+works. If a credential leaked, revoke and rotate it. If evidence is incorrect,
+withdraw its Supabase publication before any vector cleanup. If a release
+regresses, use the last verified deployment with the switch closed. Roll
+database functions forward to their prior definitions only if necessary,
+preserving grants and quota tables. Re-run the hosted gates before reopening.
 
 ## Hosted guest quota migration recovery
 
@@ -156,12 +203,13 @@ counters again. Keep the applied migration in the ledger.
 
 ## Security monitoring before activation
 
-Apply the `public_ai_monitoring` migration to the target database before
-public rollout. Check the [usage and retention runbook](ai-rate-limits.md#monitoring-and-retention)
-and verify access to the existing application logs. Confirm the trusted
-Vercel ingress supplies the configured IP header before enabling IP
-trust, and verify Turnstile, scoped database credentials, publication
-withdrawal, and Pinecone resource admission on the deployed runtime.
+Hosted development applied `20261207105653_public_ai_monitoring`.
+If rollback is required, close the public switch. Restore the previous
+`admit_public_ai` and `reserve_guest_verification` bodies from the guest
+session migration and `reserve_public_ai_provider` from the public limits
+migration in one operator-reviewed transaction. Preserve grants and data.
+Remove the two new monitoring functions after restoring the callers, keep
+the ledger entry, and recheck admission and the private bucket.
 
 Local HTTP and browser checks plus isolated SQL and controlled-provider
 fixtures exercise these boundaries without production activation. A

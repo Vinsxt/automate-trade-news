@@ -13,3 +13,7 @@ export function setting(name: string, fallback: number) {
   if (!Number.isSafeInteger(value) || value < 1 || value > 10_000_000) throw new Error("invalid_public_ai_configuration");
   return value;
 }
+
+export function configuredProviderLimits() {
+  return Object.fromEntries(Object.entries(providerLimits).map(([name, cap]) => [name, setting(name, cap)]));
+}

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { publicRequestContext, recordProviderFailure, type PublicProviderBudget } from "@/lib/ai/public-limits";
+import { configuredProviderLimits, setting } from "@/lib/ai/limits-config";
 import type { NextRequest } from "next/server";
 import { localGuestSession } from "@/lib/auth/guest-session";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -8,7 +9,7 @@ import type { RegulationDatabase } from "@/lib/regulations/database.types";
 import { loadE5Counter } from "@/lib/regulations/documents/chunk";
 import { hybridSearch } from "@/lib/regulations/hybrid/engine";
 import type { SearchInput } from "@/lib/regulations/hybrid/query";
-import { developmentNamespace, openPinecone, productionNamespace, vectorConfig } from "@/lib/regulations/vectors/pinecone";
+import { developmentNamespace, indexingVersion, openPinecone, productionNamespace, vectorConfig, VectorFailure } from "@/lib/regulations/vectors/pinecone";
 import { queryPublishedVectors } from "@/lib/regulations/vectors/search";
 import { createProductionRegulationClient } from "@/lib/supabase/public-ai";
 
@@ -22,6 +23,9 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
   const namespace = production ? productionNamespace : process.env.PINECONE_NAMESPACE ?? "";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const pineconeKey = production ? process.env.REGULATION_PRODUCTION_PINECONE_KEY?.trim()
+    : process.env.REGULATION_SEARCH_PINECONE_KEY?.trim() || process.env.PINECONE_API_KEY;
+  const tokenizer = process.env.REGULATION_E5_TOKENIZER?.trim();
   if (production ? !index : !url || !key || namespace !== developmentNamespace) return { denied: 503 as const };
   const timedFetch: typeof fetch = async (input, init) => {
     const started = performance.now();
@@ -38,8 +42,13 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
     }
   };
   let db: SupabaseClient<RegulationDatabase>;
+  let productionVectors: ReturnType<typeof vectorConfig> | undefined;
   try {
     if (production) {
+      if (!pineconeKey || !tokenizer) return { denied: 503 as const };
+      productionVectors = vectorConfig({ ...process.env, PINECONE_API_KEY: pineconeKey, PINECONE_NAMESPACE: namespace });
+      configuredProviderLimits();
+      setting("pinecone_read_estimate", 25);
       db = createProductionRegulationClient(timedFetch);
     } else {
       if (!url || !key || !namespace) return { denied: 503 as const };
@@ -50,21 +59,27 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
     }
   } catch { return { denied: 503 as const }; }
   async function search(input: SearchInput, budget: PublicProviderBudget) {
-    const pineconeKey = production ? process.env.REGULATION_PRODUCTION_PINECONE_KEY?.trim()
-      : process.env.REGULATION_SEARCH_PINECONE_KEY?.trim() || process.env.PINECONE_API_KEY;
-    const tokenizer = process.env.REGULATION_E5_TOKENIZER;
+    if (productionVectors) {
+      const published = await db.from("regulation_vector_publications").select("document_id")
+        .eq("namespace", productionVectors.namespace).eq("embedding_model", productionVectors.model)
+        .eq("indexing_version", indexingVersion).like("index_key", `${productionVectors.index}@%`).limit(1)
+        .abortSignal(AbortSignal.timeout(3_000));
+      if (published.error || !published.data?.length) throw new Error("production_publication_unavailable");
+    }
+    const productionCount = productionVectors && tokenizer ? await loadE5Counter(tokenizer) : undefined;
     const freshness = Number(process.env.REGULATION_STATUS_FRESHNESS_DAYS ?? 30);
-    return hybridSearch(input, db, {
+    let productionUnavailable = false;
+    const result = await hybridSearch(input, db, {
       index, namespace, timings, freshnessDays: Number.isInteger(freshness) && freshness >= 1 && freshness <= 365 ? freshness : 30,
       semantic: pineconeKey && tokenizer ? async (query, topK) => {
         const timeout = AbortSignal.timeout(8_000);
         const semanticSignal = AbortSignal.any([signal, timeout]);
         const stageStarted = performance.now();
         try {
-          const config = vectorConfig({ ...process.env, PINECONE_API_KEY: pineconeKey, PINECONE_NAMESPACE: namespace });
+          const config = productionVectors ?? vectorConfig({ ...process.env, PINECONE_API_KEY: pineconeKey, PINECONE_NAMESPACE: namespace });
           const [provider, count] = await Promise.all([openPinecone(config, false, (input, init) => timedFetch(input, {
             ...init, signal: init?.signal ? AbortSignal.any([semanticSignal, init.signal]) : semanticSignal,
-          })), loadE5Counter(tokenizer)]);
+          })), productionCount ?? loadE5Counter(tokenizer)]);
           let embedding: Awaited<ReturnType<PublicProviderBudget["reserve"]>> | undefined;
           let querying: Awaited<ReturnType<PublicProviderBudget["reserve"]>> | undefined;
           const found = await queryPublishedVectors(query, config, provider, count, db, topK, async (usage) => {
@@ -81,9 +96,15 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
             if (usage?.tokens) embedding = await budget.reserve({ embedding_calls: 1, embedding_tokens: usage.tokens });
             if (usage?.searches) querying = await budget.reserve({ pinecone_queries: 1, pinecone_reads: budget.readEstimate() });
           });
-          if (!found.queried) throw new Error("no_vector_publications");
+          if (!found.queried) {
+            productionUnavailable = production;
+            throw new Error("no_vector_publications");
+          }
           return found.evidence.map((match) => ({ id: match.chunk.id, score: match.score }));
         } catch (error) {
+          if (production && error instanceof VectorFailure && error.code === "pinecone_authentication_failed") {
+            productionUnavailable = true;
+          }
           if (!signal.aborted && !budget.blocked && !(error instanceof Error && error.message === "no_vector_publications")) {
             await recordProviderFailure(budget.db, budget.pool, "pinecone", timeout.aborted ? "timeout" : "upstream_error");
           }
@@ -93,6 +114,8 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
         }
       } : undefined,
     });
+    if (productionUnavailable) throw new Error("production_vectors_unavailable");
+    return result;
   }
   const localSession = !("pool" in session) ? session : undefined;
   return { denied: null, localSession, db, search, cacheScope: [index, namespace] };

@@ -9,7 +9,7 @@ import { localDevelopmentAccess } from "../local-development";
 import { createPublicAiClient } from "../supabase/public-ai";
 import { allowsAiOrigin } from "../api/request";
 import { turnstileConfiguration } from "../auth/turnstile";
-import { providerLimits, requestLimits, setting } from "./limits-config";
+import { configuredProviderLimits, type providerLimits, requestLimits, setting } from "./limits-config";
 import { securityEvent } from "./security-events";
 
 let killSwitchLogged = false;
@@ -143,7 +143,7 @@ export class PublicProviderBudget {
     const started = performance.now();
     try {
       this.signal.throwIfAborted();
-      const limits = Object.fromEntries(Object.entries(providerLimits).map(([name, cap]) => [name, setting(name, cap)]));
+      const limits = configuredProviderLimits();
       const result = await this.db.rpc("reserve_public_ai_provider", { p_amounts: estimated, p_limits: limits }).abortSignal(AbortSignal.any([this.signal, AbortSignal.timeout(3_000)]));
       if (result.error) throw new Error("public_ai_meter_unavailable");
       const decision = decisionSchema.parse(result.data);

@@ -24,6 +24,10 @@ export default function nextConfig(phase: string): NextConfig {
     cacheComponents: true,
     partialPrefetching: true,
     poweredByHeader: false,
+    outputFileTracingIncludes: {
+      "/api/regulations/ask": ["./.deploy/e5-tokenizer.json"],
+      "/api/regulations/search": ["./.deploy/e5-tokenizer.json"],
+    },
     async headers() {
       return [
         {
