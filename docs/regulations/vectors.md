@@ -117,7 +117,9 @@ npm run regulations:publish -- --document-id=<approved-document-uuid>
 
 Current chunks must match the full development publication, have a
 successful validated extraction, and come from an eligible source.
-Ditjen PP remains outside the public corpus. The command confirms
+Ditjen PP remains outside the public corpus under the current source decision.
+See the [eligibility review](production-eligibility.md) for the exact gates and
+options for reusing reviewed originals. The command confirms
 production visibility before committing the document’s production
 publication through the existing Supabase RPC. Pinecone upserts use
 stable vector IDs. Repeating the command skips matching values and

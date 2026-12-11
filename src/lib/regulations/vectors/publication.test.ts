@@ -22,14 +22,16 @@ const checkpoint = { chunk_id: id, vector_id: record.id, revision_key: revision,
   metadata_hash: record.metadata.metadata_hash, input_hash: embeddingInput(chunk.embedding_text, "passage", () => 4).hash };
 type Db = Parameters<typeof publishProductionVectors>[0];
 
-test("operator publication verifies the full release and copies values once without embedding", async () => {
+test("operator publication blocks private provenance and copies verified values without embedding", async () => {
   let processing = "needs_review";
+  let sourceId = "bpk";
   let omitted: { from: number; through: number } | null = { from: 5, through: 8 };
   let verified = false;
   let stored = false;
   let failVisibility = true;
   let upserts = 0;
   let commits = 0;
+  let providerReads = 0;
   let target: unknown[] = [];
   const builder = (table: string) => {
     let namespace = "";
@@ -40,7 +42,7 @@ test("operator publication verifies the full release and copies values once with
       range: async () => ({ data: [chunk], error: null }),
       then: (resolve: (result: { data: unknown[]; error: null }) => unknown) => resolve({ error: null, data:
         table === "regulation_document_versions" ? [{ id: "version", source_reference_id: "src", processing_status: processing, omitted_annex: omitted }]
-          : table === "regulation_source_references" ? [{ id: "src", source_id: "bpk" }]
+          : table === "regulation_source_references" ? [{ id: "src", source_id: sourceId }]
           : namespace === developmentNamespace ? [checkpoint] : target,
       }),
     };
@@ -63,10 +65,10 @@ test("operator publication verifies the full release and copies values once with
       return { data: true, error: null };
     },
   } as unknown as Db;
-  const development = { indexKey: key, async fetch() { return { records: { [record.id]: record } }; } } as unknown as VectorProvider;
+  const development = { indexKey: key, async fetch() { providerReads++; return { records: { [record.id]: record } }; } } as unknown as VectorProvider;
   const production = {
     indexKey: key,
-    async fetch() { return { records: stored ? { [record.id]: record } : {} }; },
+    async fetch() { providerReads++; return { records: stored ? { [record.id]: record } : {} }; },
     async upsert(records: unknown[]) { assert.deepEqual(records, [record]); upserts++; stored = true; },
     async query() {
       if (failVisibility) return assert.fail("simulated visibility failure");
@@ -81,6 +83,10 @@ test("operator publication verifies the full release and copies values once with
   await assert.rejects(publish, /production_requires_validated_public_source/);
   assert.equal(upserts, 0);
   omitted = null;
+  sourceId = "ditjen_pp";
+  await assert.rejects(publish, /production_requires_validated_public_source/);
+  assert.deepEqual({ providerReads, upserts, commits }, { providerReads: 0, upserts: 0, commits: 0 });
+  sourceId = "bpk";
   await assert.rejects(publish, /pinecone_request_rejected/);
   assert.equal(commits, 0);
   failVisibility = false;
