@@ -46,16 +46,29 @@ bucket configuration.
 One locked transaction changed the nine version IDs, preserved their SQL
 and names, then installed and recorded the new `20261202182000` migration.
 The hosted history now lists all ten regulatory IDs at their canonical values.
-The twelve earlier trade history rows include pre-existing divergent IDs and
-a split trade-observations migration.
+The release candidate matches the hosted ledger for the earlier trade migrations.
+The seven SQL files below retain their original SQL and adopt the hosted IDs.
+The two hosted trade-observations entries have the same SQL after trimming
+outer whitespace. The earlier ID owns the actual migration. The later ID is
+a no-op marker for fresh installs and retains the historical slot.
 
-Before a future whole-project CLI push, verify the intended project and run
-`supabase migration list --linked`. Reconcile any remaining trade IDs in a
-separate change after comparing stored SQL, effective schema, and split
-migration records. Only mark a migration applied after verifying its effect.
-Review `supabase db push --linked --dry-run` and confirm it contains only
-intended pending migrations before pushing. Keep the recorded SQL and original
-mapping available for audit. [Supabase migration repair](https://supabase.com/docs/reference/cli/supabase-migration-repair)
+| Previous repository ID | Hosted and release ID |
+| --- | --- |
+| 202611230001 | 20261123114021 |
+| 202611240001 | 20261124052951 |
+| 202611240002 | 20261124055047 |
+| 202611240003 | 20261124061412 |
+| 202611250001 | 20261125120055 |
+| 202611250002 | 20261125120329 |
+| 20261125134052 | 20261125134117 |
+
+The release check compared all 28 version IDs and verified all 27 distinct
+migration bodies against the hosted statements. The additional local ID
+`20261123114230` intentionally contains a no-op in place of the duplicate.
+Neither the hosted schema nor its migration ledger was modified for release
+consolidation. For the existing hosted project, expect no pending migrations.
+Confirm the target and review `supabase db push --linked --dry-run` before any
+future migration push. [Supabase CLI](https://supabase.com/docs/reference/cli/supabase-db-push)
 
 ## Crawlee and corpus coverage
 
