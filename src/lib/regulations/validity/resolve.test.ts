@@ -88,6 +88,20 @@ test("historical queries do not backdate undated status changes", () => {
   assert.equal(before.applicability("law")?.usableForCurrentLaw, false);
 });
 
+test("historical queries exclude an instrument that had yet to be promulgated even if its effective date is unverified", () => {
+  const documents = [doc("base", "1", 2022), doc("future", "5", 2026)];
+  const observations = [
+    evidence("base"),
+    evidence("future", { effectiveOn: null, promulgatedOn: "2026-03-26", relationships: [
+      { identifier: "Permendag 1 Tahun 2022", type: "amends", locator: "Pasal I" },
+    ] }),
+  ];
+  const graph = resolveRegulationCorpus({ documents, observations, asOf: "2024-12-01", freshnessDays: 30, historical: true });
+  assert.equal(graph.applicability("future")?.status, "NOT_YET_EFFECTIVE");
+  assert.equal(graph.applicability("future")?.excluded, true);
+  assert.deepEqual(graph.applicability("base")?.related, []);
+});
+
 test("a recent check does not extend status freshness and opposite official labels conflict", () => {
   const documents = [doc("stale", "1", 2021), doc("conflict", "2", 2021)];
   const observations = [

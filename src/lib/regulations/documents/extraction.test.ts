@@ -6,6 +6,8 @@ import { chunkEvidence, loadE5Counter, maxTokens } from "./chunk";
 import { extractHtml } from "./extract-html";
 import { extractPdf, type PdfPage } from "./extract-pdf";
 import { parseLegalPages } from "./legal";
+import { reviewedProductSections } from "./product-evidence";
+import { recoverRegistryPdf } from "./registry-recovery";
 
 const context = { documentId: "document", versionId: "version", title: "Ketentuan Ekspor", identifier: "155/PMK.04/2022", guidance: false };
 const count = (text: string) => text.match(/\S+/g)?.length ?? 0;
@@ -15,6 +17,50 @@ function page(number: number, content: string[], needsOcr = false): PdfPage {
   return { number, needsOcr, original: content.join("\n"),
     lines: content.map((text) => ({ text, columns: text.split("\t"), gapBefore: false })) };
 }
+
+test("reviewed recovery binds the withheld annex to the stored original hash", () => {
+  const pages = Array.from({ length: 30 }, (_, i) => page(i + 1, ["Pasal 2"], i >= 27));
+  const sha = "f27fad9bb793d77e57055a63957b23636c4c4f3674d5d467f2156aafed22f646";
+  assert.equal(recoverRegistryPdf(pages, sha)?.body.length, 27);
+  assert.deepEqual(recoverRegistryPdf(pages, sha)?.omittedAnnex, { from: 28, through: 30 });
+  assert.equal(recoverRegistryPdf(pages, "0".repeat(64)), undefined);
+});
+
+test("PMK 68/2025 retains the price bands and the branded palm olein exception", () => {
+  const rows = reviewedProductSections("8ce0423fc9fc0b00d50ec713f64f2c7b4fc8fbbbc1f7cbc133d9e230d9da73d0");
+  assert.equal(rows.length, 11);
+  const cpo = rows.find(({ productEvidence }) => productEvidence?.code === "15111000");
+  assert.equal(cpo?.parts[0].page, 9);
+  assert.match(cpo!.parts[0].text, /≤680: 0, >680–730: 3.*>1380–1430: 280, >1430: 288/);
+  const olein = rows.filter(({ productEvidence }) => productEvidence?.code === "15119036");
+  assert.equal(olein.length, 2);
+  assert.match(olein[0].productEvidence!.conditions, /lihat baris 25/);
+  assert.equal(olein[1].productEvidence?.qualified, true);
+  assert.match(olein[1].parts[0].text, /≤25 kg[\s\S]*>1430: 81/);
+});
+
+test("quarantine excerpts preserve export rows and tariff-line-specific document choices", () => {
+  const rows = reviewedProductSections("482f60590d73f64ba0ad2366d0fc34d670f6b4cc1cee3a500d9fd58be047dce0");
+  assert.equal(rows.length, 7);
+  assert.ok(rows.every((row) => (row.parts[0].page ?? 0) >= 303 && row.productEvidence?.requirement === "inspection"));
+  const cocoaPowder = rows.find((row) => row.productEvidence?.code === "18050000")!;
+  assert.equal(cocoaPowder.parts[0].page, 359);
+  assert.match(cocoaPowder.parts[0].text, /KT-1, KT-2 atau KT-4/);
+  const coffee = rows.find((row) => row.productEvidence?.code === "09011120")!;
+  assert.match(coffee.parts[0].text, /KT-1 atau KT-2/);
+  assert.equal(rows.some((row) => row.productEvidence?.code === "94036010"), false);
+});
+
+test("historical annex rows retain their source line, edition and shipment exception", () => {
+  const coffee = reviewedProductSections("93c23f10aa3f1d96de4c4372448ab25be5efa9f86063d29dc82d5f10fccae61e");
+  assert.deepEqual(coffee.map(({ productEvidence }) => productEvidence?.code), ["09011110", "09011190"]);
+  assert.ok(coffee.every(({ parts, productEvidence }) => parts[0].page === 9 && productEvidence?.edition === "BTKI 2017"));
+  const palm = reviewedProductSections("1b5a29acacbcadea7446a311aa197a084caecce83fe689ab2c156e23e40384eb");
+  assert.deepEqual(palm.map(({ productEvidence }) => productEvidence?.row), ["1", "2", "3", "4", "5"]);
+  const olein = palm.find(({ productEvidence }) => productEvidence?.code === "15119036")!;
+  assert.match(olein.parts[0].text, /25 kg/);
+  assert.match(olein.productEvidence!.conditions, /27 April 2022.*23 Mei 2022/);
+});
 
 test("keeps an article across pages and preserves exceptions, thresholds and footnotes", () => {
   const parsed = parseLegalPages([

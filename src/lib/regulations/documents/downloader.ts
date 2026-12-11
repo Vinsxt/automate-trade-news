@@ -112,17 +112,18 @@ export function createDocumentDownloader(db: Db, limits: DownloadLimits, runId: 
   let reserved = 0;
 
   async function store(key: DownloadKey, mimeType: Receipt["mimeType"], fetch: (previous?: Receipt) => Promise<Original>,
-    institution?: string, htmlRetrievedAt?: string): Promise<Outcome> {
+    institution?: string, htmlRetrievedAt?: string, validatedSha256?: string): Promise<Outcome> {
     result(await repo.table().upsert(key, { onConflict: "source_reference_id,source_url", ignoreDuplicates: true }));
     const existing = result(await repo.table().select().eq("source_reference_id", key.source_reference_id).eq("source_url", key.source_url).single());
     if (!existing || existing.document_id !== key.document_id) throw new CrawlFailure("download_identity_conflict");
     try {
-      if (existing.pending_receipt) {
-        const recovered = await repo.recover(key, existing.pending_receipt, runId);
+      const pending = receiptSchema.safeParse(existing.pending_receipt);
+      if (pending.success && (!validatedSha256 || pending.data.sha256 === validatedSha256)) {
+        const recovered = await repo.recover(key, pending.data, runId);
         if (recovered) return existing.version_id && existing.version_id !== recovered ? "updated" : "downloaded";
       }
       const last = receiptSchema.safeParse(existing.stored_receipt);
-      const previous = last.success ? last.data : undefined;
+      const previous = last.success && (!validatedSha256 || last.data.sha256 === validatedSha256) ? last.data : undefined;
       if (previous && existing.state === "stored" && existing.confirmed_run_id === runId &&
           await repo.originals.inspectOriginal(originalObjectPath(key.document_id, previous.sha256, previous.mimeType),
             previous.size) === "present") return "unchanged";
@@ -143,6 +144,7 @@ export function createDocumentDownloader(db: Db, limits: DownloadLimits, runId: 
       if (mimeType === "application/pdf") await validatePdf(response.body, limits.timeoutMs);
 
       const checked = receipt(response, mimeType, institution, htmlRetrievedAt ?? new Date().toISOString());
+      if (validatedSha256 && checked.sha256 !== validatedSha256) throw new CrawlFailure("registry_pdf_changed");
       await repo.patch(key, { state: "pending", pending_receipt: checked, last_error: null, checked_at: new Date().toISOString() });
       const storedVersion = await repo.commit(key, checked, response.body, runId);
       return existing.version_id === storedVersion ? "unchanged" : existing.version_id ? "updated" : "downloaded";
@@ -160,7 +162,7 @@ export function createDocumentDownloader(db: Db, limits: DownloadLimits, runId: 
     const institution = candidate.document.sourceInstitution;
     const html = candidate.html;
     const jobs = [...new Set([...candidate.pdfUrls, ...candidate.annexUrls])].map((url) => () =>
-      store(key(url), "application/pdf", (previous) => candidate.fetchPdf(url, candidate.url, limits, previous), institution));
+      store(key(url), "application/pdf", (previous) => candidate.fetchPdf(url, candidate.url, limits, previous), institution, undefined, candidate.validatedOriginalSha256));
     if (html) jobs.push(() => store(key(html.requestedUrl), "text/html", async () => html, institution, candidate.retrievedAt));
 
     const outcomes: Outcome[] = [];

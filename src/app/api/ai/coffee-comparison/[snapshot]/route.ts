@@ -1,4 +1,6 @@
-import { coffeeAnalysisStore } from "@/lib/ai/coffee-analysis-store";
+import { allowsAiOrigin, hasEmptyApiBody } from "@/lib/api/request";
+import { withPublicAi } from "@/lib/ai/public-limits";
+import { coffeeAnalysisStore, coffeeCacheScope, coffeeDailyCap } from "@/lib/ai/coffee-analysis-store";
 import { resolveCoffeeAnalysis } from "@/lib/ai/coffee-analysis";
 import { coffeeComparisonEvidence } from "@/lib/ai/coffee-comparison-evidence";
 import { readBpsProduct, readBpsRelease } from "@/lib/bps/reader";
@@ -12,8 +14,7 @@ const headers = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request, { params }: { params: Promise<{ snapshot: string }> }) {
   const url = new URL(request.url);
-  const origin = request.headers.get("origin");
-  if (request.headers.get("sec-fetch-site") === "cross-site" || (origin && origin !== url.origin)) {
+  if (!allowsAiOrigin(request)) {
     return Response.json({ message: "This request must come from the trade dashboard." }, { status: 403, headers });
   }
   const { snapshot } = await params;
@@ -23,31 +24,34 @@ export async function POST(request: Request, { params }: { params: Promise<{ sna
       !markets.includes(options.data.first) || !markets.includes(options.data.second)) {
     return Response.json({ message: "Choose two different markets and a valid comparison year." }, { status: 400, headers });
   }
-  try {
-    const product = await readBpsProduct(snapshot, COFFEE_HS6);
-    if (!product) return Response.json({ message: "This green coffee release is unavailable." }, { status: 404, headers });
-    const model = EXPLANATION_MODELS.find(item => item === process.env.TRADE_EXPLANATION_MODEL) ?? EXPLANATION_MODEL;
-    const evidence = coffeeComparisonEvidence(product, options.data, model);
-    if (!evidence) return Response.json({ message: "Comparison data is unavailable for these selections." }, { status: 422, headers });
-    const fallbackSections = fallbackCoffeeComparison(evidence.findings);
-    const fallback = { state: "data", sections: fallbackSections, coverage: evidence.period, generatedAt: null };
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
-    const dailyCap = Number(process.env.COFFEE_AI_DAILY_CAP ?? 1);
+  if (!await hasEmptyApiBody(request)) return Response.json({ message: "Send this request without a body." }, { status: 400, headers });
+  return withPublicAi(request, async (budget) => {
     try {
-      const latest = await readBpsRelease();
-      const result = await resolveCoffeeAnalysis({
-        evidence, snapshot, fallbackSections, allowGenerate: Boolean(apiKey) && latest?.id === snapshot,
-      }, coffeeAnalysisStore(dailyCap), async input => {
-        if (!apiKey) return [];
-        const slot = { hash: input.key, period: input.period, findings: input.findings };
-        const response = await selectRankedFindings(createRankedGemini(apiKey), [slot], model, "coffee-comparison", options.data.shipment);
-        try { return traceBatch([slot], response)[0]; } catch { return []; }
-      });
-      return Response.json(result, { headers });
+      const product = await readBpsProduct(snapshot, COFFEE_HS6);
+      if (!product) return Response.json({ message: "This green coffee release is unavailable." }, { status: 404, headers });
+      const model = EXPLANATION_MODELS.find(item => item === process.env.TRADE_EXPLANATION_MODEL) ?? EXPLANATION_MODEL;
+      const evidence = coffeeComparisonEvidence(product, options.data, model);
+      if (!evidence) return Response.json({ message: "Comparison data is unavailable for these selections." }, { status: 422, headers });
+      const fallbackSections = fallbackCoffeeComparison(evidence.findings);
+      const fallback = { state: "data", sections: fallbackSections, coverage: evidence.period, generatedAt: null };
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      const local = budget.pool === "local";
+      try {
+        const latest = await readBpsRelease();
+        const result = await resolveCoffeeAnalysis({
+          evidence: coffeeCacheScope(evidence, local), snapshot, fallbackSections, allowGenerate: Boolean(apiKey) && latest?.id === snapshot,
+        }, coffeeAnalysisStore(coffeeDailyCap(local), local, budget.db), async input => {
+          if (!apiKey) return [];
+          const slot = { hash: input.key, period: input.period, findings: input.findings };
+          const response = await selectRankedFindings(createRankedGemini(apiKey), [slot], model, "coffee-comparison", options.data.shipment, budget);
+          try { return traceBatch([slot], response)[0]; } catch { return []; }
+        });
+        return Response.json(result, { headers });
+      } catch {
+        return Response.json(fallback, { headers });
+      }
     } catch {
-      return Response.json(fallback, { headers });
+      return Response.json({ message: "The market comparison is temporarily unavailable." }, { status: 503, headers });
     }
-  } catch {
-    return Response.json({ message: "The market comparison is temporarily unavailable." }, { status: 503, headers });
-  }
+  });
 }

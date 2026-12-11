@@ -9,13 +9,15 @@ product scope, schema semantics, or calculation definitions.
 - Use the existing Next.js App Router, TypeScript, React, Tailwind CSS, Recharts,
   lucide-react, and Zod stack. Vercel is the initial hosting target.
 - Use Supabase PostgreSQL with `@supabase/supabase-js` and SQL migrations in
-  `supabase/migrations/`. Use `@supabase/ssr` for cookie-aware auth when introduced.
+  `supabase/migrations/`. Use the Supabase SSR integration when Supabase Auth is introduced.
 - The public Next.js app reads published snapshots through a least-privilege reader.
   Validate selectors and keep ranking, detail, quality and explanations on one snapshot.
 - Restrict BPS access, privileged database writes and Gemini to the operator-run batch.
   Precompute in TypeScript using the existing analytics and validation modules.
   The green coffee outlook and market comparison may generate on an exact
-  cache miss using the shared operator quota. Freight quote, buyer offer, and
+  cache miss using the shared operator quota. The regulation research endpoint
+  may select cited excerpts through Gemini on an exact evidence-cache miss
+  under its dedicated quota. Freight quote, buyer offer, and
   shipment readiness checks use that quota to prioritize anonymous categories.
   Quote and offer text and amounts stay in the browser. The legacy ingestion
   and AI POST URLs return HTTP 410.
@@ -46,8 +48,14 @@ product scope, schema semantics, or calculation definitions.
 
 - Authorize pilot admin operations server-side. In the target deployment, grant the
   reader access only to published results. Keep batch secrets out of the web runtime except for the server-only
-  credentials required by the green coffee outlook.
+  credentials required by the green coffee outlook and regulation research.
   Apply and test RLS if user-owned records are introduced.
+- Run local regulation research through `npm run dev` on loopback. Keep its
+  listener off public interfaces, reverse proxies, and tunnels. Both research
+  APIs must fail closed outside this runtime until public research is authorized.
+  Keep operator ingestion and its credentials separate from research access.
+  Guest sessions establish pseudonymous identity only. Verify signatures
+  before using guest IDs and keep production issuance gated on human verification.
 - Keep raw upstream errors, sensitive headers, and stack traces out of client responses
   and logs. Limit collection of personal information.
 - Prefer existing modules and dependencies. Validate external payloads, make small

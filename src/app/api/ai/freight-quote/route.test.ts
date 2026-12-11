@@ -16,5 +16,5 @@ test("quote route accepts anonymous categories and rejects quote text or cross-s
   assert.equal((await POST(request({ signals: [{ ...body.signals[0], category: "seller@example.test" }] }))).status, 400);
   assert.equal((await POST(request(body, { origin: "https://another.example" }))).status, 403);
   assert.equal((await POST(request(body, { "content-type": "text/plain" }))).status, 415);
-  assert.equal((await POST(request({ signals: "x".repeat(8_500) }))).status, 400);
+  assert.equal((await POST(request({ signals: "x".repeat(8_500) }))).status, 413);
 });

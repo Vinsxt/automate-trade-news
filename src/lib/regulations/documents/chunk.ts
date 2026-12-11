@@ -33,7 +33,7 @@ type Chunk = {
   id: string; sequence_no: number; original_text: string; cleaned_text: string; embedding_text: string;
   normalized_sha256: string; token_count: number; chapter?: string; article?: string; annex?: string;
   section_heading?: string; paragraph?: string; page_start?: number; page_end?: number;
-  locator: Pick<EvidenceSection, "anchor" | "links" | "question">;
+  locator: Pick<EvidenceSection, "anchor" | "links" | "question" | "productEvidence">;
 };
 
 export function chunkEvidence(sections: EvidenceSection[], context: Context, count: CountTokens) {
@@ -73,7 +73,7 @@ export function chunkEvidence(sections: EvidenceSection[], context: Context, cou
         cleaned_text: cleaned, embedding_text: embedding, normalized_sha256: contentHash, token_count: tokenCount,
         chapter: section.chapter, article: section.article, annex: section.annex, section_heading: section.heading,
         paragraph: parts.find((part) => part.marker)?.marker, page_start: pageStart, page_end: pageEnd,
-        locator: { anchor: section.anchor, links: section.links, question: section.question },
+        locator: { anchor: section.anchor, links: section.links, question: section.question, productEvidence: section.productEvidence },
       });
     }
 
