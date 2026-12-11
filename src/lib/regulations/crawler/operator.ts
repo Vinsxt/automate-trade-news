@@ -25,7 +25,7 @@ const inverseRelationships: Partial<Record<LegalRelationship["type"], string>> =
   amended_by: "amends", revoked_by: "revokes", replaced_by: "replaces",
 };
 
-const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable(), development: z.boolean().optional(), productHs: z.string().optional() });
+const checkpointSchema = z.object({ frontier: progressSchema, topic: z.string().nullable(), development: z.boolean().optional(), productHs: z.string().optional(), since: z.iso.date().optional() });
 const cliSchema = z.object({
   source: z.enum(["all", ...sourceIds]).default("all"),
   limit: z.coerce.number().int().min(1).max(50).default(20),
@@ -92,7 +92,7 @@ function unwrap<T>(response: { data: T; error: unknown }, code: string): NonNull
   return response.data;
 }
 
-async function openRun(db: RegulationClient, adapter: SourceAdapter, options: WorkerOptions) {
+async function openRun(db: RegulationClient, adapter: SourceAdapter, options: WorkerOptions, discovery?: { frontier: CrawlProgress; since?: string }) {
   if (options.resume) {
     const run = unwrap(await db.from("regulation_ingestion_runs").select().eq("id", options.resume)
       .eq("source_id", adapter.id).maybeSingle(), "resume_run_missing");
@@ -101,7 +101,7 @@ async function openRun(db: RegulationClient, adapter: SourceAdapter, options: Wo
   }
   return unwrap(await db.from("regulation_ingestion_runs").insert({
     source_id: adapter.id,
-    crawl_checkpoint: { frontier: initialFrontier(adapter, options), topic: options.topic ?? null, development: options.development, productHs: options["product-hs"] },
+    crawl_checkpoint: { frontier: discovery?.frontier ?? initialFrontier(adapter, options), since: discovery?.since, topic: options.topic ?? null, development: options.development, productHs: options["product-hs"] },
   }).select().single(), "run_creation_failed");
 }
 
@@ -267,10 +267,18 @@ async function storeCandidate(db: RegulationClient, adapter: SourceAdapter, cand
   return { documentId: instrument.id, outcome: await download(candidate, instrument.id, reference.id) };
 }
 
+export function outsideDiscoveryWindow(document: Pick<CrawlCandidate["document"],
+  "updatedOn" | "publishedOn" | "promulgatedOn" | "enactedOn" | "relationships">, since: string) {
+  const dates = [document.updatedOn, document.publishedOn, document.promulgatedOn, document.enactedOn];
+  return dates.some(Boolean) && !dates.some((date) => date && date >= since) &&
+    !document.relationships.some(({ type }) => /amend|revok|replac/.test(type));
+}
+
 export async function runRegulations(options: WorkerOptions, report: WorkerEvent, dependencies: {
   db?: RegulationClient;
   network?: NetworkRequest;
   approvedSources?: string;
+  discovery?: { frontier: CrawlProgress; since?: string };
 } = {}) {
   const approved = new Set(z.array(z.enum(sourceIds)).parse(
     (dependencies.approvedSources ?? process.env.REGULATIONS_APPROVED_SOURCES ?? "").split(",").map((source) => source.trim()).filter(Boolean),
@@ -316,6 +324,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
     const errors: { code: string; url: string }[] = [];
     let attemptedDownloads = 0;
     let quarantined = 0;
+    let since = dependencies.discovery?.since;
     const usedTopics = new Set<string>();
 
     async function checkpoint(status: "running" | "succeeded" | "failed" | "partial" = "running") {
@@ -323,7 +332,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
       unwrap(await db.from("regulation_ingestion_runs").update({
         ...counters, checkpoint_revision: revision + 1, status,
         completed_at: status === "running" ? null : new Date().toISOString(),
-        crawl_checkpoint: { frontier, topic: topic ?? null, development: options.development, productHs }, error_summaries: errors.slice(-20),
+        crawl_checkpoint: { frontier, topic: topic ?? null, development: options.development, productHs, since }, error_summaries: errors.slice(-20),
       }).eq("id", run.id).eq("checkpoint_revision", revision).select("id").maybeSingle(), "checkpoint_write_failed");
       revision++;
     }
@@ -335,7 +344,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
 
     try {
       if (db) {
-        run = await openRun(db, adapter, options);
+        run = await openRun(db, adapter, options, dependencies.discovery);
         download = createDocumentDownloader(db, {
           maxBytes: options["max-file-mb"] * 1_000_000, maxDownloads: options.downloads, concurrency: options["download-concurrency"],
           timeoutMs: options["download-timeout-ms"], retries: options["download-retries"], redirects: options["download-redirects"],
@@ -348,6 +357,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
         }
         frontier = saved.frontier;
         topic = saved.topic ?? undefined;
+        since = saved.since;
         productHs = saved.productHs;
         for (const key of Object.keys(counters) as (keyof RunCounters)[]) counters[key] = run[key];
         const previousErrors = z.array(z.object({ code: z.string(), url: z.string() })).safeParse(run.error_summaries);
@@ -363,12 +373,18 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
         timeoutMs: options["timeout-ms"], retries: options.retries, topic, progress: frontier, network: dependencies.network,
         onProgress: saveProgress,
         report: (event) => report({ event: event.code, source: id, ...event }),
-        onDocument: async (candidate) => {
+        onDocument: async (candidate, kind) => {
           let acceptedTopic: string | undefined;
           if (id === "ditjen_pp") {
             const { document, url, pdfUrls, retrievedAt } = candidate;
             const discoveryHs = codes().filter((code) => productMention([document.title, document.subject, document.description].join(" "), code));
             if (productHs && !discoveryHs.length) return false;
+            if (since && kind === "REGULATION_DETAIL" && outsideDiscoveryWindow(document, since)) {
+              const known = await db?.from("regulation_source_references").select("id")
+                .eq("source_id", id).eq("official_url", url).maybeSingle();
+              if (known?.error) throw new CrawlFailure("reference_lookup_failed", true);
+              if (!known?.data) return false;
+            }
             const snapshot = registrySnapshot(document, pdfUrls);
             report({ event: "candidate", source: id, url, retrievedAt, ...snapshot, ...(productHs && { discoveryHs }),
               mode: dev ? "development" : "discovery",
@@ -376,7 +392,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
             if (dev) {
               const reviewed = reviewedRegistryOriginal(url, snapshot);
               if (snapshot.status === "quarantined" && !reviewed) throw new CrawlFailure("registry_quarantined");
-              if (!topic && !productHs && !options["registry-permendag"] && options.limit <= 5 && !options.resume) {
+              if (!topic && !productHs && !options["registry-permendag"] && options.limit <= 5 && !options.resume && !dependencies.discovery) {
                 acceptedTopic = snapshot.topics.find((category) => !usedTopics.has(category));
                 if (!acceptedTopic) {
                   report({ event: "registry_candidate_skipped", url, code: "registry_topic_coverage" });

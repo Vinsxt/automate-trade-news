@@ -253,7 +253,7 @@ export async function indexRegulations(db: Db, provider: VectorProvider, config:
     }
   }
   const stats = await retryVector(() => provider.stats());
-  return { processed, failed, promoted, auditFindings: problems.size + inventoryFindings, usage: meter.totals, dimension: stats.dimension,
+  return { processed, failed, promoted, pending: work.length - processed, auditFindings: problems.size + inventoryFindings, usage: meter.totals, dimension: stats.dimension,
     indexVectors: stats.totalRecordCount, namespaceVectors: stats.namespaces?.[config.namespace]?.recordCount,
     indexFullness: stats.indexFullness };
 }

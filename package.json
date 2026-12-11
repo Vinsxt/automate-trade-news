@@ -23,6 +23,7 @@
     "verify:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts --verify",
     "extract:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/extract-regulations.ts",
     "inspect:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/inspect-regulation-validity.ts",
+    "regulations:update": "node --env-file-if-exists=.env.local --import tsx scripts/update-regulations.ts",
     "regulations:embed": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts embed",
     "regulations:publish": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts publish",
     "regulations:reindex": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reindex",

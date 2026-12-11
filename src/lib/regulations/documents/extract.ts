@@ -8,7 +8,7 @@ import { parseLegalPages } from "./legal";
 import { recoverRegistryPdf } from "./registry-recovery";
 import { legalPdfEvidence } from "../validity/provisions";
 
-type Options = { count: CountTokens; limit: number; versionId?: string; development?: boolean };
+type Options = { count: CountTokens; limit: number; versionId?: string; development?: boolean; pendingOnly?: boolean };
 const storageUrl = z.object({ finalUrl: z.url({ protocol: /^https$/ }) });
 const reviewableChunkErrors = ["chunk_context_too_long", "unsplittable_provision_token", "oversized_table_row"];
 
@@ -18,10 +18,11 @@ export async function extractRegulationOriginals(
   report: (event: Record<string, unknown>) => void = () => {},
 ) {
   const repo = createRegulationRepository(db);
+  const queue = db.from("regulation_extraction_queue").select();
   const candidates = options.versionId
-    ? await db.from("regulation_document_versions").select().eq("id", options.versionId)
-    : await db.from("regulation_extraction_queue").select().order("downloaded_at").order("id").limit(options.limit);
-  if (candidates.error || !candidates.data || (options.versionId && !candidates.data.length)) {
+    ? await (options.pendingOnly ? queue : db.from("regulation_document_versions").select()).eq("id", options.versionId)
+    : await queue.order("downloaded_at").order("id").limit(options.limit);
+  if (candidates.error || !candidates.data || (options.versionId && !options.pendingOnly && !candidates.data.length)) {
     throw new Error("extraction_queue_unavailable");
   }
   const results = { processed: 0, review: 0, failed: 0 };
@@ -121,7 +122,7 @@ export async function extractRegulationOriginals(
         warnings,
         legalEvidence,
         reviewedProductRows: reviewed.length,
-        ...(recovery && { recovery: { method: "rendered_official_pdf_review", signing: recovery.signing,
+        ...(recovery && { recovery: { method: "rendered_official_pdf_review", revision: recovery.revision, signing: recovery.signing,
           omittedAnnex: recovery.omittedAnnex } }),
       };
 
@@ -129,7 +130,7 @@ export async function extractRegulationOriginals(
       const stored = await db.rpc("finish_regulation_extraction", {
         version_id: versionId, method: pdf ? "pdf_text" : "html_dom", parser: parserVersion, chunker: chunkerVersion,
         source_text: raw.trim() ? raw : "[No extractable HTML content]", clean_text: cleaned,
-        quality_report: quality, chunks, force_reprocess: Boolean(options.versionId),
+        quality_report: quality, chunks, force_reprocess: Boolean(options.versionId && !options.pendingOnly),
       });
       if (stored.error) throw new Error(failure);
       for (const chunk of chunks) {

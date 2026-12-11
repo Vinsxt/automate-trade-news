@@ -11,6 +11,21 @@ type Recovery = {
 // Reviewed against the rendered official originals using local Indonesian/English OCR.
 // Bind every page decision to the stored bytes. A new version must pass normal extraction.
 const reviewed: Record<string, Recovery> = {
+  "6a05ec022d7b74e2f7257abc643803d7a0c52bb79d389848e43e63004a2166ca": { // Permendag 10/2024
+    bodyThrough: 4,
+    signing: { page: 4, date: "31 Mei 2024", gazette: 288 },
+    legal: {
+      starts: [],
+      relationships: [{
+        type: "amends", scope: "partial", identifier: "Peraturan Menteri Perdagangan Nomor 22 Tahun 2023",
+        locator: "Pasal I angka 1–2, PDF 3", evidence: "Ketentuan Pasal 6 diubah. Ketentuan Lampiran diubah.",
+        provisions: [
+          { operation: "amend", article: "6", effectiveOn: "2024-06-01" },
+          { operation: "replace", annex: "Lampiran", effectiveOn: "2024-06-01" },
+        ],
+      }],
+    },
+  },
   "10d442715c78b3dfb07aa57026e9736e8cdb636399cdefefff91cf5a77bf26cc": { // Permendag 6/2026
     bodyThrough: 4,
     signing: { page: 4, date: "26 Maret 2026", gazette: 198 },
@@ -202,6 +217,11 @@ export function overlapsOmittedAnnex(chunk: { page_start: number | null; page_en
       typeof omitted.from !== "number" || typeof omitted.through !== "number" ||
       chunk.page_start == null || chunk.page_end == null) return true;
   return chunk.page_end >= omitted.from && chunk.page_start <= omitted.through;
+}
+
+export function reviewedRegistryRevision(sha256: string) {
+  const recovery = reviewed[sha256];
+  return recovery && (recovery.revision ?? 1);
 }
 
 export function recoverRegistryPdf(pages: PdfPage[], sha256: string) {

@@ -87,7 +87,7 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
   topic?: string;
   progress?: CrawlProgress;
   network?: NetworkRequest;
-  onDocument(candidate: CrawlCandidate): Promise<void | false>;
+  onDocument(candidate: CrawlCandidate, kind: CrawlJob["kind"]): Promise<void | false>;
   onFailure?(event: Parameters<CrawlEvent>[0]): Promise<void>;
   onProgress?(progress: CrawlProgress): Promise<void>;
   report?: CrawlEvent;
@@ -239,7 +239,7 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
           html: document.category === "legislation" ? undefined : { ...response, requestedUrl: job.url },
         };
         try {
-          if (await options.onDocument(candidate) === false) {
+          if (await options.onDocument(candidate, job.kind) === false) {
             await finish(job);
             return;
           }
