@@ -1,11 +1,11 @@
 # Batch production eligibility review
 
-Hosted development review dated 11 December 2026 (Jakarta). The approval batch contains **74 exact extractions and 2,780 existing chunks**, including three previously approved extractions. **71 new extractions** are proposed for a single operator decision.
+Hosted development review dated 11 December 2026 (Jakarta). The approval batch contains **74 exact extractions and 2,780 existing chunks**, including three previously approved extractions. The operator approved the **71 new exact extractions** in one decision, and hosted Supabase now records all 74 approvals.
 
 | Disposition | Documents |
 | --- | ---: |
-| Eligible for approval for all currently indexed sections | 41 |
-| Partially eligible, with annex exclusions retained | 33 |
+| Approved for all currently indexed sections | 41 |
+| Approved in part, with annex exclusions retained | 33 |
 | Requires further source clarification for this use | 0 |
 | Ineligible with the current extraction | 2 |
 | **Indexed corpus assessed** | **76** |
@@ -18,7 +18,7 @@ The legal column uses the existing resolver with its stored status observations 
 
 ## Consolidated approval list
 
-Every row below identifies its exact active extraction. The [approval SQL](batch-production-approvals.sql) also pins the document, source reference, PDF version, original SHA-256 and sorted chunk ID fingerprint for every selected row. **Eligible** means that the existing indexed sections can be selected. **Partial** keeps the listed pages out except for explicitly reviewed rows. **Hold** excludes the entire extraction. **Already approved** marks the three inclusions from the preceding task.
+Every row below identifies its exact active extraction. The [approval SQL](batch-production-approvals.sql) also pins the document, source reference, PDF version, original SHA-256 and sorted chunk ID fingerprint for every selected row. **Eligible** means that the existing indexed sections can be selected. **Partial** keeps the listed pages out except for explicitly reviewed rows. **Hold** excludes the entire extraction. **Already approved** marks the three approvals recorded before this batch.
 
 | Regulation and title | Source | Legal status and limits | Extraction eligibility and reason | Excluded sections |
 | --- | --- | --- | --- | --- |
@@ -101,12 +101,13 @@ Every row below identifies its exact active extraction. The [approval SQL](batch
 
 ## Verification
 
-The hosted read-only SQL matched all 74 exact selections. The existing publisher passed a preflight over the same hosted records with the pending approvals supplied in memory. The real operator CLI preflight also returned three documents and 108 chunks for the three already-approved records. Neither check copied or regenerated vectors.
+Task 14.2C applied the exact approval transaction on 11 December 2026. Hosted Supabase verified 74 exact approvals and zero production publication rows. The live publisher preflight accepted all 74 documents and 2,780 chunks in four batches. It rejected both held extractions. Before-and-after checks matched for the existing corpus, legal records, checkpoints, Storage and RLS. Four signed repeal cutoffs still passed through the historical resolver.
+
+A live read of the development index confirmed 2,780 compatible vectors against their existing checkpoint, passage input hash and indexing revision. The audit used 44 fetch requests and recorded 304 read units. The production namespace had zero records.
 
 ## Operator commands
 
-1. Approve this consolidated list. In the existing hosted development project, run [the approval SQL](batch-production-approvals.sql) as the database operator. The transaction aborts if any listed extraction, source evidence or development checkpoint has drifted. Expect 74 exact source-reference matches, including the three pre-existing approvals.
-2. From the repository root with the existing operator environment, run the read-only preflight below. Each invocation respects the publisher's limit of 20 document IDs. Run all four preflight batches before starting any copy.
+1. From the repository root with the existing operator environment, run the read-only preflight below. The [approval SQL](batch-production-approvals.sql) is the record of the completed approval step. Each invocation respects the publisher's limit of 20 document IDs. Run all four preflight batches before starting any copy.
 
 ```sh
 approval_file=docs/regulations/batch-production-approvals.sql
@@ -117,6 +118,6 @@ publish_batch() {
 publish_batch --check
 ```
 
-3. At publication time, run `publish_batch` without `--check` in the same shell. The existing publisher verifies live source vectors, copies compatible values without re-embedding, verifies readback and commits document-level publication. Confirm 74 publication rows with 2,780 chunks in the fixed production namespace. Verify current and historical search, the annex exclusions and citations with the production search role before enabling public research. Keep recurring crawling disabled.
+2. At publication time, run `publish_batch` without `--check` in the same shell. The existing publisher verifies live source vectors, copies compatible values without re-embedding, verifies readback and commits document-level publication. Confirm 74 publication rows with 2,780 chunks in the fixed production namespace. Verify current and historical search, the annex exclusions and citations with the production search role before enabling public research. Keep recurring crawling disabled.
 
 To add either held regulation later, recover the affected table or validate a body-only extraction using the existing workflow. Only newly changed text needs embeddings. The current publisher accepts one exact extraction and its complete development publication per document.
