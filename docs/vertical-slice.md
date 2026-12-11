@@ -38,7 +38,7 @@ with `npm run generate:explanations -- --coffee-outlook 1`. A failed generation
 serves a dated BPS fallback or a summary built from the current data.
 
 The green coffee market comparison shares the same quota. Its imports come
-from the last published UN Comtrade coffee snapshot. Check the two source
+from the last published UN Comtrade coffee snapshot. The reader loads only the published snapshot and its import series. Check the two source
 periods before reporting a data gap. The comparison labels its data-based
 fallback when Gemini is unavailable or the quota has already been used.
 
@@ -46,5 +46,5 @@ fallback when Gemini is unavailable or the quota has already been used.
 
 The BPS API returned no records for 2022 during the first backfill. BPS did
 publish its 2022 annual figures, but this workflow only imports monthly records
-from the automated trade feed. Historical import snapshots are preserved for
-rollback or audit and excluded from BPS results.
+from the automated trade feed. Historical import snapshots are preserved for rollback or audit and excluded
+from BPS results. The old solar pilot link opens the current product catalog.
