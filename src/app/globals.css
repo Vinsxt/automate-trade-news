@@ -256,6 +256,10 @@
     content: "";
   }
 
+  @media (width <= 28rem) {
+    .landing-globe-visual::before { inset-inline: 0; }
+  }
+
   .landing-poster img, .landing-globe-canvas canvas {
     opacity: .88;
     filter: drop-shadow(0 14px 24px rgb(2 12 22 / 42%));
