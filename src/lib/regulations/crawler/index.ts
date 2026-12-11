@@ -24,6 +24,7 @@ export type CrawlCandidate = {
   pdfUrl?: string;
   pdfUrls: string[];
   annexUrls: string[];
+  validatedOriginalSha256?: string;
   fetchPdf: ReturnType<typeof createTransport>["downloadPdf"];
   html?: { requestedUrl: string; finalUrl: URL; body: Buffer; status: number; headers: Record<string, string | string[] | undefined> };
 };
@@ -86,7 +87,7 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
   topic?: string;
   progress?: CrawlProgress;
   network?: NetworkRequest;
-  onDocument(candidate: CrawlCandidate): Promise<void>;
+  onDocument(candidate: CrawlCandidate, kind: CrawlJob["kind"]): Promise<void | false>;
   onFailure?(event: Parameters<CrawlEvent>[0]): Promise<void>;
   onProgress?(progress: CrawlProgress): Promise<void>;
   report?: CrawlEvent;
@@ -226,7 +227,8 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
         await enqueue({ url: link.href, kind: link.kind, depth: job.depth + 1 }, landed.job.url);
       }
 
-      if (document && relevant && !candidates.has(landed.key)) {
+      const identity = document && adapter.candidateKey?.(document) || landed.key;
+      if (document && relevant && !candidates.has(identity)) {
         const pdfUrls = [...new Set(document.pdfLinks.flatMap((href) => approvedUrl(adapter, href, landed.job.url, "pdf")?.href ?? []))];
         const [pdfUrl] = pdfUrls;
         const annexUrls = [...new Set((document.annexLinks ?? []).flatMap((href) =>
@@ -237,13 +239,16 @@ export async function crawlSource(adapter: SourceAdapter, options: CrawlLimits &
           html: document.category === "legislation" ? undefined : { ...response, requestedUrl: job.url },
         };
         try {
-          await options.onDocument(candidate);
+          if (await options.onDocument(candidate, job.kind) === false) {
+            await finish(job);
+            return;
+          }
         } catch (error) {
           if (!(error instanceof CrawlFailure)) throw error;
           await fail(job, error.code, undefined, error.retryable);
           return;
         }
-        candidates.add(landed.key);
+        candidates.add(identity);
       } else if (!document && ["REGULATION_DETAIL", "RELATED_REGULATION", "GUIDANCE_PAGE"].includes(landed.job.kind)) {
         await fail(job, "document_layout_unrecognized");
         return;

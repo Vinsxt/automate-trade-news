@@ -4,17 +4,18 @@
   "private": true,
   "overrides": {
     "@crawlee/core": {
-      "minimatch": "11.0.9"
+      "minimatch": "11.0.10"
     }
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/dev.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/**/*.test.ts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "tsx --conditions=react-server --test src/**/*.test.ts",
     "generate:explanations": "node --env-file-if-exists=.env.local --import tsx scripts/generate-explanations.ts",
+    "ai:usage": "node --env-file-if-exists=.env.local --import tsx scripts/public-ai-usage.ts",
     "test:ui": "playwright test",
     "backfill:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts",
     "ingest:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/ingest-regulations.ts",
@@ -22,9 +23,12 @@
     "verify:bps": "node --env-file-if-exists=.env.local --import tsx scripts/backfill-bps.ts --verify",
     "extract:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/extract-regulations.ts",
     "inspect:regulations": "node --env-file-if-exists=.env.local --import tsx scripts/inspect-regulation-validity.ts",
+    "regulations:update": "node --env-file-if-exists=.env.local --import tsx scripts/update-regulations.ts",
     "regulations:embed": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts embed",
+    "regulations:publish": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts publish",
     "regulations:reindex": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reindex",
     "regulations:reconcile": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reconcile",
+    "regulations:hybrid": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts hybrid",
     "regulations:search": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts search"
   },
   "dependencies": {
@@ -32,7 +36,6 @@
     "@huggingface/tokenizers": "0.2.0",
     "@pinecone-database/pinecone": "9.2.0",
     "@radix-ui/react-slot": "1.5.0",
-    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "cheerio": "1.0.0-rc.12",
     "class-variance-authority": "0.7.1",
@@ -44,6 +47,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.11.0",
+    "server-only": "0.0.1",
     "tailwind-merge": "3.7.1",
     "three": "0.187.0",
     "zod": "^4.6.7"

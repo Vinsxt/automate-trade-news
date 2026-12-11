@@ -656,6 +656,7 @@ export type RegulationDatabase = {
           official_pdf_url: string | null;
           official_url: string;
           raw_metadata: NonNullable<Json>;
+          production_reviewed_extraction_id: string | null;
           source_id: string;
         };
         ComputedFields: never;
@@ -666,6 +667,7 @@ export type RegulationDatabase = {
           id?: string;
           last_checked_at?: string;
           official_pdf_url?: string | null;
+          production_reviewed_extraction_id?: string | null;
           official_url: string;
           raw_metadata?: NonNullable<Json>;
           source_id: string;
@@ -677,6 +679,7 @@ export type RegulationDatabase = {
           id?: string;
           last_checked_at?: string;
           official_pdf_url?: string | null;
+          production_reviewed_extraction_id?: string | null;
           official_url?: string;
           raw_metadata?: NonNullable<Json>;
           source_id?: string;
@@ -957,6 +960,22 @@ export type RegulationDatabase = {
       };
     };
     Functions: {
+      read_regulation_answer: { Args: { key: string }; Returns: string | null };
+      reserve_regulation_answer: { Args: { cap: number }; Returns: boolean };
+      finish_regulation_answer: {
+        Args: { key: string; selected: string | null; prompt_tokens: number; completion_tokens: number }; Returns: undefined;
+      };
+      admit_regulation_search: { Args: Record<never, never>; Returns: boolean };
+      reserve_regulation_search_usage: {
+        Args: { tokens: number; searches: number; billed_tokens: number; billed_reads: number }; Returns: boolean;
+      };
+      search_regulation_chunks: {
+        Args: { terms: string[]; law_type: string | null; law_number: string | null; law_year: number | null;
+          article_no: string | null; hs_code: string | null; category_filter: string | null; year_filter: number | null;
+          historical: boolean; candidate_limit: number; index_name: string; namespace_name: string;
+          related_docs?: string[]; linked_articles?: string[] };
+        Returns: { chunk_id: string; keyword_score: number; exact_law: boolean }[];
+      };
       save_regulation_vector_checkpoints: {
         Args: { entries: Json };
         Returns: RegulationDatabase["public"]["Tables"]["regulation_chunk_embeddings"]["Row"][];

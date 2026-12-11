@@ -32,7 +32,7 @@ export function titleText(value: string) {
   return value.replace(/\s+/g, " ").trim();
 }
 
-const exportSignals = /\b(?:ekspor\w*|eksportir\w*|kepabeanan|bea keluar|bea cukai|lartas|surat keterangan asal|certificate of origin|laporan surveyor|karantina|tarif kepabeanan|pemberitahuan pabean|undang-undang pabean|peb|hs code)\b/i;
+const exportSignals = /\b(?:(?:di)?ekspor\w*|eksportir\w*|kepabeanan|bea keluar|bea cukai|lartas|(?:surat|dokumen) keterangan asal|certificate of origin|laporan surveyor|karantina|tarif kepabeanan|pemberitahuan pabean|undang-undang pabean|peb|hs code|standar nasional indonesia (?:untuk )?ban secara wajib)\b/i;
 const regional = /\b(?:perda|pergub|perbup|perwali|gubernur|bupati|wali kota|pemerintah daerah)\b/i;
 
 export function isRelevant(

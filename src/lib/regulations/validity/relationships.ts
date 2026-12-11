@@ -10,10 +10,12 @@ export type ProvisionChange = {
   expiresOn?: string;
 };
 
-const instrument = /\b(Peraturan Menteri Perdagangan|Peraturan Menteri Keuangan|Permendag|PMK|Peraturan Pemerintah|PP|Peraturan Presiden|Perpres|Undang[- ]Undang|UU)\s+(?:(?:Nomor|No\.?)\s*)?(\d+(?:\/[\w.\/-]+)?)\s*(?:Tahun\s+(\d{4})|\/(\d{4}))/i;
+const instrument = /\b(Peraturan Menteri Perdagangan|Peraturan Menteri Keuangan|Peraturan Menteri Perindustrian|Permendag|PMK|Permenperin|Peraturan Pemerintah|PP|Peraturan Presiden|Perpres|Peraturan Badan Karantina Indonesia(?: Republik Indonesia)?|Perbarantin|Undang[- ]Undang|UU)\s+(?:(?:Nomor|No\.?)\s*)?(\d+(?:\/[\w.\/-]+)?)\s*(?:Tahun\s+(\d{4})|\/(\d{4}))/i;
 const types: Record<string, string> = {
   "peraturan menteri perdagangan": "permendag", "peraturan menteri keuangan": "pmk",
+  "peraturan menteri perindustrian": "permenperin",
   "peraturan pemerintah": "pp", "peraturan presiden": "perpres", "undang-undang": "uu", "undang undang": "uu",
+  "peraturan badan karantina indonesia": "perbarantin", "peraturan badan karantina indonesia republik indonesia": "perbarantin",
 };
 
 export function instrumentKey(identifier: string) {

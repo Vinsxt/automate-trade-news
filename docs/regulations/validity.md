@@ -68,7 +68,8 @@ clauses and the remainder of the parent law are retained.
 | [Permendag 12/2026](https://peraturan.bpk.go.id/Details/351304/permendag-no-12-tahun-2026) and [Kemendag announcement](https://www.kemendag.go.id/berita/siaran-pers/perkuat-pengendalian-ekspor-demi-kepentingan-nasional-kemendag-terbitkan-permendag-12-tahun-2026) | The fifth amendment took effect on 29 April 2026. The preserved signed PDF identifies inserted Pasal 51B–51C and changes to Lampiran I, IV, and V. |
 | [Permendag 15/2026](https://peraturan.bpk.go.id/Details/351348/permendag-no-15-tahun-2026) | The additional coal measure took effect on 1 June 2026. The repeal concerns the coal provisions in Pasal 52C and Lampiran I. |
 
-The review found no sixth formal amendment or full repeal of Permendag
-23/2023 in the sources examined. The coverage label describes the
-official sources present in the corpus. It does not certify that the
-amendment chain is complete or supply a consolidated legal text.
+The issuer lists Permendag 31/2026 as the sixth amendment to Permendag
+23/2023. The Task 13 Ditjen PP search returned no candidate for that amendment.
+The coverage label describes the official sources available to the current
+search. See the [Task 13 coverage review](corpus-expansion.md) for the incorporated
+amendments and the remaining gaps. [Kemendag amendment index](https://jdih.kemendag.go.id/simplifikasi/detail/2026/mengubah)

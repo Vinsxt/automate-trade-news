@@ -6,8 +6,11 @@ import type { DiscoveredDocument, LegalRelationship } from "../types";
 const instrumentTypes = new Map(Object.entries({
   "peraturan menteri perdagangan": "Permendag",
   "peraturan menteri keuangan": "PMK",
+  "peraturan menteri perindustrian": "Permenperin",
   "peraturan pemerintah": "PP",
   "peraturan presiden": "Perpres",
+  "peraturan badan karantina indonesia": "Perbarantin",
+  "peraturan badan karantina indonesia republik indonesia": "Perbarantin",
   "undang-undang": "UU",
 }));
 

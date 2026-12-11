@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { createRegulationClient } from "../repository";
-import { parseRegulationArgs, runRegulations } from "./operator";
+import { outsideDiscoveryWindow, parseRegulationArgs, runRegulations } from "./operator";
 
 test("CLI rejects arbitrary URLs, unsafe budgets, and resume in dry-run", () => {
   for (const args of [
@@ -45,4 +45,16 @@ test("default approval gate rejects Kemendag and DJBC before making requests", a
     assert.equal(result, false);
     assert.equal(events[0]?.event, "source_rejected");
   }
+});
+
+
+test("the discovery window keeps undated, updated and legally related instruments eligible", () => {
+  const since = "2026-09-01";
+  const old = { promulgatedOn: "2023-07-10", relationships: [] };
+  assert.equal(outsideDiscoveryWindow(old, since), true);
+  assert.equal(outsideDiscoveryWindow({ ...old, updatedOn: since }, since), false);
+  assert.equal(outsideDiscoveryWindow({ relationships: [] }, since), false);
+  assert.equal(outsideDiscoveryWindow({ ...old, relationships: [{
+    type: "amended_by", identifier: "Permendag 6 Tahun 2026", locator: "diubah oleh",
+  }] }, since), false);
 });

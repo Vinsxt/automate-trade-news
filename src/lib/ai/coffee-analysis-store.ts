@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "../supabase/admin";
 import type { CoffeeAnalysisStore } from "./coffee-analysis";
@@ -14,8 +15,19 @@ function readRow(data: unknown) {
   return { response: row.response, generatedAt: row.generated_at, coverage: row.bps_coverage };
 }
 
-export function coffeeAnalysisStore(dailyCap: number): CoffeeAnalysisStore {
-  const db = createSupabaseAdminClient();
+export function coffeeCacheScope<T extends { key: string; promptVersion: string }>(evidence: T, local: boolean): T {
+  if (!local) return evidence;
+  return { ...evidence, key: createHash("sha256").update("local:" + evidence.key).digest("hex"),
+    promptVersion: "local-" + evidence.promptVersion };
+}
+
+export function coffeeDailyCap(local = false) {
+  const cap = Number(local ? process.env.COFFEE_AI_LOCAL_DAILY_CAP ?? 6 : process.env.COFFEE_AI_DAILY_CAP ?? 1);
+  if (!Number.isInteger(cap) || cap < 1 || cap > 20) throw new Error("Invalid coffee analysis quota configuration");
+  return cap;
+}
+
+export function coffeeAnalysisStore(dailyCap: number, local = false, db = createSupabaseAdminClient()): CoffeeAnalysisStore {
   return {
     async find(key) {
       const { data, error } = await db.from("ai_analyses").select(selection).eq("cache_key", key).not("bps_release_id", "is", null).maybeSingle();
@@ -23,9 +35,11 @@ export function coffeeAnalysisStore(dailyCap: number): CoffeeAnalysisStore {
       return data ? readRow(data) : null;
     },
     async previous(end, key) {
-      const { data, error } = await db.from("ai_analyses").select(selection)
+      const query = db.from("ai_analyses").select(selection)
         .eq("hs_code", "090111").eq("analysis_type", "coffee_outlook").not("bps_release_id", "is", null)
-        .not("prompt_version", "like", "bps-coffee-comparison-*")
+        .not("prompt_version", "like", "*bps-coffee-comparison-*");
+      const scoped = local ? query.like("prompt_version", "local-*") : query.not("prompt_version", "like", "local-*");
+      const { data, error } = await scoped
         .lte("period_end", end).neq("cache_key", key).order("period_end", { ascending: false })
         .order("generated_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw new Error("Previous analysis read failed");

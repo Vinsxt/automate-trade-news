@@ -1,0 +1,114 @@
+import { hasProduct, normalizeHs } from "../products";
+import { z } from "zod";
+import { jakartaDate, parseLegalDate } from "../validity/dates";
+import { instrumentKey } from "../validity/relationships";
+
+export const searchInput = z.strictObject({
+  query: z.string().trim().min(2).max(480).refine((text) => /[\p{L}\p{N}]/u.test(text)),
+  topK: z.number().int().min(1).max(60).default(30),
+  limit: z.number().int().min(1).max(10).default(8),
+  rrfK: z.number().int().min(10).max(100).default(60),
+  productHs: z.string().refine(hasProduct).optional(),
+  product: z.string().trim().min(2).max(120).optional(),
+  hsCode: z.string().trim().max(20).transform(normalizeHs).pipe(z.string()).optional(),
+  productCategory: z.string().trim().min(1).max(80).optional(),
+  jurisdiction: z.literal("ID").optional(),
+  mode: z.enum(["current", "historical"]).optional(),
+  asOf: z.iso.date().optional(),
+  filters: z.strictObject({
+    category: z.enum(["legislation", "guidance", "faq", "procedure", "article"]).optional(),
+    year: z.number().int().min(1800).max(2099).optional(),
+  }).default({}),
+});
+export type SearchInput = z.output<typeof searchInput>;
+
+// HTTP callers select a question and filters. Retrieval controls stay on the server.
+export const researchInput = searchInput.omit({ topK: true, limit: true, rrfK: true }).refine((input) => {
+  const date = input.asOf ?? understandQuery(input.query).asOf;
+  return !date || (!!parseLegalDate(date) && date <= jakartaDate(new Date()));
+}, { path: ["asOf"] }).transform((input): SearchInput => searchInput.parse(input));
+
+
+const stop = new Set("apa apakah saja yang untuk pada dalam dari dan atau dengan bagaimana cara saya the what how are does do i is of from to in an a s please tentang tahun nomor nom no pasal hs code kode export ekspor indonesia indonesian".split(" "));
+const synonyms: Record<string, string[]> = {
+  license: ["perizinan", "izin"], licensing: ["perizinan", "izin"], permit: ["izin", "persetujuan"],
+  requirements: ["persyaratan", "ketentuan"], documents: ["dokumen"], customs: ["kepabeanan", "pabean"],
+  declaration: ["pemberitahuan", "peb"], duty: ["bea", "keluar"], duties: ["bea", "keluar"],
+  restrictions: ["pembatasan", "larangan"], timber: ["kayu"], coffee: ["kopi"],
+};
+
+const genericEvidenceWords = new Set(
+  "cara mendapatkan mendapat harus wajib boleh melakukan menyampaikan aturan umum syarat persyaratan ketentuan prosedur proses prosesnya barang eksportir diekspor mengekspor perbedaan diperlukan itu difference between work works need needed required".split(" "),
+);
+const requiredEvidenceGroups = [
+  ["pemberitahuan ekspor barang", "pemberitahuan pabean ekspor", "peb", "export declaration"],
+  ["surat keterangan asal", "certificate of origin", "ska"],
+  ["persetujuan ekspor", "export approval", "export permit"],
+  ["bea keluar", "export duty", "export duties"],
+  ["dilarang", "larangan", "prohibited", "prohibition"],
+  ["tata laksana ekspor", "prosedur ekspor", "export procedures", "kepabeanan di bidang ekspor", "pemberitahuan pabean ekspor"],
+] as const;
+const evidenceGroups = [
+  ...requiredEvidenceGroups,
+  ["dokumen", "documents", "document"],
+  ["pabean", "kepabeanan", "customs"],
+  ["persyaratan", "syarat", "requirements"],
+] as const;
+
+function evidenceText(text: string) {
+  return " " + text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+}
+
+export function supportsQuery(query: ReturnType<typeof understandQuery>, excerpt: string) {
+  const question = evidenceText(query.normalized);
+  const evidence = evidenceText(excerpt);
+  const asked = (term: string) => question.includes(` ${term} `);
+  const found = (term: string) => evidence.includes(` ${term} `);
+  if (query.companyEligibility && !/\b(?:wajib|harus) (?:mendirikan|memiliki) (?:perusahaan|badan usaha)\b/.test(evidence)) return false;
+  const concepts = requiredEvidenceGroups.filter((group) => group.some(asked));
+  if (concepts.some((group) => !group.some(found))) return false;
+  const conceptWords = new Set(concepts.flatMap((group) => group.flatMap((alias) => alias.split(" "))));
+  const terms = [...new Set(question.trim().split(" "))].filter((word) =>
+    word.length >= 3 && /\p{L}/u.test(word) && !stop.has(word) && !conceptWords.has(word) && !genericEvidenceWords.has(word));
+  const matched = terms.filter((term) =>
+    (evidenceGroups.find((group) => (group as readonly string[]).includes(term)) ?? [term, ...(synonyms[term] ?? [])]).some(found));
+  if (terms.length) return matched.length >= Math.max(1, Math.ceil(terms.length * 0.6));
+  if (concepts.length) return true;
+  return /\b(?:ekspor|export|mengekspor)\b/.test(question) &&
+    /\b(?:ekspor|export|diekspor)\b/.test(evidence) &&
+    /\b(?:wajib|harus|persyaratan|pabean|dilarang|must|required)\b/.test(evidence);
+}
+
+export function understandQuery(original: string) {
+  const normalized = original.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  const law = instrumentKey(normalized);
+  const article = /\b(?:pasal|article)\s+(\d+[a-z]?|[ivxlcdm]+)\b/i.exec(normalized)?.[1].toUpperCase() ?? null;
+  const hsRaw = /\b(?:kode\s+)?hs(?:\s+code)?\s*:?\s*((?:\d{4}(?:[. ]\d{2}){1,3}|\d{2}(?:[. ]\d{2}){1,4}|\d{2,10})(?:\.xx)*)\b/i.exec(normalized)?.[1]
+    ?? (/^(?:\d{4}(?:\.\d{2}){1,3}(?:\.xx)*|\d{6}|\d{8}|\d{10})$/.test(normalized) ? normalized : null);
+  const hs = hsRaw?.replace(/[. ]/g, "") ?? "";
+  const hsCode = /^(?:\d{2}){1,5}$/.test(hs) ? hs : null;
+  const inferredDate = /\b(?:as of|pada tanggal|per tanggal)\s+(\d{4}-\d{2}-\d{2}|\d{1,2} [a-z]+ \d{4})\b/.exec(normalized)?.[1];
+  const asOf = parseLegalDate(inferredDate);
+  const historical = !!asOf || /\b(?:historis|historical|formerly|sebelumnya)\b/.test(normalized);
+  const procedure = /\b(?:peb|pemberitahuan (?:ekspor barang|pabean ekspor)|export declaration)\b/.test(normalized) ? "PEB"
+    : /\b(?:ska|certificate of origin|surat keterangan asal)\b/.test(normalized) ? "SKA" : null;
+  const commodity = /\b(?:produk\s+)?(kayu|timber|kopi|coffee|batubara|coal|kratom|beras|rice|nikel|nickel|kelapa sawit|palm oil)\b/.exec(normalized)?.[1] ?? null;
+  const destination = /\b(?:tujuan|ke|destination:?|to)\s+(amerika serikat|united states|singapore|singapura|jepang|japan|china|tiongkok|malaysia|uni eropa|european union)\b/.exec(normalized)?.[1] ?? null;
+  const importRules = /\b(?:import (?:rules|requirements)|rules for importing|(?:aturan|ketentuan|persyaratan) impor)\b/.test(normalized);
+  const foreignImportOnly = importRules && !/\b(?:ekspor|export|exporting)\b/.test(normalized);
+  const companyEligibility = /\b(?:perlu|harus|wajib) (?:memiliki|mendirikan) (?:perusahaan|badan usaha)\b.*\bekspor\b/.test(normalized);
+  const invoiceComparison = /\bperbedaan invoice dan packing list\b|\b(?:difference|different)\b.*\binvoice\b.*\bpacking list\b/.test(normalized);
+  const intent = historical ? "historical_lookup" : /\b(?:perubahan|mengubah|diubah|amended|amendments?|dicabut|repeal)\b/.test(normalized) ? "regulatory_changes"
+    : law || article ? "regulation_lookup" : /\b(?:bea keluar|export dut(?:y|ies))\b/.test(normalized) ? "export_duties"
+      : /\b(?:larangan|dilarang|pembatasan|restrictions?|prohibited)\b/.test(normalized) ? "export_restrictions"
+        : hsCode || commodity ? "commodity_requirements" : /\b(?:izin|perizinan|licen[cs]\w+|permit)\b/.test(normalized) ? "export_licensing"
+          : /\b(?:dokumen|documents?)\b/.test(normalized) ? "required_documents" : "general_guidance";
+  const words = (normalized.match(/[\p{L}]{2,}/gu) ?? []).filter((word) => !stop.has(word));
+  const terms = [...new Set([...words.flatMap((word) => [word, ...(synonyms[word] ?? [])]), ...(procedure ? [procedure.toLowerCase()] : [])])].slice(0, 24);
+  if (!terms.length && !law && !article && !hsCode && /\b(?:ekspor|export)\b/.test(normalized)) terms.push("ekspor", "export");
+  return { normalized, law, article, hsCode, hsRaw, asOf, historical, procedure, commodity, destination, foreignImportOnly,
+    importRules, companyEligibility, invoiceComparison, intent, terms,
+    origin: /\b(?:origin:?|from|asal|dari)\s+indonesia\b|\bindonesia's\b/.test(normalized) ? "Indonesia" : null,
+    language: /\b(?:what|how|requirements|documents|licensing|export|from|historical)\b/.test(normalized)
+      ? "en" : /\b(?:apa|bagaimana|ekspor|izin|persyaratan|dokumen|pasal)\b/.test(normalized) ? "id" : "und" };
+}

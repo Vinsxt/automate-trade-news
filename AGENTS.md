@@ -22,6 +22,21 @@ engineering rules for the entire repository, including the
   report the PR link. Follow an explicit request to keep work local or defer a
   pull request.
 
+## End-of-task reporting
+
+- End every task response with one fenced `markdown` block headed
+  `## Work summary` so the user can copy it directly.
+- Summarize all meaningful actions, including files changed, decisions made,
+  checks run, and any Git, PR, or live service actions.
+- Call out **What went right**, **What went wrong**, **Conflicts**,
+  **Pending or blocked**, and **Approval needed**. Mark categories with
+  nothing to report as `None`. Include failures that were recovered,
+  conflicting requirements or results, and skipped or unverified checks.
+- For each open item, name the next action and who needs to take it when
+  known. For an approval, state exactly what needs approval and why.
+- Include the summary even if work stopped early or no changes were made.
+  Keep credentials out of the summary.
+
 ## UI and visual experience
 
 - Audit rendered pages and read the PRD before changing the UI. Preserve research
@@ -43,3 +58,19 @@ engineering rules for the entire repository, including the
 - Verify rendered desktop, tablet, and mobile pages in a browser, including
   keyboard flow, accessibility scans, loading and error states, and console
   errors. Run the repository checks and report any gaps.
+
+## Local regulation research
+
+Use `npm run dev` and open localhost. Keep the loopback development server off
+public interfaces, reverse proxies, and tunnels. Production and preview research
+APIs stay disabled until the public access controls are ready.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
