@@ -1,5 +1,7 @@
 # Ditjen PP regulatory ingestion
 
+For routine operator runs, see [incremental regulatory updates](incremental-updates.md).
+
 `https://peraturan.go.id/` is the primary acquisition candidate. JDIH
 Kemenkeu is the secondary candidate for issuer evidence and financial
 regulations. The operator defaults to an empty source list for ordinary runs.

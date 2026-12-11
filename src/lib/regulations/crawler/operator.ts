@@ -461,7 +461,7 @@ export async function runRegulations(options: WorkerOptions, report: WorkerEvent
       });
       frontier = result.progress;
       const bounded = ["request_limit", "document_limit", "download_limit"].includes(result.stopReason ?? "");
-      const ok = result.failed === quarantined && (!dev || counters.documents_discovered > 0) &&
+      const ok = result.failed === quarantined && (!dev || dependencies.discovery || counters.documents_discovered > 0) &&
         (!result.stopReason || bounded);
       if (!ok && result.stopReason) errors.push({ code: result.stopReason, url: adapter.seeds[0] });
       if (!ok) successful = false;

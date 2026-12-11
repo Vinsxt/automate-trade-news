@@ -26,6 +26,21 @@ const reviewed: Record<string, Recovery> = {
       }],
     },
   },
+  "5510a6389c40ba5028856c42ce7578dc2bf50f441f48676aa5468dca7a300069": { // Permendag 11/2024
+    bodyThrough: 5,
+    signing: { page: 5, date: "31 Mei 2024", gazette: 289 },
+    legal: {
+      starts: [],
+      relationships: [{
+        type: "amends", scope: "partial", identifier: "Peraturan Menteri Perdagangan Nomor 23 Tahun 2023",
+        locator: "Pasal I angka 1–2, PDF 3–4", evidence: "Ketentuan Pasal 49 diubah. Ketentuan Lampiran diubah.",
+        provisions: [
+          { operation: "amend", article: "49", effectiveOn: "2024-06-01" },
+          { operation: "replace", annex: "I", effectiveOn: "2024-06-01" },
+        ],
+      }],
+    },
+  },
   "10d442715c78b3dfb07aa57026e9736e8cdb636399cdefefff91cf5a77bf26cc": { // Permendag 6/2026
     bodyThrough: 4,
     signing: { page: 4, date: "26 Maret 2026", gazette: 198 },
