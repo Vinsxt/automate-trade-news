@@ -15,11 +15,11 @@ async function main() {
     limit: { type: "string", default: "100" }, batch: { type: "string", default: "32" },
     tokens: { type: "string", default: "50000" }, "document-id": { type: "string", multiple: true },
     "create-index": { type: "boolean" }, repair: { type: "boolean" }, query: { type: "string" },
-    development: { type: "boolean" },
+    development: { type: "boolean" }, check: { type: "boolean" },
     tokenizer: { type: "string", default: process.env.REGULATION_E5_TOKENIZER },
   } });
   const documentIds = [...new Set(z.array(z.uuid()).max(20).parse(values["document-id"] ?? []))];
-  if (mode === "reindex" && documentIds.length !== 1 || values.repair && mode !== "reconcile" || values["create-index"] && mode !== "embed" ||
+  if (values.check && mode !== "publish" || mode === "reindex" && documentIds.length !== 1 || values.repair && mode !== "reconcile" || values["create-index"] && mode !== "embed" ||
       documentIds.length > 1 && mode !== "publish" && (mode !== "embed" || !values.development)) {
     throw new VectorFailure("invalid_regulation_vector_options");
   }
@@ -54,7 +54,7 @@ async function main() {
   const provider = await openPinecone(config, values["create-index"]);
   if (mode === "publish") {
     const development = await openPinecone({ ...config, namespace: developmentNamespace });
-    console.log(JSON.stringify(await publishProductionVectors(db, development, provider, config, count, documentIds, limits.batch)));
+    console.log(JSON.stringify(await publishProductionVectors(db, development, provider, config, count, documentIds, limits.batch, values.check)));
     return;
   }
   if (query && mode === "hybrid") {

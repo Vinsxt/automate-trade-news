@@ -112,12 +112,16 @@ compatible vector values into the fixed production namespace in the
 same index.
 
 ```sh
+npm run regulations:publish -- --check --document-id=<approved-document-uuid>
 npm run regulations:publish -- --document-id=<approved-document-uuid>
 ```
 
 Current chunks must match the full development publication, have a
 successful validated extraction, and come from an eligible source.
-Ditjen PP remains outside the public corpus under the current source decision.
+Ditjen PP requires a reviewed enacted PDF and an approval tied to the exact active
+extraction. Omitted annexes stay excluded except for individually validated rows
+within that review. The `--check` preflight reports eligible document and chunk
+counts without copying or regenerating vectors.
 See the [eligibility review](production-eligibility.md) for the exact gates and
 options for reusing reviewed originals. The command confirms
 production visibility before committing the document’s production

@@ -656,6 +656,7 @@ export type RegulationDatabase = {
           official_pdf_url: string | null;
           official_url: string;
           raw_metadata: NonNullable<Json>;
+          production_reviewed_extraction_id: string | null;
           source_id: string;
         };
         ComputedFields: never;
@@ -666,6 +667,7 @@ export type RegulationDatabase = {
           id?: string;
           last_checked_at?: string;
           official_pdf_url?: string | null;
+          production_reviewed_extraction_id?: string | null;
           official_url: string;
           raw_metadata?: NonNullable<Json>;
           source_id: string;
@@ -677,6 +679,7 @@ export type RegulationDatabase = {
           id?: string;
           last_checked_at?: string;
           official_pdf_url?: string | null;
+          production_reviewed_extraction_id?: string | null;
           official_url?: string;
           raw_metadata?: NonNullable<Json>;
           source_id?: string;

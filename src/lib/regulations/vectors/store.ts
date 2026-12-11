@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { PineconeRecord, RecordMetadata } from "@pinecone-database/pinecone";
 import { digest, type CountTokens } from "../documents/chunk";
-import { overlapsOmittedAnnex } from "../documents/registry-recovery";
+import { excludesProductionAnnex } from "../documents/registry-recovery";
 import type { RegulationDatabase } from "../database.types";
 import { createRegulationClient } from "../repository";
 import { jakartaDate } from "../validity/dates";
@@ -260,7 +260,7 @@ export async function indexRegulations(db: Db, provider: VectorProvider, config:
 
 export async function publishProductionVectors(
   db: Db, development: VectorProvider, production: VectorProvider, config: VectorConfig,
-  count: CountTokens, documentIds: string[], batch: number,
+  count: CountTokens, documentIds: string[], batch: number, checkOnly = false,
 ) {
   if (config.namespace !== productionNamespace || development.indexKey !== production.indexKey || !documentIds.length) {
     throw new VectorFailure("invalid_production_vector_destination");
@@ -269,6 +269,7 @@ export async function publishProductionVectors(
   const developmentScope = { ...scope, namespace: developmentNamespace };
   const meter = usageMeter(db, config, 0);
   let copied = 0;
+  let eligibleChunks = 0;
   for (const doc of documentIds) {
     const source = read(await db.from("regulation_vector_publications").select().match(developmentScope).eq("document_id", doc).maybeSingle());
     const chunks = await pages((offset) => db.from("regulation_embedding_queue").select().eq("document_id", doc).order("id").range(offset, offset + 199));
@@ -281,19 +282,29 @@ export async function publishProductionVectors(
     }
 
     const versions = read(await db.from("regulation_document_versions")
-      .select("id,source_reference_id,processing_status,omitted_annex:extraction_quality->recovery->omittedAnnex")
+      .select("id,source_reference_id,processing_status,extraction_status,active_extraction_id,mime_type,omitted_annex:extraction_quality->recovery->omittedAnnex")
       .in("id", [...new Set(chunks.map((chunk) => chunk.document_version_id))]));
     const references = read(await db.from("regulation_source_references")
-      .select("id,source_id").in("id", [...new Set(versions?.map((version) => version.source_reference_id))]));
-    const publicReferences = new Set(references?.filter((reference) => reference.source_id !== "ditjen_pp").map((reference) => reference.id));
-    const eligible = new Map(versions?.filter((version) => version.processing_status === "succeeded" &&
-      publicReferences.has(version.source_reference_id)).map((version) => [version.id, version]));
+      .select("id,source_id,production_reviewed_extraction_id").in("id", [...new Set(versions?.map((version) => version.source_reference_id))]));
+    const referenceById = new Map(references?.map((reference) => [reference.id, reference]));
+    const versionsById = new Map(versions?.map((version) => [version.id, version]));
+    const hasDitjen = references?.some((reference) => reference.source_id === "ditjen_pp") === true;
+    const legislation = hasDitjen && read(await db.from("regulation_documents")
+      .select("category").eq("id", doc).maybeSingle())?.category === "legislation";
     if (chunks.some((chunk) => {
-      const version = eligible.get(chunk.document_version_id);
-      return !version || overlapsOmittedAnnex(chunk, version.omitted_annex);
+      const version = versionsById.get(chunk.document_version_id);
+      const ref = version && referenceById.get(version.source_reference_id);
+      if (!version || !ref || version.processing_status !== "succeeded") return true;
+      const reviewed = ref.source_id === "ditjen_pp" && legislation && version.mime_type === "application/pdf" &&
+        version.extraction_status === "succeeded" && version.active_extraction_id === chunk.extraction_id &&
+        ref.production_reviewed_extraction_id === chunk.extraction_id;
+      return (ref.source_id === "ditjen_pp" && !reviewed) ||
+        excludesProductionAnnex(chunk, version.omitted_annex, reviewed);
     })) {
       throw new VectorFailure("production_requires_validated_public_source");
     }
+    eligibleChunks += ids.length;
+    if (checkOnly) continue;
 
     for (const group of batches(chunks, batch)) {
       const chunkIds = group.map((chunk) => chunk.id);
@@ -344,5 +355,5 @@ export async function publishProductionVectors(
       doc, destination: scope.index_key, space: scope.namespace, model_key: scope.embedding_model, config_key: indexingVersion, expected: ids,
     }))) throw new VectorFailure("production_publication_changed");
   }
-  return { copied, verified: documentIds.length };
+  return checkOnly ? { eligibleDocuments: documentIds.length, eligibleChunks } : { copied, verified: documentIds.length };
 }

@@ -1,6 +1,6 @@
 import { catalogProduct, hasProduct, inferProduct } from "../products";
 import { readProductEvidence } from "../documents/product-evidence";
-import { overlapsOmittedAnnex } from "../documents/registry-recovery";
+import { excludesProductionAnnex } from "../documents/registry-recovery";
 import type { RegulationDatabase } from "../database.types";
 import { createRegulationClient } from "../repository";
 import { loadRegulationValidity, validityOptions } from "../validity/retrieval";
@@ -151,11 +151,12 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     const version = versionsById.get(chunk.document_version_id);
     const validity = corpus.applicability(chunk.document_id, chunk);
     if (!doc || !version || !validity || validity.excluded ||
-        (settings.namespace === productionNamespace && overlapsOmittedAnnex(chunk, version.omitted_annex)) ||
         (input.filters.category && doc.category !== input.filters.category) || (input.filters.year && doc.regulation_year !== input.filters.year)) return [];
     const ref = sources.get(version.source_reference_id);
     if (!ref || !storedVersions.has(version.id) || version.processing_status === "failed" ||
         (ref.source_id === "ditjen_pp" && version.processing_status !== "succeeded")) return [];
+    if (settings.namespace === productionNamespace &&
+        excludesProductionAnnex(chunk, version.omitted_annex, ref.source_id === "ditjen_pp")) return [];
     const urls = [...new Set([...officialUrl(ref.official_url), ...(exactUrls.get(version.id) ?? []), ...officialUrl(doc.official_url)])];
     if (!urls.length) return [];
     const identifier = [doc.regulation_type, doc.regulation_number, doc.regulation_year && `Tahun ${doc.regulation_year}`].filter(Boolean).join(" ");

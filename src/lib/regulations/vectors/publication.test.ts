@@ -7,7 +7,7 @@ import { publishProductionVectors, revisionKey, vectorId } from "./store";
 const id = "51d14681-c2a1-4c2e-8485-037baa78747a";
 const privateId = "af2efde6-ff2b-48d6-8978-57a813c0ed4c";
 const chunk = { id, document_id: "doc", document_version_id: "version", extraction_id: "extract", chunker_version: "v1",
-  embedding_text: "passage: Evidence", page_start: 4, page_end: 5 };
+  embedding_text: "passage: Evidence", page_start: 4, page_end: 5, annex: null as string | null, locator: null as unknown };
 const revision = revisionKey(chunk as Parameters<typeof revisionKey>[0]);
 const publication = { document_id: "doc", chunk_ids: [id], revisions: [revision], indexing_version: indexingVersion };
 const config = vectorConfig({ PINECONE_PLAN: "starter", PINECONE_API_KEY: "fixture-key", PINECONE_INDEX_NAME: "fixture", PINECONE_NAMESPACE: productionNamespace });
@@ -25,6 +25,7 @@ type Db = Parameters<typeof publishProductionVectors>[0];
 test("operator publication blocks private provenance and copies verified values without embedding", async () => {
   let processing = "needs_review";
   let sourceId = "bpk";
+  let reviewedExtraction: string | null = null;
   let omitted: { from: number; through: number } | null = { from: 5, through: 8 };
   let verified = false;
   let stored = false;
@@ -38,11 +39,12 @@ test("operator publication blocks private provenance and copies verified values 
     const chain = {
       select: () => chain, eq: () => chain, in: () => chain, order: () => chain,
       match: (filter: { namespace: string }) => { namespace = filter.namespace; return chain; },
-      maybeSingle: async () => ({ data: publication, error: null }),
+      maybeSingle: async () => ({ data: table === "regulation_documents" ? { category: "legislation" } : publication, error: null }),
       range: async () => ({ data: [chunk], error: null }),
       then: (resolve: (result: { data: unknown[]; error: null }) => unknown) => resolve({ error: null, data:
-        table === "regulation_document_versions" ? [{ id: "version", source_reference_id: "src", processing_status: processing, omitted_annex: omitted }]
-          : table === "regulation_source_references" ? [{ id: "src", source_id: sourceId }]
+        table === "regulation_document_versions" ? [{ id: "version", source_reference_id: "src", processing_status: processing, extraction_status: "succeeded",
+          active_extraction_id: chunk.extraction_id, mime_type: "application/pdf", omitted_annex: omitted }]
+          : table === "regulation_source_references" ? [{ id: "src", source_id: sourceId, production_reviewed_extraction_id: reviewedExtraction }]
           : namespace === developmentNamespace ? [checkpoint] : target,
       }),
     };
@@ -86,7 +88,20 @@ test("operator publication blocks private provenance and copies verified values 
   sourceId = "ditjen_pp";
   await assert.rejects(publish, /production_requires_validated_public_source/);
   assert.deepEqual({ providerReads, upserts, commits }, { providerReads: 0, upserts: 0, commits: 0 });
-  sourceId = "bpk";
+  reviewedExtraction = "older-extraction";
+  await assert.rejects(publish, /production_requires_validated_public_source/);
+  reviewedExtraction = chunk.extraction_id;
+  omitted = { from: 4, through: 8 };
+  await assert.rejects(publish, /production_requires_validated_public_source/);
+  chunk.page_end = 4;
+  chunk.annex = "Lampiran";
+  chunk.locator = { productEvidence: {
+    productCodes: ["151110"], original: "1511.10.00", code: "15111000", edition: "BTKI 2022",
+    description: "Crude palm oil", requirement: "duties", row: "6", conditions: "Apply the effective price bracket.", qualified: false,
+  } };
+  assert.deepEqual(await publishProductionVectors(db, development, production, config, () => 4, ["doc"], 8, true),
+    { eligibleDocuments: 1, eligibleChunks: 1 });
+  assert.deepEqual({ providerReads, upserts, commits }, { providerReads: 0, upserts: 0, commits: 0 });
   await assert.rejects(publish, /pinecone_request_rejected/);
   assert.equal(commits, 0);
   failVisibility = false;

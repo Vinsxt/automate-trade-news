@@ -80,7 +80,7 @@ unset.
 | Automated access policy | Public wildcard robots rules have no disallow for the tested paths. No explicit permission or prohibition for the proposed recurring access was found. Stop on challenge or access denial. |
 | Copyright and reuse | Pasal 42(b) excludes enacted legislation from copyright. Access controls and any applicable terms are separate. Editorial materials, FAQs and graphics are outside the development corpus. |
 | Development access | The explicit `--source=ditjen_pp --development` command selects bounded collection for internal verification. Task 09.4 authorizes this bounded development run in the main project. Source-owner permission for recurring access or commercial use remains unconfirmed. |
-| Production authorization | The development decision cannot enable production. Ditjen PP writes in ordinary operator mode remain disabled. Recurring collection and public commercial publication need a separate access and reuse review. |
+| Production authorization | Ditjen PP writes in ordinary operator mode remain disabled. The [scoped source-use decision](production-eligibility.md) permits publication of individually reviewed enacted extracts through the existing operator workflow. Recurring collection still requires a separate access review. |
 | Document validation | Routine validation is automatic. Ambiguity goes to the manual review queue. |
 
 Kemenkeu is an issuer evidence source only. Its terms require Bureau of Law

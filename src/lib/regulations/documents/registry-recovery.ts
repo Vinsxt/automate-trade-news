@@ -1,3 +1,4 @@
+import { readProductEvidence } from "./product-evidence";
 import type { PdfPage } from "./extract-pdf";
 import type { legalPdfEvidence } from "../validity/provisions";
 
@@ -232,6 +233,15 @@ export function overlapsOmittedAnnex(chunk: { page_start: number | null; page_en
       typeof omitted.from !== "number" || typeof omitted.through !== "number" ||
       chunk.page_start == null || chunk.page_end == null) return true;
   return chunk.page_end >= omitted.from && chunk.page_start <= omitted.through;
+}
+
+export function excludesProductionAnnex(
+  chunk: Parameters<typeof overlapsOmittedAnnex>[0] & { annex: string | null; locator: unknown },
+  omitted: unknown,
+  reviewedLegislation: boolean,
+) {
+  return overlapsOmittedAnnex(chunk, omitted) && !(reviewedLegislation &&
+    chunk.page_start != null && chunk.page_start === chunk.page_end && chunk.annex && readProductEvidence(chunk.locator));
 }
 
 export function reviewedRegistryRevision(sha256: string) {
