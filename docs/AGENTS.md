@@ -1,7 +1,7 @@
 # Engineering instructions
 
 Read the [PRD](PRD.md) for product scope, the [architecture](architecture.md) for the ranked
-release, and the [pilot runbook](vertical-slice.md) for current setup. Surface conflicts before changing
+release, and the [BPS export runbook](vertical-slice.md) for current setup. Surface conflicts before changing
 product scope, schema semantics, or calculation definitions.
 
 ## Stack and boundaries
@@ -46,7 +46,7 @@ product scope, schema semantics, or calculation definitions.
 
 ## Security and verification
 
-- Authorize pilot admin operations server-side. In the target deployment, grant the
+- Authorize operator jobs server-side. In the target deployment, grant the
   reader access only to published results. Keep batch secrets out of the web runtime except for the server-only
   credentials required by the green coffee outlook and regulation research.
   Apply and test RLS if user-owned records are introduced.

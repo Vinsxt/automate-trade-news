@@ -1,6 +1,4 @@
-import { PILOT_QUERY } from "../trade/pilot";
 import type { ComtradeRecord, ComtradeResponse, TradeObservation } from "./types";
-import { comtradeResponseSchema } from "./types";
 
 export function buildObservationKey(record: ComtradeRecord): string {
   return [
@@ -20,7 +18,7 @@ export function buildObservationKey(record: ComtradeRecord): string {
   ].join(":");
 }
 
-export function normalizeComtradeRecord(record: ComtradeRecord): TradeObservation {
+function normalizeComtradeRecord(record: ComtradeRecord): TradeObservation {
   return {
     observationKey: buildObservationKey(record),
     source: "UN_COMTRADE",
@@ -61,31 +59,21 @@ export function normalizeComtradeRecord(record: ComtradeRecord): TradeObservatio
   };
 }
 
-export function normalizeComtradeResponse(input: unknown): TradeObservation[] {
-  const response: ComtradeResponse = comtradeResponseSchema.parse(input);
-  return response.data.map(normalizeComtradeRecord);
-}
-
-
-export function normalizePilotResponse(response: ComtradeResponse, period: string): TradeObservation[] {
-  return normalizeAnnualImports(response, { ...PILOT_QUERY, period });
-}
-
 export function normalizeAnnualImports(
   response: ComtradeResponse,
   query: { reporterCode: number; cmdCode: string; period: string; acceptOtherEditions?: boolean },
 ): TradeObservation[] {
   if (response.data.some((row) =>
-    (!query.acceptOtherEditions && row.classificationCode !== PILOT_QUERY.classificationCode) ||
-    row.classificationSearchCode !== PILOT_QUERY.classificationSearchCode ||
+    (!query.acceptOtherEditions && row.classificationCode !== "H6") ||
+    row.classificationSearchCode !== "HS" ||
     row.reporterCode !== query.reporterCode ||
     row.cmdCode !== query.cmdCode ||
-    row.flowCode !== PILOT_QUERY.flowCode ||
+    row.flowCode !== "M" ||
     row.period !== query.period ||
     row.typeCode !== "C" ||
     row.freqCode !== "A"
   )) {
-    throw new Error("UN Comtrade returned observations outside the pilot query");
+    throw new Error("UN Comtrade returned observations outside the requested import slice");
   }
   return response.data.map(normalizeComtradeRecord);
 }

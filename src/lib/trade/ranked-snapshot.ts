@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
-import { calculateTradeSummary, type TradeObservationRow } from "../analytics/trade";
+import { calculateTradeSummary, type ImportYear, type Movement, type SupplierYear, type TradeObservationRow } from "../analytics/trade";
 import { rankOpportunities } from "../analytics/opportunity";
 import { COHORT_PERIODS, MARKETS, PRODUCTS, REFERENCE_YEAR } from "./cohort";
-import type { PublishedPilotDashboard } from "./dashboard";
+
+interface RankedMarketSnapshot {
+  imports: ImportYear[];
+  supplierYears: Record<string, SupplierYear[]>;
+  movements: Record<string, Movement[]>;
+  coverage: Record<string, { observationCount: number; notReported: number; aggregate: number }>;
+}
 
 export type RankedObservation = Required<TradeObservationRow> & {
   observation_key: string;
@@ -48,12 +54,12 @@ export function buildRankedSnapshot(hs6: string, slices: CompletedSlice[]) {
   }));
   if (ordered.length !== slices.length || bySlice.size !== slices.length) throw new Error("Unexpected or duplicate cohort slices");
 
-  const details: Record<string, PublishedPilotDashboard> = {};
+  const details: Record<string, RankedMarketSnapshot> = {};
   const candidates = reporters.map(reporter => {
     const rows = ordered.filter(slice => slice.reporter === reporter).flatMap(slice => slice.observations);
     const comparable = rows.filter(row => row.classification_code === "H6" && row.is_original_classification);
     const { imports, supplierYears, movements } = calculateTradeSummary(comparable);
-    const coverage: PublishedPilotDashboard["coverage"] = {};
+    const coverage: RankedMarketSnapshot["coverage"] = {};
     for (const row of comparable) {
       const period = coverage[row.period] ??= { observationCount: 0, notReported: 0, aggregate: 0 };
       period.observationCount++;

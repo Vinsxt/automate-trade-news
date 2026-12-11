@@ -7,7 +7,7 @@ to see monthly history or compare it with another destination.
 
 ## Run the app
 
-1. Install dependencies with `npm ci`.
+1. Use Node.js 22 as in CI. Install dependencies with `npm ci`.
 2. Copy `.env.example` to `.env.local`. Configure the Supabase URL and public
    reader key for the app. Keep `BPS_API_KEY` in the backfill operator
    environment. Keep `SUPABASE_SERVICE_ROLE_KEY` server-side for operator jobs
@@ -38,10 +38,7 @@ a dedicated `GUEST_SESSION_SECRET` in `.env.local` to preserve local sessions
 across restarts. See [guest session operation](docs/regulations/hybrid.md#guest-sessions).
 Keep the development listener off public interfaces, reverse proxies, and
 tunnels. Local research needs no Turnstile setup. Hosted previews keep research
-closed. See the [production deployment sequence](docs/api-security.md#production-deployment)
-for the opt-in production flow.
-See the [public AI usage policy](docs/ai-rate-limits.md) for quotas, provider budgets, and the kill switch.
-See the [API authorization inventory](docs/api-security.md) for backend roles and deployment requirements.
+closed. See the [deployment runbook](docs/api-security.md#production-deployment) for production configuration and the [public AI usage policy](docs/ai-rate-limits.md) for quotas, provider budgets, and the kill switch.
 
 ## Regulatory ingestion
 
