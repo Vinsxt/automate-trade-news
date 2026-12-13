@@ -59,7 +59,7 @@ jadwal baru atau perubahan basis data untuk prototipe.
 
 Proyek [global-trade-intelligence](https://vercel.com/vins6/global-trade-intelligence)
 di tim `vins6` menggunakan Next.js, Node.js 22, `npm ci`, dan `npm run build`.
-Domain bawaan yang dialokasikan adalah `global-trade-intelligence-hazel.vercel.app`.
+Domain Production yang terverifikasi adalah `gti-preview.vercel.app`.
 
 1. Di pengaturan Git, gunakan repositori `Vinsxt/automate-trade-news` dan
    pilih `codex/merchant-public-prototype` sebagai branch Production. Pertahankan
