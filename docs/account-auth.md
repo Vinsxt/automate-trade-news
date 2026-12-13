@@ -55,7 +55,9 @@ select public.grant_account_pro('<auth-user-uuid>'::uuid, '<purchase-uuid>'::uui
 Retries with the same purchase ID are idempotent. Early renewal queues another
 term at expiry and keeps the current term's usage. The daily counter spans plan
 changes, and the Free calendar-month counter includes Pro usage. The USD 5
-benchmark is internal. Checkout and billing are deferred.
+benchmark is internal. Account and Pricing show the verified IDR price for a
+30-day term. The [monthly pricing runbook](subscription-pricing.md) covers
+price updates and fallback behavior. Checkout and billing are deferred.
 
 ## Verification
 

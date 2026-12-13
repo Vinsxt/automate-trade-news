@@ -29,7 +29,8 @@
     "regulations:reindex": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reindex",
     "regulations:reconcile": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reconcile",
     "regulations:hybrid": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts hybrid",
-    "regulations:search": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts search"
+    "regulations:search": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts search",
+    "pricing:update": "node --env-file-if-exists=.env.local --import tsx scripts/update-subscription-price.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
