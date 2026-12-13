@@ -42,6 +42,23 @@ HTTP 429 includes `error.code`, the UTC `error.resetAt`, and `Retry-After`.
 A lease denial gives its expiry as a conservative retry time. A release can
 make space earlier. Missing database access fails closed with HTTP 503.
 
+### Refund recovery
+
+The app retries restoration once before releasing the 90-second admission
+lease. During an outage, monitor the `quota_store_failure` event with category
+`restoration` and confirm that new admissions resume when the store recovers.
+For a confirmed system failure with no usable result, an operator can retry
+`restore_account_ai(pool, lease, account_subject)` only when the original
+lease and account can be verified and the lease is still open. The RPC
+restores the account charge at most once. Read the account snapshot afterward
+to confirm the allowance.
+
+If the request outcome is uncertain, or the lease has expired or been deleted,
+leave the counters intact and use the reset timestamps on the Account page.
+The surviving aggregates cannot identify an individual request or prove that
+its allowance was not already restored. Preserve IP, burst, global and
+provider charges throughout recovery.
+
 ## Deployment and IP
 
 Local loopback requests use one stable local network bucket. Production

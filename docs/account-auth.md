@@ -24,9 +24,8 @@ device uses the same Supabase account ID.
    Keep the AI feature disabled in production during deployment verification.
 5. Apply pending migrations before enabling AI on the matching application version.
    The hosted development project already has account admission migration
-   `20261213080612`. The subscription version requires
-   `20261213082306_subscription_entitlements.sql`. Apply it through the existing
-   migration workflow after review and authorization.
+   `20261213080612` and subscription migration `20261213084604`. Apply only
+   migrations missing from the target project's ledger.
 
 [Supabase Google provider setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) ·
 [Supabase redirect allowlist](https://supabase.com/docs/guides/auth/redirect-urls).
@@ -77,3 +76,20 @@ application. The existing table grants and RLS policy fingerprint matched.
 The hosted SQL test passed inside a rolled-back transaction. It exercised
 the five-per-day ceiling across IP identities, monthly exhaustion, the Jakarta
 reset, denial before lease creation, and restricted browser role access.
+
+
+Hosted development also has the subscription migration under `20261213084604`,
+the ID Supabase assigned when applying the reviewed SQL originally committed
+as `20261213082306`. The repository filename follows the hosted ledger. The
+migration SQL is byte-for-byte identical, and all 30 repository IDs match the
+hosted ledger. Existing data, private Storage, policies, grants, and usage
+records matched the pre-apply snapshots. The first-day backfill added one account
+day row and seven Free provider rows.
+
+Hosted checks exercised both plan limits, Jakarta rollover, renewal, expiry,
+refunds, role restrictions, and provider capacity inside a rolled-back
+transaction. Concurrent HTTP checks rejected all 33 requests for an exhausted
+synthetic account, including requests that waited on its advisory lock.
+The temporary Pro grant used in localhost Chrome and the synthetic quota row
+were removed. The test account's original Free allowance was confirmed in
+Supabase.
