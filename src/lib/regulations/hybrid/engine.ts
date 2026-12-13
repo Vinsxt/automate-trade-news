@@ -1,5 +1,5 @@
 import { catalogProduct, hasProduct, inferProduct } from "../products";
-import { readProductEvidence } from "../documents/product-evidence";
+import { quarantineDocumentCodes, readProductEvidence } from "../documents/product-evidence";
 import { excludesProductionAnnex } from "../documents/registry-recovery";
 import type { RegulationDatabase } from "../database.types";
 import { createRegulationClient } from "../repository";
@@ -43,16 +43,17 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     inferProduct(input.product ?? input.query);
   const product = selectedHs && (!requestedHs || requestedHs.startsWith(selectedHs)) ? catalogProduct(selectedHs) : undefined;
   const lookupHs = requestedHs ?? product?.hsCode;
-  const introQuestion = /^(?:bagaimana (?:cara )?memulai ekspor(?: dari indonesia)?|how (?:do i|to) start exporting(?: from indonesia)?)[?.]*$/.test(query.normalized);
+  const overview = !lookupHs && !input.product ? query.generalExport : null;
   const generalProcedure = !query.commodity && !lookupHs && !query.destination &&
-    (query.procedure === "PEB" || introQuestion || query.invoiceComparison);
-  const customsDocuments = query.intent === "required_documents" || query.invoiceComparison || /\bdokumen pelengkap pabean\b/.test(query.normalized);
+    (query.procedure === "PEB" || overview !== null || query.invoiceComparison);
   const productRequirement = /\b(?:bea keluar|dut(?:y|ies))\b/i.test(input.query) ? "duties"
     : /\b(?:izin|perizinan|persetujuan|permits?|licen[cs]\w+)\b/i.test(input.query) ? "licensing"
       : /\b(?:larangan|dilarang|pembatasan|restriction\w*|prohibited)\b/i.test(input.query) ? "restrictions"
         : /\b(?:pemeriksaan|inspections?|surveyor|karantina|quarantine)\b/i.test(input.query) ? "inspection"
           : /\b(?:sertifikasi|sertifikat|certificat\w*|sni)\b/i.test(input.query) ? "certification"
           : /\b(?:dokumen|documents?)\b/i.test(input.query) ? "documents" : undefined;
+  const customsDocuments = productRequirement === "documents" || query.intent === "required_documents" ||
+    overview === "procedure" || query.invoiceComparison || /\bdokumen pelengkap pabean\b/.test(query.normalized);
   const options = validityOptions.parse({ mode: input.mode ?? (query.historical || input.asOf ? "historical" : "current"),
     asOf: input.asOf ?? query.asOf ?? undefined, freshnessDays: settings.freshnessDays });
   const warnings = ["official_sources_in_corpus_only"];
@@ -85,10 +86,11 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     : [];
   const generalIds = async () => {
     if ((!product && !generalProcedure) || query.law || query.article) return [];
-    const base = read(await db.from("regulation_documents").select("id").eq("regulation_type", "PMK")
-      .eq("regulation_number", "155/PMK.04/2022").eq("regulation_year", 2022).maybeSingle());
+    const licensing = overview === "licensing";
+    const base = read(await db.from("regulation_documents").select("id").eq("regulation_type", licensing ? "Permendag" : "PMK")
+      .eq("regulation_number", licensing ? "23" : "155/PMK.04/2022").eq("regulation_year", licensing ? 2023 : 2022).maybeSingle());
     return base ? read(await db.from("regulation_embedding_queue").select("id")
-      .eq("document_id", base.id).in("article", customsDocuments ? ["2", "3", "5", "12"] : ["2", "3", "4", "5"])
+      .eq("document_id", base.id).in("article", licensing ? ["2"] : customsDocuments ? ["2", "3", "5", "12"] : ["2", "3", "4", "5"])
       .order("sequence_no").limit(12)) ?? [] : [];
   };
   const semantic = options.mode === "current" && settings.semantic;
@@ -172,21 +174,27 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     const exactHs = !!requestedHs && chunk.hs_codes.includes(requestedHs) && !!chunk.hs_verified_on;
     const productEvidence = lookupHs && row?.productCodes.includes(lookupHs) &&
       (!productRequirement || productRequirement === row.requirement ||
-        (productRequirement === "documents" && row.requirement === "certification")) ? row : undefined;
+        (productRequirement === "documents" && (row.requirement === "certification" ||
+          (row.requirement === "inspection" && !!quarantineDocumentCodes(chunk.original_text))))) ? row : undefined;
     const generalEvidence = general.has(chunk.id);
     if (query.invoiceComparison && (!generalEvidence || chunk.article !== "12")) return [];
     if (incompleteHs && !generalEvidence) return [];
     if (lookupHs && !productEvidence && !generalEvidence && (!exactHs || row)) return [];
-    if (!query.law && !query.article && !lookupHs && !(generalEvidence && introQuestion) &&
+    if (!query.law && !query.article && !lookupHs && !(generalEvidence && overview) &&
       !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) return [];
     const title = doc.title.normalize("NFKC").toLowerCase();
     const titleMatch = query.terms.length > 0 && query.terms.length <= 5 && query.terms.every((term) => title.includes(term));
     const restrictionsTitle = query.intent === "export_restrictions" && /\b(?:larangan|dilarang|pembatasan)\b/.test(title);
     const binding = doc.category === "legislation";
+    const declaration = generalEvidence && overview && chunk.article === "2" &&
+      /wajib diberitahukan ke Kantor Pabean dengan menggunakan Pemberitahuan Pabean Ekspor/i.test(
+        (chunk.cleaned_text ?? chunk.original_text).replace(/\s+/g, " "),
+      );
     const score = (fused.get(chunk.id) ?? 0) + (Number(exactLaw) * 1.5 + Number(exactArticle) + Number(exactHs) * 1.5 +
       Number(titleMatch || restrictionsTitle) * 0.5 + Number(evidencedAmendment) * 3.8 +
       Number(generalEvidence && (generalProcedure || customsDocuments)) * 2 +
       Number(generalEvidence && chunk.article === (customsDocuments ? "12" : "2")) * 2 +
+      Number(Boolean(declaration)) * 2.5 +
       Number(validity.usableForCurrentLaw) * 0.5 + Number(binding && !!doc.issuing_authority) * 0.2 -
       Number(version.processing_status === "needs_review") * 0.12) / input.rrfK;
     return [{ id: chunk.id, text: chunk.original_text, title: doc.title, identifier: identifier || null, documentId: doc.id,

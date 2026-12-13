@@ -31,14 +31,18 @@ export const researchInput = searchInput.omit({ topK: true, limit: true, rrfK: t
 
 const stop = new Set("apa apakah saja yang untuk pada dalam dari dan atau dengan bagaimana cara saya the what how are does do i is of from to in an a s please tentang tahun nomor nom no pasal hs code kode export ekspor indonesia indonesian".split(" "));
 const synonyms: Record<string, string[]> = {
-  license: ["perizinan", "izin"], licensing: ["perizinan", "izin"], permit: ["izin", "persetujuan"],
-  requirements: ["persyaratan", "ketentuan"], documents: ["dokumen"], customs: ["kepabeanan", "pabean"],
+  license: ["perizinan", "izin"], licensing: ["perizinan", "izin"], permit: ["izin", "persetujuan"], permits: ["izin", "persetujuan"],
+  requirements: ["persyaratan", "ketentuan"], documents: ["dokumen"], document: ["dokumen"], customs: ["kepabeanan", "pabean"],
   declaration: ["pemberitahuan", "peb"], duty: ["bea", "keluar"], duties: ["bea", "keluar"],
   restrictions: ["pembatasan", "larangan"], timber: ["kayu"], coffee: ["kopi"],
 };
 
 const genericEvidenceWords = new Set(
-  "cara mendapatkan mendapat harus wajib boleh melakukan menyampaikan aturan umum syarat persyaratan ketentuan prosedur proses prosesnya barang eksportir diekspor mengekspor perbedaan diperlukan itu difference between work works need needed required".split(" "),
+  "cara mendapatkan mendapat harus wajib boleh melakukan menyampaikan aturan umum syarat persyaratan ketentuan prosedur proses prosesnya barang eksportir diekspor mengekspor perbedaan diperlukan itu kapan membutuhkannya memerlukannya difference between work works need needed required".split(" "),
+);
+// A customs overview is safe only when the question contains no separate topic to answer.
+const overviewWords = new Set(
+  "for basic basics beginner beginners first get getting started start starting exporting exports paperwork form forms document documents need needed require requires required requirement requirements permit permits license licenses licence licences licensing approval approvals simple steps procedure procedures general which depend depends on my product products semua produk barang membutuhkan perlu memerlukan izin perizinan persetujuan persyaratan ketentuan syarat dokumen berkas dasar awal pemula mulai memulai langkah tahapan prosedur umum mengekspor pengeksporan ekspor tergantung bergantung".split(" "),
 );
 const requiredEvidenceGroups = [
   ["pemberitahuan ekspor barang", "pemberitahuan pabean ekspor", "peb", "export declaration"],
@@ -98,17 +102,26 @@ export function understandQuery(original: string) {
   const foreignImportOnly = importRules && !/\b(?:ekspor|export|exporting)\b/.test(normalized);
   const companyEligibility = /\b(?:perlu|harus|wajib) (?:memiliki|mendirikan) (?:perusahaan|badan usaha)\b.*\bekspor\b/.test(normalized);
   const invoiceComparison = /\bperbedaan invoice dan packing list\b|\b(?:difference|different)\b.*\binvoice\b.*\bpacking list\b/.test(normalized);
+  const licensing = /\b(?:izin|perizinan|licen[cs]\w+|permits?|approvals?)\b/.test(normalized);
+  const documents = /\b(?:dokumen|berkas|paperwork|forms?|documents?)\b/.test(normalized);
   const intent = historical ? "historical_lookup" : /\b(?:perubahan|mengubah|diubah|amended|amendments?|dicabut|repeal)\b/.test(normalized) ? "regulatory_changes"
     : law || article ? "regulation_lookup" : /\b(?:bea keluar|export dut(?:y|ies))\b/.test(normalized) ? "export_duties"
       : /\b(?:larangan|dilarang|pembatasan|restrictions?|prohibited)\b/.test(normalized) ? "export_restrictions"
-        : hsCode || commodity ? "commodity_requirements" : /\b(?:izin|perizinan|licen[cs]\w+|permit)\b/.test(normalized) ? "export_licensing"
-          : /\b(?:dokumen|documents?)\b/.test(normalized) ? "required_documents" : "general_guidance";
+        : hsCode || commodity ? "commodity_requirements" : licensing ? "export_licensing"
+          : documents ? "required_documents" : "general_guidance";
   const words = (normalized.match(/[\p{L}]{2,}/gu) ?? []).filter((word) => !stop.has(word));
+  const productDependent = /\b(?:requirements?|permits?|syarat|persyaratan|izin)\b/.test(normalized) &&
+    /\b(?:depends?|tergantung|bergantung)\b/.test(normalized) && /\b(?:products?|produk|barang)\b/.test(normalized);
+  const generalExport = !law && !article && !hsRaw && !commodity && !destination && !importRules && !/\d/.test(normalized) &&
+    (productDependent || /\b(?:exports?|exporting|ekspor|mengekspor|pengeksporan)\b/.test(normalized)) &&
+    words.every((word) => overviewWords.has(word) || genericEvidenceWords.has(word))
+    ? licensing || productDependent ? "licensing" : documents ? "documents" : "procedure" : null;
   const terms = [...new Set([...words.flatMap((word) => [word, ...(synonyms[word] ?? [])]), ...(procedure ? [procedure.toLowerCase()] : [])])].slice(0, 24);
+  if (generalExport && !terms.includes("ekspor")) terms.unshift("ekspor");
   if (!terms.length && !law && !article && !hsCode && /\b(?:ekspor|export)\b/.test(normalized)) terms.push("ekspor", "export");
   return { normalized, law, article, hsCode, hsRaw, asOf, historical, procedure, commodity, destination, foreignImportOnly,
-    importRules, companyEligibility, invoiceComparison, intent, terms,
+    importRules, companyEligibility, invoiceComparison, generalExport, intent, terms,
     origin: /\b(?:origin:?|from|asal|dari)\s+indonesia\b|\bindonesia's\b/.test(normalized) ? "Indonesia" : null,
-    language: /\b(?:what|how|requirements|documents|licensing|export|from|historical)\b/.test(normalized)
+    language: /\b(?:what|how|where|when|which|requirements|documents|licensing|export|from|historical)\b/.test(normalized)
       ? "en" : /\b(?:apa|bagaimana|ekspor|izin|persyaratan|dokumen|pasal)\b/.test(normalized) ? "id" : "und" };
 }
