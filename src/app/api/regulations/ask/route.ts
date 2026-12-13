@@ -26,6 +26,7 @@ export async function POST(request: NextRequest) {
       const maxQuery = regulationAnswerSetting(process.env.REGULATION_ANSWER_QUERY_CHARS, 360, 20, 480);
       if (!parsed.success || parsed.data.query.length > maxQuery) return failure(400, "invalid_regulation_ask_parameters");
       const result = await researchRegulation(parsed.data, runtime, signal, timings, budget);
+      budget.noUsableResult = !result.answer.citations.length && result.answer.warnings.includes("semantic_search_unavailable");
       return Response.json({ ...result.answer,
         canRetryGeneration: Boolean(result.generationFailure && result.generationFailure !== "budget_unavailable"),
         usage: result.usage, generationFailure: result.generationFailure }, { headers });

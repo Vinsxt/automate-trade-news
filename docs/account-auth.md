@@ -2,7 +2,7 @@
 
 Trade browsing is open without registration. AI research requires a Google
 account verified by Supabase Auth. The existing account page shows the current
-Free allowance and supports sign-out on the current device. Signing in on another
+plan and allowance and supports sign-out on the current device. Signing in on another
 device uses the same Supabase account ID.
 
 ## Configure the existing project
@@ -22,8 +22,11 @@ device uses the same Supabase account ID.
 4. Set `ACCOUNT_AUTH_ORIGIN` to the exact hosted HTTPS app origin without a trailing
    slash. Continue using the project’s existing public Supabase URL and key.
    Keep the AI feature disabled in production during deployment verification.
-5. Apply the account admission migration through the existing migration process
-   before enabling AI routes on this version.
+5. Apply pending migrations before enabling AI on the matching application version.
+   The hosted development project already has account admission migration
+   `20261213080612`. The subscription version requires
+   `20261213082306_subscription_entitlements.sql`. Apply it through the existing
+   migration workflow after review and authorization.
 
 [Supabase Google provider setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) ·
 [Supabase redirect allowlist](https://supabase.com/docs/guides/auth/redirect-urls).
@@ -36,16 +39,24 @@ for the callback. Sign-out revokes the current device’s session. The server
 verifies the Supabase user before reading private account information or admitting
 AI work.
 
-Registered accounts currently receive the Free allowance. The server uses the
-verified Supabase user ID and never reads a plan name or limit from user-editable
-metadata. The same account uses a single subject across devices. There are five
-AI questions per UTC day and fifty per Jakarta calendar month, subject to shared
-capacity. The existing trusted runtime role checks allowance atomically with
-daily limits and concurrency. Browser roles cannot read the quota tables or invoke
-the admission RPC. A production Turnstile proof is bound to the verified account.
-IP limits, the provider budget and the kill switch still apply.
+New accounts start on Free, with 5 AI questions per Jakarta day and 50 per
+Jakarta calendar month. Pro gives 20 per day and 300 per 30-day paid period.
+Expiry falls back to Free automatically. The same verified Supabase user ID
+shares allowance across devices within the environment. Browser roles have
+no direct subscription or quota access. Production still binds Turnstile
+proof to the account and applies IP limits, provider caps, and the kill switch.
 
-Paid entitlement storage and the payment gateway are separate future work.
+An operator can grant Pro in a controlled environment using the service role and
+a stable unique purchase identifier:
+
+```sql
+select public.grant_account_pro('<auth-user-uuid>'::uuid, '<purchase-uuid>'::uuid);
+```
+
+Retries with the same purchase ID are idempotent. Early renewal queues another
+term at expiry and keeps the current term's usage. The daily counter spans plan
+changes, and the Free calendar-month counter includes Pro usage. The USD 5
+benchmark is internal. Checkout and billing are deferred.
 
 ## Verification
 
@@ -54,7 +65,8 @@ logout on one device, and ordinary trade browsing while signed out. Check that a
 signed-out AI request returns `sign_in_required` and no work is admitted. The
 repository's [SQL test](../supabase/tests/account_ai_admission.sql) checks daily and
 monthly caps, lease behavior, and database role grants without modifying fixtures
-outside its transaction.
+outside its transaction. The [subscription SQL test](../supabase/tests/subscription_entitlements.sql)
+exercises plan transitions, Jakarta boundaries, refunds, and tier capacity.
 
 ### Hosted development verification
 

@@ -5,13 +5,14 @@ import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { guestSessionCookie, verifyGuestSession } from "../auth/guest-session";
-import { accountRequest, freeResearch } from "../auth/account";
+import { accountRequest } from "../auth/account";
 import { localDevelopmentAccess } from "../local-development";
 import { createPublicAiClient } from "../supabase/public-ai";
 import { allowsAiOrigin } from "../api/request";
 import { turnstileConfiguration } from "../auth/turnstile";
 import { configuredProviderLimits, type providerLimits, requestLimits, setting } from "./limits-config";
 import { securityEvent } from "./security-events";
+import { accountQuotaSchema } from "./account-quota";
 
 let killSwitchLogged = false;
 function enabledSetting() {
@@ -48,10 +49,6 @@ export function networkAddress(value: string | null) {
   const end = right ? right.split(":") : [];
   const groups = right === undefined ? start : [...start, ...Array<string>(8 - start.length - end.length).fill("0"), ...end];
   return groups.slice(0, 4).join(":") + "::/64";
-}
-
-export function dailyResearchLimit(pool: "local" | "production") {
-  return Math.min(freeResearch.daily, setting(pool === "local" ? "local_guest_day" : "guest_day", freeResearch.daily));
 }
 
 export function publicRequestContext(request: Request, subject: string | null) {
@@ -96,9 +93,8 @@ export function productionGuestContext(request: NextRequest, subject: string | n
     ip: createHmac("sha256", Buffer.from(secret, "hex")).update(ip).digest("hex") };
 }
 
-export const researchQuotaSchema = z.object({ remaining: z.number().int().nonnegative(), resetAt: z.iso.datetime({ offset: true }) });
 export const decisionSchema = z.object({
-  reason: z.string().nullable(), reset_at: z.iso.datetime({ offset: true }).nullable(), quota: researchQuotaSchema.optional(),
+  reason: z.string().nullable(), reset_at: z.iso.datetime({ offset: true }).nullable(), quota: accountQuotaSchema.optional(),
 });
 
 class RateLimit extends Error {
@@ -117,7 +113,7 @@ function denied(code: string, status: number, reset?: string | null) {
   }, { status, headers });
 }
 
-const rejectionCode = z.enum(["guest_day", "account_month", "ip_hour", "guest_minute", "global_day", "global_concurrency", "guest_concurrency", "provider_capacity"]);
+const rejectionCode = z.enum(["guest_day", "account_month", "account_period", "ip_hour", "guest_minute", "global_day", "global_concurrency", "guest_concurrency", "provider_capacity"]);
 function logRejection(reason: string, pool: "local" | "production") {
   const category = rejectionCode.safeParse(reason).data;
   securityEvent(category?.endsWith("_concurrency") ? "concurrency_rejected"
@@ -138,7 +134,10 @@ export async function recordProviderFailure(db: Db, pool: "local" | "production"
 
 export class PublicProviderBudget {
   blocked?: Error;
-  constructor(readonly db: Db, readonly signal: AbortSignal, readonly pool: "local" | "production", private timings?: Timings) {}
+  noUsableResult = false;
+
+  constructor(readonly db: Db, readonly signal: AbortSignal, readonly pool: "local" | "production",
+    private readonly tier: "free" | "pro" = "free", private timings?: Timings) {}
 
   async reserve(estimated: Meter, optionalCapacity = false): Promise<Reserve> {
     if (this.blocked) throw this.blocked;
@@ -146,7 +145,10 @@ export class PublicProviderBudget {
     try {
       this.signal.throwIfAborted();
       const limits = configuredProviderLimits();
-      const result = await this.db.rpc("reserve_public_ai_provider", { p_amounts: estimated, p_limits: limits }).abortSignal(AbortSignal.any([this.signal, AbortSignal.timeout(3_000)]));
+      const percent = setting(`${this.tier}_provider_percent`, this.tier === "free" ? 70 : 100);
+      const result = await this.db.rpc("reserve_account_ai_provider", {
+        p_amounts: estimated, p_limits: limits, p_tier: this.tier, p_percent: percent,
+      }).abortSignal(AbortSignal.any([this.signal, AbortSignal.timeout(3_000)]));
       if (result.error) throw new Error("public_ai_meter_unavailable");
       const decision = decisionSchema.parse(result.data);
       if (decision.reason) throw new RateLimit(decision.reason, decision.reset_at);
@@ -169,8 +171,8 @@ export class PublicProviderBudget {
   async record(reservation: Reserve, actual: Meter) {
     const started = performance.now();
     try {
-      const result = await this.db.rpc("record_public_ai_provider", {
-        p_reset: reservation.reset, p_reserved: reservation.estimated, p_actual: actual,
+      const result = await this.db.rpc("record_account_ai_provider", {
+        p_reset: reservation.reset, p_reserved: reservation.estimated, p_actual: actual, p_tier: this.tier,
       }).abortSignal(AbortSignal.timeout(2_000));
       if (result.error) throw new Error("public_ai_meter_unavailable");
       securityEvent("provider_usage", { pool: this.pool, category: "reported", usage: actual });
@@ -209,44 +211,72 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
       } catch { securityEvent("quota_store_failure", { pool: context.pool, category: "release" }); }
       recordDuration(timings, "lease_release", releasing);
     };
+    const restore = async () => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const refund = await db.rpc("restore_account_ai", {
+            p_pool: context.pool, p_lease: lease, p_guest: context.subject,
+          }).abortSignal(AbortSignal.timeout(1_000));
+          if (refund.error) throw new Error("account_restoration_unavailable");
+          return refund.data === null ? null : accountQuotaSchema.parse(refund.data);
+        } catch {
+          if (attempt === 1) securityEvent("quota_store_failure", { pool: context.pool, category: "restoration" });
+        }
+      }
+      return null;
+    };
     let decision: z.infer<typeof decisionSchema>;
     try {
       const admitting = performance.now();
       const result = await db.rpc("admit_account_ai", {
         p_pool: context.pool, p_lease: lease, p_guest: context.subject, p_ip: context.ip, ...limits,
-        p_guest_day: dailyResearchLimit(context.pool),
+        p_guest_day: 5, // Retains the installed admission RPC signature.
       }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(3_000)]));
       recordDuration(timings, "admission", admitting);
       if (result.error) throw new Error("public_ai_admission_unavailable");
       decision = decisionSchema.parse(result.data);
     } catch (error) {
+      await restore();
       await release();
       throw error;
     }
     let response: Response;
+    let restored = false;
     if (decision.reason) {
       logRejection(decision.reason, context.pool);
       response = denied(decision.reason, 429, decision.reset_at);
     } else {
-      securityEvent("research_admitted", { pool: context.pool });
-      const budget = new PublicProviderBudget(db, signal, context.pool, timings);
       try {
-        signal.throwIfAborted();
-        response = await run(budget);
-        if (budget.blocked) throw budget.blocked;
-      } catch (error) {
-        const failure = budget.blocked ?? error;
-        if (failure instanceof RateLimit) logRejection(failure.reason, context.pool);
-        else if (budget.blocked && !signal.aborted) securityEvent("quota_store_failure", { pool: context.pool, category: "provider_meter" });
-        response = failure instanceof RateLimit ? denied(failure.reason, 429, failure.reset) : denied("public_ai_unavailable", 503);
+        if (!decision.quota) throw new Error("account_quota_unavailable");
+        securityEvent("research_admitted", { pool: context.pool });
+        const budget = new PublicProviderBudget(db, signal, context.pool, decision.quota.plan, timings);
+        try {
+          signal.throwIfAborted();
+          response = await run(budget);
+          if (budget.blocked) throw budget.blocked;
+        } catch (error) {
+          const failure = budget.blocked ?? error;
+          if (failure instanceof RateLimit) logRejection(failure.reason, context.pool);
+          else if (budget.blocked && !signal.aborted) securityEvent("quota_store_failure", { pool: context.pool, category: "provider_meter" });
+          response = failure instanceof RateLimit ? denied(failure.reason, 429, failure.reset) : denied("public_ai_unavailable", 503);
+        }
+        // Restore account allowance only. IP, global and actual provider charges still apply.
+        if (response.status >= 500 || response.status === 429 || budget.noUsableResult) {
+          const quota = await restore();
+          if (quota) {
+            decision.quota = quota;
+            restored = true;
+          }
+        }
       } finally {
         await release();
       }
     }
     if (decision.quota) {
-      response.headers.set("X-Research-Remaining", String(decision.quota.remaining));
-      response.headers.set("X-Research-Reset", decision.quota.resetAt);
+      response.headers.set("X-Research-Remaining", String(decision.quota.daily.remaining));
+      response.headers.set("X-Research-Reset", decision.quota.daily.resetAt);
     }
+    if (restored) response.headers.set("X-Research-Restored", "true");
     if (timings) {
       recordDuration(timings, "gate_total", started);
       response.headers.set("Server-Timing", Object.entries(timings)

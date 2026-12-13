@@ -12,3 +12,11 @@ export function accountCookie(production = false, token = "fixture-access") {
   };
   return `${production ? "__Host-" : ""}trade-account=base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`;
 }
+
+export function freeAccountQuota(resetAt: string, used = 0) {
+  return {
+    plan: "free", expiresAt: null,
+    daily: { used, limit: 5, remaining: 5 - used, resetAt },
+    period: { used, limit: 50, remaining: 50 - used, resetAt },
+  };
+}

@@ -9,19 +9,23 @@ statistics and local-only export-plan calculations stay available.
 ## Admission
 
 Published trade browsing is anonymous. AI use requires a verified Google account.
-Free accounts can use up to five requests per UTC day and fifty per calendar month
-in Asia/Jakarta. The monthly counter and existing daily admission share one database
-lock and commit together. The same account ID is used across devices in either environment.
-Configure stricter daily limits with the server-only settings below. Values are positive
-integers. The UTC quota windows start at midnight, the top of the hour, and
-the top of the minute. The same limits apply to cached responses and follow-up
-or retry requests. Once admitted, a request takes one expiring lease for both
-its account and its deployment pool. A 90-second lease covers the route deadlines
-and expires after a process or connection failure.
+Free allows 5 questions per Jakarta day and 50 per Jakarta calendar month.
+Pro allows 20 per Jakarta day and 300 per 30-day paid term. Supabase checks both
+limits in the same admission transaction. The same account ID and counters apply
+across devices in a deployment pool. Local and production allowances use separate
+pools. Their provider budget is shared.
+
+Each admitted action counts once, including usable cached answers and usable
+fallbacks. A system failure with no usable result can restore the account
+allowance once on the original lease. IP, global and burst counters stay charged,
+as does provider usage. An unavailable quota store or expired lease can prevent
+restoration. Leases expire after 90 seconds. UTC still governs provider, IP,
+burst and deployment-wide limits. The migration carries the overlapping UTC
+counters into the first Jakarta day conservatively because historic counters
+cannot be split by hour.
 
 | Production setting | Production | Loopback setting | Loopback |
 | --- | ---: | --- | ---: |
-| `PUBLIC_AI_GUEST_DAY` | 5 | `PUBLIC_AI_LOCAL_GUEST_DAY` | 5 |
 | `PUBLIC_AI_IP_HOUR` | 20 | `PUBLIC_AI_LOCAL_IP_HOUR` | 200 |
 | `PUBLIC_AI_GUEST_MINUTE` | 2 | `PUBLIC_AI_LOCAL_GUEST_MINUTE` | 10 |
 | `PUBLIC_AI_GUEST_ACTIVE` | 1 | `PUBLIC_AI_LOCAL_GUEST_ACTIVE` | 3 |
@@ -62,7 +66,11 @@ Use the environment kill switch to stop public provider activity without disabli
 The public provider ledger is shared by localhost and production on the same
 Supabase project. It starts a fresh UTC day and retains seven previous days
 for late usage records. These are application safety caps. Keep the existing
-provider-level quota and billing limits in place.
+provider-level quota and billing limits in place. The database enforces
+`PUBLIC_AI_FREE_PROVIDER_PERCENT` (default 70%, maximum 99%) and
+`PUBLIC_AI_PRO_PROVIDER_PERCENT` (default 100%) as additional ceilings
+on each shared cap. Pro can draw from remaining shared capacity. Existing
+shared usage at migration time counts toward the Free ceiling for that day.
 
 | Setting | Daily default |
 | --- | ---: |

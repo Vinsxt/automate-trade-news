@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { localDevelopmentAccess } from "../local-development";
 
-export const freeResearch = { daily: 5, monthly: 50 } as const;
+export const accountSubject = (id: string) => id.replaceAll("-", "").toLowerCase();
 const userId = z.uuid();
 const cookieName = () => process.env.NODE_ENV === "production" ? "__Host-trade-account" : "trade-account";
 const hasSession = (cookies: { name: string }[]) => cookies.some(({ name }) =>
@@ -67,7 +67,7 @@ export function accountRequest(request: Request) {
     async subject() {
       if (!accountOrigin(request)) return null;
       const user = await verifiedAccount(incoming.cookies.getAll(), setAll);
-      return user?.id.replaceAll("-", "").toLowerCase() ?? null;
+      return user ? accountSubject(user.id) : null;
     },
     respond(response: Response) {
       if (!writes.length) return response;
