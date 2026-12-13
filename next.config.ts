@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import { merchantPrototype } from "./src/lib/merchant-prototype";
 
 export default function nextConfig(phase: string): NextConfig {
   const dev = phase === PHASE_DEVELOPMENT_SERVER;
@@ -7,7 +8,7 @@ export default function nextConfig(phase: string): NextConfig {
   // Next's prerendered App Router shells need its inline bootstrap and Flight data.
   const policy = [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ` ${challengeOrigin}`}`,
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : merchantPrototype ? "" : ` ${challengeOrigin}`}`,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
@@ -16,7 +17,7 @@ export default function nextConfig(phase: string): NextConfig {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
-    ...(!dev ? [`frame-src ${challengeOrigin}`] : []),
+    ...(!dev && !merchantPrototype ? [`frame-src ${challengeOrigin}`] : []),
     "frame-ancestors 'none'",
   ].join("; ");
 
@@ -24,7 +25,7 @@ export default function nextConfig(phase: string): NextConfig {
     cacheComponents: true,
     partialPrefetching: true,
     poweredByHeader: false,
-    outputFileTracingIncludes: {
+    outputFileTracingIncludes: merchantPrototype ? {} : {
       "/api/regulations/ask": ["./.deploy/e5-tokenizer.json"],
       "/api/regulations/search": ["./.deploy/e5-tokenizer.json"],
     },

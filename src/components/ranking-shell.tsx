@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BPS_URL } from "@/lib/bps/exports";
+import { merchantPrototype } from "@/lib/merchant-prototype";
 import { TradeHeader } from "./trade-header";
 
 export function RankingShell({ children, beginner = false }: { children: ReactNode; beginner?: boolean }) {
@@ -9,10 +10,10 @@ export function RankingShell({ children, beginner = false }: { children: ReactNo
       <TradeHeader />
       <main id="main-content" tabIndex={-1} className={`mx-auto w-full flex-1 space-y-6 px-4 py-7 sm:px-8 sm:py-10 ${beginner ? "max-w-5xl" : "max-w-6xl"}`}>
       {children}
-      <footer className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line pt-3 text-sm text-muted">
+      {!merchantPrototype && <footer className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line pt-3 text-sm text-muted">
         <Link className="inline-flex min-h-11 items-center underline" href="/methodology">Methodology</Link>
         <p>Data source: <a className="underline" href={BPS_URL}>BPS Statistics Indonesia</a>.</p>
-      </footer>
+      </footer>}
       </main>
     </div>
   );
