@@ -80,7 +80,7 @@ browsing available.
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Production managed widget registered for the exact Vercel hostname. The site key is returned publicly. The secret stays server-side. |
 | `PROTOTYPE_RAG_SUPABASE_JWT` | Issue a new expiring project-signed JWT for `prototype_regulation_runtime` after applying the migration. The role can operate trial, verification, and shared provider counters, with no access to account quota RPCs, account records, or corpus. |
 | `REGULATION_SEARCH_SUPABASE_JWT` | Reuse a valid expiring token for the same project's read-only `regulation_search` role. |
-| `REGULATION_PRODUCTION_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_PLAN=starter` | Reuse the server-scoped production key and the existing index after verifying permissions and available units. No namespace environment override is required. |
+| `REGULATION_PRODUCTION_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_PLAN=starter` | Server-only runtime key and existing index. Starter supports project-wide `All` keys only. The application enforces the production namespace and Supabase publication filter. Leave the key unset until the credential boundary is accepted for the intended test or release. |
 | `REGULATION_E5_TOKENIZER=.deploy/e5-tokenizer.json` | Place the pinned, checksum-verified asset in the build workspace before deployment. The Git branch ignores this local artifact. See [tokenizer setup](extraction.md#setup). |
 | `GEMINI_API_KEY`, `REGULATION_ANSWERS_ENABLED=true` | Use a server-side key from the approved Google project. Leave `TRADE_EXPLANATION_MODEL` unset or pin `gemini-3.5-flash-lite`. Existing `PUBLIC_AI_GEMINI_*`, `PUBLIC_AI_EMBEDDING_*` and `PUBLIC_AI_PINECONE_*` caps may be lowered. |
 
@@ -105,3 +105,110 @@ browsing available.
 4. Obtain explicit publication authorization. Keep Vercel's automatic Git
    deployment guard in place. Until the prerequisites are met, keep both trial
    flags false.
+
+## Hosted rollout readiness, 13 December 2026
+
+The hosted `automate-trade-news` project has all 31 preceding repository
+migrations. The only pending migration is `20261213114844`. It adds one ledger,
+an invoker role and three trial RPCs. It preserves existing entitlements,
+account quotas, corpus data and private Storage. The new role can update trial
+and verification counters and shared provider totals through the scoped RLS
+policy. It cannot access account allowance RPCs or regulatory content. Compare
+the ledger and effective grants again after the approved migration.
+
+- **Gemini budget approved.** AI Studio shows the intended `automate-trade-news`
+  project on Free tier. The Flash-Lite limits shown were 15 RPM, 250,000 input
+  TPM and 500 RPD. The 28-day chart shows historical peaks. Confirm the key's
+  project and the current-day provider usage before the smoke test. The approved
+  USD 0.8844 reservation ceiling requires neither a purchase nor a billing
+  change. The separate shared application ledger already reached 10/10 calls
+  for its UTC day, which resets at 07:00 Jakarta on 14 December 2026. Do not
+  reset that ledger. Trial consumption remains zero.
+  [AI Studio rate limits](https://aistudio.google.com/rate-limit) ·
+  [Shared application limits](../ai-rate-limits.md#provider-budgets)
+- **Publication pending.** PMK 155/PMK.04/2022 is the sole initial candidate.
+  The reviewed body has 77 chunks covering customs declarations and supporting
+  documents. The withheld form pages remain excluded. After approval, run the
+  read-only preflight and confirm current applicability and the actual index
+  metadata. A clean copy uses up to three batches at the current batch size of
+  32 and consumes no embedding tokens. Publication uses Pinecone reads for
+  verification and writes for the vector payload. Confirm the console's current
+  Starter headroom before the copy. The application ledger does not measure
+  account-wide Pinecone usage or billing.
+  [Official regulation](https://jdih.kemenkeu.go.id/dok/155-pmk-04-2022/files) ·
+  [Pinecone metering](https://docs.pinecone.io/guides/cost/understand-cost)
+- **Pinecone credential scope.** Starter supports project-wide `All` keys only.
+  A separate revocable key still grants access to the shared index and both
+  namespaces if disclosed. The application and Supabase publication checks
+  enforce evidence isolation for requests through GTI. Do not treat the
+  application filter as a read-only Pinecone credential. Keep the runtime key
+  unset pending the release decision. The Pinecone console required sign-in,
+  so remaining provider-wide usage was unverified.
+  [Pinecone API key permissions](https://docs.pinecone.io/admin/projects/manage-api-keys#create-an-api-key)
+- **Production remains closed.** Vercel has zero deployments, only the two public
+  Supabase variables, and automatic Git deployments disabled. A local
+  `vercel build --prod --standalone` using project settings only physically
+  bundled the checksum-verified tokenizer in `api/regulations/ask.func`.
+  The asset was absent from public static output. Keep secret and signing
+  material out of every build artifact. Obtain the two
+  expiring scoped JWTs from the existing authorized project signer after the
+  migration. A 24-hour lifetime is sufficient for the controlled test. Confirm
+  both role claims and expiries. Remove the short-lived test tokens from Vercel
+  after the test. Keep any signing key outside Vercel. The exact variables are
+  listed above.
+- **Controlled ingress.** Prepare a managed Free Turnstile widget for exactly
+  `gti-preview.vercel.app` and verify `guest_session` at Siteverify. For a
+  separately authorized hosted smoke test, confirm that Vercel Authentication
+  protects **All Deployments** for this project, including the production alias,
+  before deploying. Verify anonymous access is rejected with the kill switch
+  closed before enabling provider calls for the authorized tester. Vercel now
+  offers this scope on Hobby. This protection does not establish commercial
+  hosting eligibility. Leave the existing settings in place until release
+  authorization is given.
+  [Vercel production protection](https://vercel.com/changelog/protect-production-deployments-for-free-on-every-plan) ·
+  [Turnstile hostname management](https://developers.cloudflare.com/turnstile/additional-configuration/hostname-management/)
+
+For the protected smoke test, record the shared and cumulative counters before
+the first request. Use three narrow PMK 155 questions covering the PEB filing
+requirement, supporting documents, and whether a named exception applies. Use
+at most three additional requests for insufficient evidence, clarification and
+a partial result. Stop at six admitted live requests, sooner if the provider
+or shared budget runs short. Check the remaining balance after every request.
+Use the existing PostgreSQL and mocked-provider fixtures for quota exhaustion,
+provider outage, parallel requests and duplicate settlement. Compare reserved
+and observed usage after the smoke test, leave the counters intact, and set
+`PUBLIC_AI_ENABLED=false` before considering public access.
+
+## Proposed Indonesian policy wording for owner review
+
+**Syarat dan Ketentuan**
+
+> Uji coba mencakup sebagian peraturan ekspor Indonesia yang telah ditinjau.
+> Hasil dapat tidak lengkap dan bukan nasihat hukum. Periksa sumber resmi dan
+> konfirmasikan ketentuan yang berlaku untuk pengiriman Anda. Selama uji coba,
+> tersedia hingga tiga kredit jawaban per sesi tamu dan jaringan. Pengguna pada
+> jaringan yang sama dapat berbagi batas tersebut. Kredit berkurang hanya untuk
+> jawaban yang cukup lengkap dan didukung sumber. Permintaan klarifikasi dan
+> jawaban yang gagal atau tidak lengkap tetap tunduk pada batas percobaan dan
+> kapasitas layanan.
+
+**Kebijakan Privasi**
+
+> Cloudflare Turnstile memverifikasi penggunaan oleh manusia. Kami menggunakan
+> cookie sesi tamu dan hash alamat jaringan dengan kunci rahasia untuk menegakkan
+> batas pemakaian. Catatan kuota menyimpan pengenal tersebut dan hasil
+> permintaan selama uji coba dan rekonsiliasi. Pertanyaan dan kutipan peraturan
+> dapat dikirim ke Google Gemini. Teks penelusuran dapat dikirim ke Pinecone.
+> Google dapat menggunakan masukan dan keluaran pada layanan Gemini gratis
+> untuk meningkatkan produknya, termasuk melalui peninjauan manusia. Jangan
+> masukkan data pribadi, informasi sensitif, atau informasi usaha rahasia.
+
+[Ketentuan Gemini API](https://ai.google.dev/gemini-api/terms)
+
+## Follow-up for registered Free and Pro plans
+
+Before commercial launch, extend outcome-based accounting to registered
+research. Reserve account credits atomically and settle only sufficiently
+complete, grounded answers. Restore credits for incomplete or failed results
+while keeping rate-limit attempts and actual provider usage. Cover retries,
+disconnects and ambiguous settlement before releasing the change.
