@@ -1,5 +1,7 @@
 // This release branch exposes only the merchant prototype. The full product stays on its feature branches.
 export const merchantPrototype = true;
+export const merchantTrialEnabled = () => merchantPrototype && process.env.PROTOTYPE_RAG_ENABLED === "true" &&
+  process.env.VERCEL_ENV !== "preview";
 export const prototypeLabel = "Prototipe Publik";
 export const prototypeNotice = "Global Trade Intelligence saat ini tersedia sebagai prototipe publik. Fitur riset AI, akun pengguna, dan layanan berlangganan masih dalam tahap pengembangan.";
 export const supportEmail = "customersupportgti@gmail.com";

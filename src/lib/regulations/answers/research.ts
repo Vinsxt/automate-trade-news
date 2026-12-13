@@ -66,8 +66,8 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
   };
   const fallback = render();
   timings.context = performance.now() - started;
-  if (!evidence.length || fallback.evidenceStatus === "conflicting" || !geminiEnabled) {
-    return { answer: fallback };
+  if (!evidence.length || clarify || fallback.evidenceStatus === "conflicting" || !geminiEnabled) {
+    return { answer: fallback, clarification: Boolean(clarify) };
   }
 
   let deadline: AbortSignal | undefined;
@@ -101,7 +101,7 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     let generationFailure: string | undefined;
     const validation = performance.now();
     try {
-      chosen = validateSelection(result.text, evidence, search.query, true);
+      chosen = validateSelection(result.text, evidence, search.query, !budget.trial);
     } catch (error) {
       generationFailure = error instanceof ZodError || error instanceof SyntaxError ? "invalid_model_output" : "invalid_grounding";
     }

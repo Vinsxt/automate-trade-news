@@ -11,7 +11,7 @@ import { PRODUCT_GROUPS } from "@/lib/trade/beginner-catalog";
 import { PRODUCTS } from "@/lib/trade/cohort";
 import { BPS_URL, formatBpsMonth } from "@/lib/bps/exports";
 import { readBpsRelease } from "@/lib/bps/reader";
-import { merchantPrototype, prototypeNotice } from "@/lib/merchant-prototype";
+import { merchantPrototype, merchantTrialEnabled, prototypeNotice } from "@/lib/merchant-prototype";
 
 const productLabels: Record<string, string> = {
   "090111": "Green coffee",
@@ -74,7 +74,7 @@ async function LatestTradeMonth() {
 
 export default function Home() {
   return <div className="landing-page relative isolate min-h-screen w-full">
-    <TradeHeader />
+    <TradeHeader trial={merchantTrialEnabled()} />
     <main id="main-content" tabIndex={-1} className="relative">
       <Hero>
         <div className="landing-intro">

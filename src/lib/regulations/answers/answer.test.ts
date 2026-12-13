@@ -114,3 +114,28 @@ test("compound answers keep customs paperwork and conditional licensing distinct
   assert.ok(result.sections.some((section) => section.content?.includes("for certain goods")));
   assert.ok(result.missingInformation.some((gap) => gap.includes("duties")));
 });
+
+test("trial credit requires a specific grounded answer to the example paperwork question", async () => {
+  const { researchTrialOutcome } = await import("./trial-outcome");
+  const query = "Dokumen apa saja yang diperlukan untuk ekspor?";
+  const search = { ...base, query, evidence: [{
+    ...base.evidence[0], article: "12", identifier: "PMK 155/PMK.04/2022 Tahun 2022", applicability: "general_export" as const,
+    text: "kelengkapan pengisian data Pemberitahuan Pabean Ekspor dan dokumen pelengkap pabean. invoice; packing list; bill of lading/airway bill; dokumen pelengkap lainnya",
+  }] };
+  const evidence = buildEvidence(search, 5500, 6);
+  const chosen = validateSelection(JSON.stringify({ sections: [{
+    kind: "documents", evidenceIds: ["S1"], takeaway: evidence[0].takeaway,
+  }] }), evidence, query);
+  const answer = { ...answerFromEvidence(search, evidence, chosen, "gemini"), interpretation: "deterministic" as const };
+  assert.equal(researchTrialOutcome({ answer }), "supported");
+  assert.equal(researchTrialOutcome({ answer, clarification: true }), "clarification");
+  assert.equal(researchTrialOutcome({ answer, generationFailure: "invalid_grounding" }), "invalid_grounding");
+  assert.equal(researchTrialOutcome({ answer, generationFailure: "provider_timeout" }), "provider_failure");
+  assert.equal(researchTrialOutcome({ answer: { ...answer, warnings: ["semantic_search_unavailable"] } }), "provider_failure");
+  assert.equal(researchTrialOutcome({ answer: { ...answer, evidenceStatus: "conflicting" } }), "conflicting");
+  assert.equal(researchTrialOutcome({ answer: { ...answer, evidenceStatus: "insufficient" } }), "missing_evidence");
+  assert.equal(researchTrialOutcome({ answer: { ...answer, missingInformation: ["essential evidence"] } }), "incomplete");
+  assert.equal(researchTrialOutcome({ answer: { ...answer, sections: [{ ...answer.sections[0], evidenceIds: ["S99"] }] } }), "incomplete");
+  assert.equal(researchTrialOutcome({ answer: { ...answer, query: query + " Apakah ada izin?" } }), "incomplete");
+  assert.equal(researchTrialOutcome({ answer: { ...answer, citations: [{ ...evidence[0], current: false }] } }), "incomplete");
+});

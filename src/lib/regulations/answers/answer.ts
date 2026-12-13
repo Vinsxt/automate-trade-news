@@ -86,6 +86,9 @@ const genericTakeaway = (language: "en" | "id") => language === "en"
   ? "Check the official excerpt and its conditions for your shipment."
   : "Periksa kutipan resmi dan ketentuannya untuk pengiriman Anda.";
 
+export const hasConcreteTakeaway = (value: string) =>
+  value !== genericTakeaway("id") && value !== genericTakeaway("en");
+
 function evidenceItem(row: Search["evidence"][number], id: string, language: "en" | "id") {
   return { id, title: row.title, identifier: row.identifier, category: row.category,
     authority: row.issuingAuthority, binding: row.binding, article: row.article, paragraph: row.paragraph, annex: row.annex,

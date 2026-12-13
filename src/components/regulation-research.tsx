@@ -46,7 +46,7 @@ type Product = { hsCode: string; name: string };
 
 type Question = { query: string; productHs?: string; previous?: Previous };
 type DailyQuota = { remaining: number; resetAt: string };
-type SessionStatus = { state: "ready"; quota: DailyQuota } | { state: "verification_required"; siteKey: string } | { state: "unavailable" | "sign_in_required" };
+type SessionStatus = { state: "ready"; quota?: DailyQuota; trialRemaining?: number } | { state: "verification_required"; siteKey: string } | { state: "unavailable" | "sign_in_required" };
 const quotaStillApplies = (retryAt: number) => Date.now() < retryAt;
 const readSession = (signal: AbortSignal): Promise<SessionStatus> =>
   fetch("/api/guest/session", { signal }).then((response) => response.json());
@@ -54,7 +54,7 @@ const post = (body: object, signal: AbortSignal): RequestInit => ({
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
 });
 
-export function RegulationResearch({ product, products }: { product?: Product; products: Product[] }) {
+export function RegulationResearch({ product, products, trial = false }: { product?: Product; products: Product[]; trial?: boolean }) {
   const [result, setResult] = useState<Answer>();
   const previous = useRef<Previous | undefined>(undefined);
   const lastQuestion = useRef<Question | undefined>(undefined);
@@ -65,14 +65,15 @@ export function RegulationResearch({ product, products }: { product?: Product; p
   const quota = useRef<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
   const [signInRequired, setSignInRequired] = useState(false);
   const [dailyQuota, setDailyQuota] = useState<DailyQuota>();
-  const [challenge, setChallenge] = useState<{ siteKey: string; question: Question }>();
+  const [trialRemaining, setTrialRemaining] = useState<number>();
+  const [challenge, setChallenge] = useState<{ siteKey: string; question: Question; requestId: string }>();
   const startingStatus = useRef<AbortController | null>(null);
   useEffect(() => {
     const initial = new AbortController();
     startingStatus.current = initial;
     void readSession(initial.signal).then((data) => {
       if (initial.signal.aborted) return;
-      if (data.state === "ready") setDailyQuota(data.quota);
+      if (data.state === "ready") { setDailyQuota(data.quota); setTrialRemaining(data.trialRemaining); }
       if (data.state === "sign_in_required") setSignInRequired(true);
     }).catch(() => {});
     return () => { initial.abort(); controller.current?.abort(); };
@@ -90,15 +91,26 @@ export function RegulationResearch({ product, products }: { product?: Product; p
     await submit({ query, ...(productHs && { productHs }), previous: previous.current });
   }
 
-  async function submit(question: Question, canVerify = true) {
+  async function submit(question: Question, canVerify = true, requestId = crypto.randomUUID()) {
     const pending = new AbortController();
     controller.current = pending;
     setLoading(true);
     setResult(undefined);
     setError("");
+    if (trial) setTrialRemaining(undefined);
     try {
       const answer = await withMinimumLoading(async () => {
-        const response = await fetch("/api/regulations/ask", post(question, pending.signal));
+        const response = await fetch("/api/regulations/ask", {
+          ...post(question, pending.signal), headers: { "Content-Type": "application/json", "X-Research-Request-Id": requestId },
+        });
+        const credits = response.headers.get("X-Trial-Remaining");
+        if (credits !== null) setTrialRemaining(Number(credits));
+        if (trial && response.status === 429 && !response.headers.has("Retry-After")) {
+          const body = await response.json();
+          throw new Error(body.error?.code === "trial_credits_exhausted"
+            ? "Kredit uji coba untuk sesi atau jaringan Anda sudah habis."
+            : "Kapasitas uji coba sudah habis.");
+        }
         const remaining = response.headers.get("X-Research-Remaining");
         const resetAt = response.headers.get("X-Research-Reset");
         if (remaining !== null && resetAt) setDailyQuota({ remaining: Number(remaining), resetAt });
@@ -113,13 +125,13 @@ export function RegulationResearch({ product, products }: { product?: Product; p
           if (session.state === "verification_required") return { siteKey: session.siteKey };
           if (session.state === "ready") return { siteKey: null };
         }
-        if (!response.ok) throw new Error("Regulation search is temporarily unavailable. Try again.");
+        if (!response.ok) throw new Error(trial ? "Riset regulasi sementara tidak tersedia. Coba lagi nanti." : "Regulation search is temporarily unavailable. Try again.");
         return await response.json() as Answer;
       }, 2800, pending.signal);
       if ("siteKey" in answer) {
-        if (answer.siteKey) setChallenge({ siteKey: answer.siteKey, question });
+        if (answer.siteKey) setChallenge({ siteKey: answer.siteKey, question, requestId });
         else {
-          await submit(question, false);
+          await submit(question, false, requestId);
         }
       } else {
         if (answer.researchContext) previous.current = answer.researchContext;
@@ -157,8 +169,9 @@ export function RegulationResearch({ product, products }: { product?: Product; p
       if (data.state !== "ready") return "Human verification is temporarily unavailable. Try again.";
       pending.signal.throwIfAborted();
       setDailyQuota(data.quota);
+      setTrialRemaining(data.trialRemaining);
       setChallenge(undefined);
-      await submit(challenge.question, false);
+      await submit(challenge.question, false, challenge.requestId);
     } finally {
       if (controller.current === pending) controller.current = null;
     }
@@ -171,24 +184,26 @@ export function RegulationResearch({ product, products }: { product?: Product; p
     <search>
       <form ref={form} className="surface space-y-4 p-4 sm:p-6" action="/api/regulations/ask" method="post" onSubmit={ask}>
         <div className="space-y-2">
-          <label htmlFor="regulation-product-select" className="block font-semibold">Product (optional)</label>
+          <label htmlFor="regulation-product-select" className="block font-semibold">{trial ? "Produk (opsional)" : "Product (optional)"}</label>
           <select id="regulation-product-select" name="productHs" key={product?.hsCode} defaultValue={product?.hsCode ?? ""} disabled={Boolean(challenge)}
             className="min-h-12 w-full rounded-lg border border-line bg-background px-3 text-base focus-visible:ring-2 focus-visible:ring-ring">
-            <option value="">General export research</option>
+            <option value="">{trial ? "Riset ekspor umum" : "General export research"}</option>
             {products.map((item) => <option key={item.hsCode} value={item.hsCode}>{item.name} · HS {item.hsCode}</option>)}
           </select>
         </div>
         <div className="space-y-2">
-          <label htmlFor="regulation-question" className="block font-semibold">Your export question</label>
+          <label htmlFor="regulation-question" className="block font-semibold">{trial ? "Pertanyaan ekspor Anda" : "Your export question"}</label>
           <textarea id="regulation-question" name="query" required minLength={2} maxLength={360} rows={3}
-            readOnly={Boolean(challenge)} aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
-          <p id="question-help" className="text-sm text-secondary">Include a product name, HS code, or regulation number if you know it.</p>
+            placeholder={trial ? "Contoh: Dokumen apa saja yang diperlukan untuk ekspor?" : "Example: What basic documents do I need to start exporting?"}
+            readOnly={Boolean(challenge)} aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base placeholder:text-muted/75 focus-visible:ring-2 focus-visible:ring-ring" />
+          <p id="question-help" className="text-sm text-secondary">{trial ? "Untuk contoh di atas, pilih Riset ekspor umum. Jika perlu, sertakan produk, kode HS, atau nomor peraturan." : "Include a product name, HS code, or regulation number if you know it."}</p>
         </div>
         {signInRequired && <p className="text-sm text-secondary"><Link className="underline" href="/account">Sign in with Google</Link> to use AI research.</p>}
         {dailyQuota && !signInRequired && <p className="text-sm text-secondary" role="status">
           {dailyQuota.remaining} daily research {dailyQuota.remaining === 1 ? "request" : "requests"} remaining.
           Resets <time dateTime={dailyQuota.resetAt}>{formatJakartaTime(dailyQuota.resetAt)}</time>.
         </p>}
+        {trial && trialRemaining !== undefined && <p className="text-sm text-secondary" role="status">Sisa kredit uji coba: {trialRemaining} dari 3.</p>}
         {challenge && <>
           <RegulationVerification siteKey={challenge.siteKey} verify={verify} />
           <Button type="button" variant="outline" onClick={() => {
@@ -196,7 +211,9 @@ export function RegulationResearch({ product, products }: { product?: Product; p
             setChallenge(undefined);
           }}>Cancel verification</Button>
         </>}
-        <Button type="submit" size="lg" disabled={loading || Boolean(challenge)}>{loading ? "Checking sources…" : "Ask about regulations"}</Button>
+        <Button type="submit" size="lg" disabled={loading || Boolean(challenge) || (trial && trialRemaining === 0)}>{trial
+          ? loading ? "Memeriksa sumber…" : "Ajukan pertanyaan"
+          : loading ? "Checking sources…" : "Ask about regulations"}</Button>
       </form>
     </search>
     <p role="status" aria-live="polite" className={loading ? "text-sm text-secondary" : "sr-only"}>

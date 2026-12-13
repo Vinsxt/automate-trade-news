@@ -1,10 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { accountOrigin, verifiedAccount } from "@/lib/auth/account";
-import { isMerchantPublicPath, merchantPrototype } from "@/lib/merchant-prototype";
+import { isMerchantPublicPath, merchantPrototype, merchantTrialEnabled } from "@/lib/merchant-prototype";
 
 export async function proxy(request: NextRequest) {
   if (merchantPrototype) {
-    return isMerchantPublicPath(request.nextUrl.pathname)
+    const path = request.nextUrl.pathname;
+    const method = request.method;
+    const trial = merchantTrialEnabled() && (
+      (path === "/regulations" && (method === "GET" || method === "HEAD")) ||
+      (path === "/api/guest/session" && (method === "GET" || method === "POST")) ||
+      (path === "/api/regulations/ask" && method === "POST")
+    );
+    return isMerchantPublicPath(path) || trial
       ? NextResponse.next()
       : new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
