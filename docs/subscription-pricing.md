@@ -43,6 +43,21 @@ recovers, run the same command again. The Account and Pricing pages show the
 last verified price when the current month is missing, or an unavailable
 message if there is no verified price. Free access continues independently.
 
+## Hosted development verification
+
+Supabase applied the SQL reviewed in `8e0f423` and recorded it as
+`20261213092615`. The repository uses that migration ID. All 31 versions
+match the hosted ledger. The official updater finalized December 2026 at
+Rp92,000 using the 30 November fixing. A repeat returned the original row.
+Hosted permissions and rolled-back SQL tests confirmed that browser roles
+can view effective prices and cannot modify them. Existing entitlements and
+usage matched the pre-apply fingerprints.
+
+The empty hosted table showed the unavailable message and kept Free visible.
+After finalization, Chrome showed the same price on Account and Pricing with
+or without sign-in. A simulated BI outage for January read the stored December
+fallback and left December unchanged. It created no January row.
+
 ## Enable the existing GitHub Actions schedule
 
 The workflow is gated by `SUBSCRIPTION_PRICING_ENABLED`. Leave it unset while
@@ -51,6 +66,14 @@ run the workflow's source-only check from the default branch and confirm the
 official source access and cutoff. Then set `SUBSCRIPTION_PRICING_SUPABASE_URL`
 for the intended project and set `SUBSCRIPTION_PRICING_SERVICE_ROLE_KEY` as a
 GitHub Actions secret. Enable the schedule with `SUBSCRIPTION_PRICING_ENABLED=true`.
+As of hosted verification, the workflow was absent from `main`. Runner source
+access remains unverified and automatic writes remain disabled. The workflow
+uses a read-only GitHub token with checkout credential persistence disabled.
+The source-only step receives no database credentials. The write step is gated
+to the default branch and uses a Supabase service-role secret with broad
+project access. Review access to that secret and use existing branch or
+environment protections before enabling the schedule.
+
 It starts at 00:17 WIB on the first, with retry slots on the second and third.
 A successful month skips BI on subsequent runs. After the final retry slot,
 use the manual operator command. Keep service credentials out of the app's
@@ -61,5 +84,7 @@ public pricing reader. [GitHub Actions scheduling](https://docs.github.com/en/ac
 `readCurrentProPrice()` exposes the selected immutable `pricing_month` key,
 `price_idr` and current/fallback status to the server. Future orders should store
 both the pricing key and the accepted IDR amount at creation, and validate
-payment against that original amount. An unavailable result supplies no amount.
+payment against that original amount. A `current` result identifies the
+finalized current-month amount. A `fallback` result identifies a previous
+month's display price. An `unavailable` result supplies no amount.
 Pricing updates leave existing subscription periods and allowances intact.
