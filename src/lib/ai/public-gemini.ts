@@ -1,12 +1,12 @@
 import type { GenerateContentParameters, GoogleGenAI } from "@google/genai";
 import { recordProviderFailure, type PublicProviderBudget } from "./public-limits";
 
-export async function generateWithBudget(ai: GoogleGenAI, params: GenerateContentParameters, budget?: PublicProviderBudget) {
+export async function generateWithBudget(ai: GoogleGenAI, params: GenerateContentParameters, budget?: PublicProviderBudget, optionalCapacity = false) {
   if (!budget) return ai.models.generateContent(params);
   const { abortSignal, ...config } = params.config ?? {};
   const input = Buffer.byteLength(JSON.stringify({ contents: params.contents, config }));
   const output = (config.maxOutputTokens ?? 768) + 1_024;
-  const reservation = await budget.reserve({ gemini_calls: 1, gemini_input: input, gemini_output: output });
+  const reservation = await budget.reserve({ gemini_calls: 1, gemini_input: input, gemini_output: output }, optionalCapacity);
   const response = await ai.models.generateContent({
     ...params, config: { ...config, maxOutputTokens: config.maxOutputTokens ?? 768,
       abortSignal: AbortSignal.any(abortSignal ? [abortSignal, budget.signal] : [budget.signal]) },

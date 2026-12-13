@@ -67,3 +67,50 @@ test("rejects invented dates, universal rules and omitted exceptions even with t
     assert.deepEqual(validateSelection(JSON.stringify({ sections: [bad, valid] }), evidence, search.query, true), [valid]);
   }
 });
+
+test("beginner paperwork answers preserve both cited clauses even without Gemini", () => {
+  const search = { ...base, query: "what basic documents i need to start exporting?", evidence: [
+    { ...base.evidence[0], article: "12", identifier: "PMK 155/PMK.04/2022 Tahun 2022", applicability: "general_export" as const,
+      text: "kelengkapan pengisian data Pemberitahuan Pabean Ekspor dan dokumen pelengkap pabean. invoice; packing list; bill of lading/airway bill; dokumen pelengkap lainnya" },
+    { ...base.evidence[0], article: "2", identifier: "PMK 155/PMK.04/2022 Tahun 2022", applicability: "general_export" as const,
+      text: "Barang yang akan diekspor wajib diberitahukan ke Kantor Pabean dengan menggunakan Pemberitahuan Pabean Ekspor." },
+  ] };
+  const evidence = buildEvidence(search, 5500, 6);
+  const fallback = answerFromEvidence(search, evidence);
+  assert.equal(fallback.evidenceStatus, "partial");
+  assert.match(fallback.sections.find((section) => section.evidenceIds[0] === "S1")?.content ?? "", /invoice, packing list/);
+  assert.match(fallback.sections.find((section) => section.evidenceIds[0] === "S2")?.content ?? "", /export declaration/);
+  const chosen = validateSelection(JSON.stringify({ sections: [
+    { kind: "documents", evidenceIds: ["S1"], takeaway: evidence[0].takeaway },
+  ] }), evidence, search.query);
+  assert.equal(answerFromEvidence(search, evidence, chosen, "gemini").sections.length, 2);
+  const degraded = answerFromEvidence({ ...search, warnings: ["semantic_search_unavailable"] }, []);
+  assert.match(degraded.answer, /Semantic search was unavailable/);
+  assert.match(answerFromEvidence(search, []).answer, /insufficient/);
+});
+
+test("documents fallback presents the alternatives from a reviewed export quarantine row", () => {
+  const search = { ...base, query: "What documents do I need to export green coffee?", evidence: [{
+    ...base.evidence[0], article: null, annex: "Lampiran", hsCodes: ["09011120"], pageStart: 331,
+    productEvidence: { requirement: "inspection" } as Result["evidence"][number]["productEvidence"],
+    text: "Pengeluaran (Ekspor). Kopi Arabika | HS 0901.11.20 | Jenis dokumen yang diterbitkan: KT-1 atau KT-2.",
+  }] };
+  const answer = answerFromEvidence(search, buildEvidence(search, 5500, 6));
+  assert.match(answer.sections[0].content ?? "", /KT-1 or KT-2.*Confirm which document/);
+  assert.equal(answer.citations[0].pageStart, 331);
+});
+
+test("compound answers keep customs paperwork and conditional licensing distinct from unverified duties", () => {
+  const search = { ...base, query: "What documents, permits and taxes do I need to export coffee to Australia?", evidence: [
+    { ...base.evidence[0], article: "12", identifier: "PMK 155/PMK.04/2022 Tahun 2022", applicability: "general_export" as const,
+      text: "kelengkapan pengisian data Pemberitahuan Pabean Ekspor dan dokumen pelengkap pabean. invoice; packing list; bill of lading/airway bill; dokumen pelengkap lainnya" },
+    { ...base.evidence[0], article: "2", identifier: "Permendag 23 Tahun 2023", applicability: "general_export" as const,
+      context: [{ text: "neighboring clause ".repeat(500), pageStart: 5, pageEnd: 5 }],
+      text: "Dalam hal Ekspor atas barang tertentu, Eksportir wajib memiliki Perizinan Berusaha di bidang Ekspor." },
+  ] };
+  const result = answerFromEvidence(search, buildEvidence(search, 6500, 6), undefined, "evidence", "en");
+  assert.equal(result.evidenceStatus, "partial");
+  assert.ok(result.sections.some((section) => section.content?.includes("packing list")));
+  assert.ok(result.sections.some((section) => section.content?.includes("for certain goods")));
+  assert.ok(result.missingInformation.some((gap) => gap.includes("duties")));
+});
