@@ -13,6 +13,7 @@ export function TradeHeader() {
         <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/#products">Catalog</Link>
         <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/regulations">Regulations</Link>
         <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/methodology">Data guide</Link>
+        <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/pricing">Pricing</Link>
         <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/account">Account</Link>
       </nav>
     </div>
