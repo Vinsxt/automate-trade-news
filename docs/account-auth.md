@@ -55,3 +55,13 @@ signed-out AI request returns `sign_in_required` and no work is admitted. The
 repository's [SQL test](../supabase/tests/account_ai_admission.sql) checks daily and
 monthly caps, lease behavior, and database role grants without modifying fixtures
 outside its transaction.
+
+### Hosted development verification
+
+The account admission migration is recorded as `20261213080612` on the existing
+development project. Its SQL is unchanged from the reviewed migration in PR #26.
+The project had 95 regulatory documents and one trade release before and after
+application. The existing table grants and RLS policy fingerprint matched.
+The hosted SQL test passed inside a rolled-back transaction. It exercised
+the five-per-day ceiling across IP identities, monthly exhaustion, the Jakarta
+reset, denial before lease creation, and restricted browser role access.

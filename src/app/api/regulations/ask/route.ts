@@ -2,7 +2,7 @@ import { readApiJson } from "@/lib/api/request";
 import { withPublicAi } from "@/lib/ai/public-limits";
 import type { NextRequest } from "next/server";
 import { regulationAnswerSetting, researchRegulation } from "@/lib/regulations/answers/research";
-import { researchInput } from "@/lib/regulations/hybrid/query";
+import { askInput } from "@/lib/regulations/hybrid/query";
 import { regulationSearchRuntime } from "@/lib/regulations/hybrid/runtime";
 
 export const maxDuration = 30;
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
       const payload = await readApiJson(request, signal);
       if (payload.status) return failure(payload.status, payload.status === 413 ? "request_body_too_large" : "invalid_regulation_ask_body");
       const processing = performance.now();
-      const parsed = researchInput.safeParse(payload.body);
+      const parsed = askInput.safeParse(payload.body);
       timings.query_processing = performance.now() - processing;
       const maxQuery = regulationAnswerSetting(process.env.REGULATION_ANSWER_QUERY_CHARS, 360, 20, 480);
       if (!parsed.success || parsed.data.query.length > maxQuery) return failure(400, "invalid_regulation_ask_parameters");

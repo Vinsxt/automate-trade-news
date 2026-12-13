@@ -140,7 +140,7 @@ export class PublicProviderBudget {
   blocked?: Error;
   constructor(readonly db: Db, readonly signal: AbortSignal, readonly pool: "local" | "production", private timings?: Timings) {}
 
-  async reserve(estimated: Meter): Promise<Reserve> {
+  async reserve(estimated: Meter, optionalCapacity = false): Promise<Reserve> {
     if (this.blocked) throw this.blocked;
     const started = performance.now();
     try {
@@ -155,6 +155,10 @@ export class PublicProviderBudget {
       securityEvent("provider_usage", { pool: this.pool, category: "reserved", usage: estimated });
       return { estimated, reset: decision.reset_at };
     } catch (error) {
+      if (optionalCapacity && error instanceof RateLimit && error.reason === "provider_capacity") {
+        logRejection(error.reason, this.pool);
+        throw error;
+      }
       this.blocked = error instanceof Error ? error : new Error("public_ai_meter_unavailable");
       throw this.blocked;
     } finally {

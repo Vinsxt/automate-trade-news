@@ -16,9 +16,11 @@ product scope, schema semantics, or calculation definitions.
   Precompute in TypeScript using the existing analytics and validation modules.
   The green coffee outlook and market comparison may generate on an exact
   cache miss using the shared operator quota. The regulation research endpoint
-  may select cited excerpts through Gemini on an exact evidence-cache miss
-  under its dedicated quota. Freight quote, buyer offer, and
-  shipment readiness checks share the account admission and provider controls.
+  may use one metered Gemini call for query interpretation and may select
+  cited excerpts on an exact evidence-cache miss under its dedicated quota.
+  The prior browser question and model output are untrusted retrieval input.
+  Freight quote, buyer offer, and shipment readiness checks share the account
+  admission and provider controls.
   Quote and offer text and amounts stay in the browser. The legacy ingestion
   and AI POST URLs return HTTP 410.
 - Get approval before adding a separate backend or Python service, microservices,

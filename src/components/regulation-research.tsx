@@ -7,8 +7,11 @@ import { Button } from "@/components/ui/button";
 import { readQuotaNotice } from "@/lib/ai/quota-notice";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 import type { answerFromEvidence } from "@/lib/regulations/answers/answer";
+import type { z } from "zod";
+import type { previousQuestion } from "@/lib/regulations/hybrid/query";
 
-type Answer = ReturnType<typeof answerFromEvidence> & { canRetryGeneration?: boolean };
+type Previous = z.output<typeof previousQuestion>;
+type Answer = ReturnType<typeof answerFromEvidence> & { canRetryGeneration?: boolean; researchContext?: Previous };
 const statusLabels: Record<Answer["evidenceStatus"], string> = {
   supported: "Supported by retrieved evidence", partial: "Partial evidence", insufficient: "Insufficient evidence",
   conflicting: "Conflicting official sources", requires_verification: "Verification needed",
@@ -40,7 +43,7 @@ const warningLabels: Record<string, string> = {
 
 type Product = { hsCode: string; name: string };
 
-type Question = { query: string; productHs?: string };
+type Question = { query: string; productHs?: string; previous?: Previous };
 type DailyQuota = { remaining: number; resetAt: string };
 type SessionStatus = { state: "ready"; quota: DailyQuota } | { state: "verification_required"; siteKey: string } | { state: "unavailable" | "sign_in_required" };
 const quotaStillApplies = (retryAt: number) => Date.now() < retryAt;
@@ -53,6 +56,8 @@ const post = (body: object, signal: AbortSignal): RequestInit => ({
 
 export function RegulationResearch({ product, products }: { product?: Product; products: Product[] }) {
   const [result, setResult] = useState<Answer>();
+  const previous = useRef<Previous | undefined>(undefined);
+  const lastQuestion = useRef<Question | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
@@ -82,7 +87,7 @@ export function RegulationResearch({ product, products }: { product?: Product; p
     const productHs = String(fields.get("productHs") ?? "");
     if (query.length < 2) { setError("Enter a question with at least two characters."); return; }
     startingStatus.current?.abort();
-    await submit({ query, ...(productHs && { productHs }) });
+    await submit({ query, ...(productHs && { productHs }), previous: previous.current });
   }
 
   async function submit(question: Question, canVerify = true) {
@@ -116,7 +121,11 @@ export function RegulationResearch({ product, products }: { product?: Product; p
         else {
           await submit(question, false);
         }
-      } else setResult(answer);
+      } else {
+        if (answer.researchContext) previous.current = answer.researchContext;
+        lastQuestion.current = question;
+        setResult(answer);
+      }
     } catch (cause) {
       if (!pending.signal.aborted) setError(cause instanceof Error ? cause.message : "Regulation search is temporarily unavailable. Try again.");
     } finally {
@@ -204,7 +213,7 @@ export function RegulationResearch({ product, products }: { product?: Product; p
           {result.missingInformation.map((missing) => <li key={missing}>{missing}</li>)}
         </ul>}
         {result.canRetryGeneration &&
-          <Button type="button" variant="outline" onClick={() => form.current?.requestSubmit()}>Retry answer generation</Button>}
+          <Button type="button" variant="outline" onClick={() => { if (lastQuestion.current) void submit(lastQuestion.current); }}>Retry answer generation</Button>}
         <p className="text-sm text-secondary">
           {result.coverage.jurisdiction} · {result.mode === "historical" ? "Historical as of" : "Checked for"} <time dateTime={result.asOf}>{result.asOf}</time>
           {" · "}{result.coverage.latestRelevantVerification ? <>Latest verification <time dateTime={result.coverage.latestRelevantVerification}>{result.coverage.latestRelevantVerification}</time></> : "Verification date unavailable"}

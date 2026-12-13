@@ -93,6 +93,25 @@ test("returns database reset and Retry-After for admission or provider capacity"
   assert.deepEqual(calls, ["admit_account_ai", "admit_account_ai", "reserve_public_ai_provider", "release_public_ai"]);
 });
 
+test("optional Gemini capacity preserves one admission and still fails closed on meter errors", async (t) => {
+  local(t);
+  let outage = false;
+  const calls = rpc(t, (name) => name === "reserve_public_ai_provider"
+    ? outage ? Response.json({ message: "database outage" }, { status: 503 })
+      : Response.json({ reason: "provider_capacity", reset_at: reset })
+    : admit());
+  const run = (budget: Parameters<Parameters<typeof withPublicAi>[1]>[0]) => {
+    return assert.rejects(budget.reserve({ gemini_calls: 1 }, true)).then(() => Response.json({ state: "fallback" }));
+  };
+  assert.equal((await withPublicAi(request(), run)).status, 200);
+  outage = true;
+  assert.equal((await withPublicAi(request(), run)).status, 503);
+  assert.deepEqual(calls, [
+    "admit_account_ai", "reserve_public_ai_provider", "release_public_ai",
+    "admit_account_ai", "reserve_public_ai_provider", "release_public_ai",
+  ]);
+});
+
 test("loopback quota overrides do not become production quota arguments", async (t) => {
   local(t);
   process.env.PUBLIC_AI_LOCAL_GUEST_DAY = "199";

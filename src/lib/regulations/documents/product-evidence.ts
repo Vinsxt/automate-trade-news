@@ -27,6 +27,10 @@ export type ProductEvidence = z.infer<typeof locator>;
 export const readProductEvidence = (raw: unknown) =>
   z.object({ productEvidence: locator }).safeParse(raw).data?.productEvidence;
 
+export function quarantineDocumentCodes(text: string) {
+  return /\bJenis dokumen yang diterbitkan:\s*(KT-\d+(?:\s*(?:,|atau)\s*KT-\d+)*)(?=\s*[.\n]|\s*$)/i.exec(text)?.[1];
+}
+
 type ReviewedRow = Omit<ProductEvidence, "productCodes" | "code" | "qualified"> & {
   annex?: string;
   article?: string;
