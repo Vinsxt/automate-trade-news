@@ -57,19 +57,27 @@ jadwal baru atau perubahan basis data untuk prototipe.
 
 ## Panduan Vercel
 
-1. Setelah pemilik menyetujui publikasi, gunakan proyek Vercel untuk branch
-   prototipe ini dengan preset Next.js dan Node.js 22. Jalankan `npm ci` dan
-   build produksi `npm run build`. `vercel.json` mematikan deployment
-   otomatis dari Git. Gunakan deployment manual saat siap menerbitkan.
-2. Isi hanya `NEXT_PUBLIC_SUPABASE_URL` dan
+Proyek [global-trade-intelligence](https://vercel.com/vins6/global-trade-intelligence)
+di tim `vins6` menggunakan Next.js, Node.js 22, `npm ci`, dan `npm run build`.
+Domain bawaan yang dialokasikan adalah `global-trade-intelligence-hazel.vercel.app`.
+
+1. Di pengaturan Git, gunakan repositori `Vinsxt/automate-trade-news` dan
+   pilih `codex/merchant-public-prototype` sebagai branch Production. Pertahankan
+   pengaturan **Don't build anything** serta `git.deploymentEnabled: false`
+   di `vercel.json` agar Git tidak memicu deployment otomatis.
+2. Di [Environment Variables](https://vercel.com/vins6/global-trade-intelligence/settings/environment-variables),
+   pilih lingkungan Production lalu isi hanya `NEXT_PUBLIC_SUPABASE_URL` dan
    `NEXT_PUBLIC_SUPABASE_ANON_KEY` dari proyek yang memiliki snapshot BPS
    publik serta harga Pro terverifikasi. Gunakan kunci publik/publishable
    Supabase. Abaikan seluruh kredensial operator, layanan AI, autentikasi,
    indeks vektor, pembayaran, dan ingest. Situs membaca snapshot yang sudah
    dipublikasikan melalui Supabase dan tidak memanggil BPS langsung.
-3. Pastikan penggunaan merchant sesuai dengan paket Vercel. Ketentuan
-   Hobby membatasi penggunaan ke proyek pribadi nonkomersial. Pemilik
-   perlu memilih paket sesuai penggunaan sebelum publikasi.
+3. Sebelum menerbitkan, pemilik perlu menyetujui informasi usaha dan kebijakan,
+   serta memastikan paket Vercel sesuai dengan penggunaan merchant. Vercel
+   membatasi Hobby ke penggunaan pribadi nonkomersial. Setelah persetujuan,
+   lakukan deployment Production secara manual dari commit prototipe yang
+   disetujui. Gunakan domain Production untuk peninjauan merchant. Standard
+   Protection tetap melindungi URL preview dan URL deployment individual.
 4. Setelah deployment yang diotorisasi, periksa dari sesi tanpa akun bahwa
    URL, katalog, peringkat, harga dan kebijakan dapat dibuka. Gunakan satu
    produk untuk mengecek periode, nilai FOB, berat, peringkat dan sumber.

@@ -11,7 +11,7 @@ import { PRODUCT_GROUPS } from "@/lib/trade/beginner-catalog";
 import { PRODUCTS } from "@/lib/trade/cohort";
 import { BPS_URL, formatBpsMonth } from "@/lib/bps/exports";
 import { readBpsRelease } from "@/lib/bps/reader";
-import { merchantPrototype } from "@/lib/merchant-prototype";
+import { merchantPrototype, prototypeNotice } from "@/lib/merchant-prototype";
 
 const productLabels: Record<string, string> = {
   "090111": "Green coffee",
@@ -80,6 +80,7 @@ export default function Home() {
         <div className="landing-intro">
           <h1>{merchantPrototype ? "Temukan pasar ekspor Indonesia." : "Find your next export market."}</h1>
           <p>{merchantPrototype ? "Bandingkan pasar tujuan berdasarkan nilai, berat, dan pertumbuhan ekspor bulanan dari data Badan Pusat Statistik." : "See where Indonesia ships its products. Compare monthly export value, weight, and growth by destination."}</p>
+          {merchantPrototype && <p>{prototypeNotice}</p>}
           <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-3">
             <Button asChild size="lg" className="gap-4">
               <a href="#products">{merchantPrototype ? "Jelajahi produk" : "Browse products"} <ArrowDown size={17} aria-hidden="true" /></a>

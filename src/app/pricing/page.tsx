@@ -8,7 +8,7 @@ export default function PricingPage() {
     <TradeHeader />
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-[960px] space-y-6 px-4 py-10 sm:px-8">
       <h1 className="text-3xl font-semibold tracking-tight text-ink">{merchantPrototype ? "Paket dan Harga" : "Research pricing"}</h1>
-      {merchantPrototype && <p className="text-secondary">Lihat statistik ekspor dan bandingkan pasar tujuan secara gratis. Riset AI Free dan Pro masih dalam persiapan.</p>}
+      {merchantPrototype && <p className="text-secondary">Pada prototipe publik ini, statistik ekspor dan perbandingan pasar tujuan tersedia secara gratis. Riset AI Free, langganan Pro, dan pembayaran masih dalam tahap pengembangan.</p>}
       <ResearchPlans />
       {merchantPrototype && <section className="surface space-y-3 p-5">
         <h2 className="section-title">Cara berlangganan saat layanan dibuka</h2>
