@@ -37,7 +37,7 @@ and vector query permissions where the plan supports it.
 Run `npm run dev` and open [localhost:3000/regulations](http://localhost:3000/regulations).
 The launcher binds to IPv4 loopback by default. For IPv6 loopback use
 `npm run dev -- --hostname ::1` and open `http://[::1]:3000/regulations`.
-The form and both localhost research APIs work without a caller key. Keep the
+The form and both localhost research APIs require a [Google account](../account-auth.md). Keep the
 listener off public interfaces, reverse proxies, and tunnels. A cross-origin
 request returns HTTP 403. Hosted previews and unconfigured production return
 HTTP 503. Existing quotas
@@ -71,30 +71,17 @@ errors. [Supabase full-text ranking](https://supabase.com/docs/guides/database/f
 An import-only question outside the Indonesian export corpus returns
 `retrieval: "skipped"` with an insufficient-evidence status.
 
-## Guest sessions
+## Account sessions
 
-The local landing and research pages issue a signed guest cookie automatically.
-A first local API request without a cookie also receives one. Reuse it on
-subsequent requests. The two endpoints verify signed identity before opening
-the research runtime and return HTTP 401 for a supplied invalid or expired
-cookie. Opening the local research page again replaces a rejected cookie.
+Sign in through [Google with Supabase Auth](../account-auth.md). Both research APIs require a
+verified account. Production also requires a signed seven-day Turnstile proof
+bound to that account. Loopback skips human verification and still requires sign-in.
+Account changes and cookie deletion do not reset usage.
 
-Local cookies expire after seven days. Local activity in the final day renews
-the cookie with the same guest ID. Local HTTP uses a separate host-only cookie name. Production
-cookie configuration uses `__Host-trade-guest` with Secure, HttpOnly,
-SameSite=Lax, Path=/, and an explicit seven-day expiration. Production
-issuance and renewal after expiration require a successful Turnstile check.
+Use a dedicated 32-byte hexadecimal `GUEST_SESSION_SECRET` for production human
+verification. For rotation, keep the prior secret in `GUEST_SESSION_PREVIOUS_SECRET`
+until active proofs have expired. The existing proof name is `__Host-trade-guest`.
 
-Use a dedicated secret created from 32 cryptographically random bytes, encoded
-as 64 hex characters, for `GUEST_SESSION_SECRET`. Keep the value server-side.
-For planned rotation, set the new active secret and retain the old value as
-`GUEST_SESSION_PREVIOUS_SECRET` for up to seven days. Verified active visitors
-receive a cookie signed with the new secret and keep their guest ID. Remove the
-old value immediately for revocation. The local launcher supplies an ephemeral
-key when a persistent secret is absent.
-
-Guest IDs carry no permissions. Shared IP and global limits still apply if a
-visitor deletes cookies. See the [public AI usage policy](../ai-rate-limits.md).
 
 ## Development HTTP verification
 

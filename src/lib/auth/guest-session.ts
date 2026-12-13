@@ -1,9 +1,6 @@
 import "server-only";
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import type { NextRequest } from "next/server";
-import { securityEvent } from "../ai/security-events";
-import { localDevelopmentAccess } from "../local-development";
 
 const day = 86_400;
 const lifetime = 7 * day;
@@ -16,16 +13,15 @@ type GuestSession = {
   expiresAt: number;
 };
 
-export function guestSessionConfiguration(localHttp = false) {
-  const secure = !localHttp || process.env.NODE_ENV !== "development";
-  const active = process.env.GUEST_SESSION_SECRET || (secure ? undefined : process.env.TRADE_LOCAL_GUEST_SECRET);
+export function guestSessionConfiguration() {
+  const active = process.env.GUEST_SESSION_SECRET;
   const previous = process.env.GUEST_SESSION_PREVIOUS_SECRET;
   if (!active || !validSecret(active) || (previous && !validSecret(previous))) return null;
   return {
     active: Buffer.from(active, "hex"),
     previous: previous ? Buffer.from(previous, "hex") : undefined,
-    name: secure ? "__Host-trade-guest" : "trade-guest-dev",
-    secure,
+    name: "__Host-trade-guest",
+    secure: true,
   };
 }
 
@@ -64,26 +60,4 @@ export function guestSessionCookie(guest: GuestSession, config: Configuration) {
     path: "/",
     expires: new Date(guest.expiresAt * 1000),
   };
-}
-
-export function localGuestSession(request: NextRequest, replaceInvalid = false, now = timestamp()) {
-  const denied = localDevelopmentAccess(request);
-  if (denied) return { denied };
-  const config = guestSessionConfiguration(true);
-  if (!config) return { denied: 503 as const };
-
-  const value = request.cookies.get(config.name)?.value;
-  const verified = value === undefined ? null : verifyGuestSession(value, config, now);
-  if (!verified) {
-    if (value !== undefined) securityEvent("invalid_session", { pool: "local" });
-    if (value !== undefined && !replaceInvalid) return { denied: 401 as const };
-    const guest = newGuestSession(now);
-    securityEvent("guest_session_created", { pool: "local" });
-    return { denied: null, guest, cookie: guestSessionCookie(guest, config) };
-  }
-
-  const renew = verified.guest.expiresAt - now <= day;
-  const guest = renew ? { ...verified.guest, issuedAt: now, expiresAt: now + lifetime } : verified.guest;
-  const cookie = renew || verified.signedWithPrevious ? guestSessionCookie(guest, config) : undefined;
-  return { denied: null, guest, cookie };
 }

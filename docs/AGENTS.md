@@ -18,7 +18,7 @@ product scope, schema semantics, or calculation definitions.
   cache miss using the shared operator quota. The regulation research endpoint
   may select cited excerpts through Gemini on an exact evidence-cache miss
   under its dedicated quota. Freight quote, buyer offer, and
-  shipment readiness checks use that quota to prioritize anonymous categories.
+  shipment readiness checks share the account admission and provider controls.
   Quote and offer text and amounts stay in the browser. The legacy ingestion
   and AI POST URLs return HTTP 410.
 - Get approval before adding a separate backend or Python service, microservices,
@@ -54,8 +54,9 @@ product scope, schema semantics, or calculation definitions.
   listener off public interfaces, reverse proxies, and tunnels. Both research
   APIs must fail closed outside this runtime until public research is authorized.
   Keep operator ingestion and its credentials separate from research access.
-  Guest sessions establish pseudonymous identity only. Verify signatures
-  before using guest IDs and keep production issuance gated on human verification.
+  Gate AI research on a verified Supabase Google account and meter the stable Auth user ID.
+  Keep production Turnstile proof bound to that account. Anonymous trade browsing
+  remains available.
 - Keep raw upstream errors, sensitive headers, and stack traces out of client responses
   and logs. Limit collection of personal information.
 - Prefer existing modules and dependencies. Validate external payloads, make small

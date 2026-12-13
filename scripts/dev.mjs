@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -20,7 +19,6 @@ const child = spawn(process.execPath, [fileURLToPath(import.meta.resolve("next/d
   env: {
     ...process.env,
     TRADE_LOCAL_DEV_PORT: port,
-    TRADE_LOCAL_GUEST_SECRET: randomBytes(32).toString("hex"),
   },
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));

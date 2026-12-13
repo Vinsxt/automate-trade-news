@@ -63,12 +63,12 @@ prerendering setup. Development alone allows `unsafe-eval` for local tooling.
 
 Use the [deployment sequence](#production-deployment) for configuration and activation.
 
-The first research question triggers the official widget when a session is
-needed and resumes after successful validation. Guests use the same cookie for
-seven days and verify again after expiration. During signing-key rotation a
-valid previous-key cookie is re-signed with its original expiry and guest ID.
-Production rejects Cloudflare's official dummy site keys and secrets. Local
-loopback continues to issue its automatic development cookie.
+Research requires a [Google account](account-auth.md). The first production research
+question triggers the official widget when the signed proof for that account is
+missing or expired. The proof lasts seven days and cannot grant an AI allowance
+without the corresponding Supabase account. Key rotation preserves the original
+expiration. Production rejects Cloudflare’s official dummy credentials.
+Loopback requires the account and skips Turnstile.
 
 The verification endpoint reserves a SHA-256 token digest atomically before
 [calling Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).
@@ -113,8 +113,8 @@ keyword results. An upstream Pinecone credential rejection closes research.
 | Scope | Existing settings |
 | --- | --- |
 | Published trade data | `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
-| Keyless local research | The published data settings, `SUPABASE_SERVICE_ROLE_KEY`, `PINECONE_API_KEY` or optional `REGULATION_SEARCH_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_NAMESPACE=indonesia-export-regulations-dev`, `PINECONE_PLAN=starter`, and the pinned `REGULATION_E5_TOKENIZER` |
-| Public production identity and budgets | `GUEST_SESSION_SECRET`, `PUBLIC_AI_IP_SECRET`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `PUBLIC_AI_ORIGIN`, `PUBLIC_AI_TRUST_VERCEL`, and `PUBLIC_AI_SUPABASE_JWT` |
+| Local research | The published data settings, `SUPABASE_SERVICE_ROLE_KEY`, `PINECONE_API_KEY` or optional `REGULATION_SEARCH_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_NAMESPACE=indonesia-export-regulations-dev`, `PINECONE_PLAN=starter`, and the pinned `REGULATION_E5_TOKENIZER` |
+| Public production identity and budgets | `ACCOUNT_AUTH_ORIGIN`, `GUEST_SESSION_SECRET`, `PUBLIC_AI_IP_SECRET`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `PUBLIC_AI_ORIGIN`, `PUBLIC_AI_TRUST_VERCEL`, and `PUBLIC_AI_SUPABASE_JWT` |
 | Public production retrieval | `REGULATION_SEARCH_SUPABASE_JWT`, `REGULATION_PRODUCTION_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_PLAN=starter`, and `REGULATION_E5_TOKENIZER=.deploy/e5-tokenizer.json`. The runtime selects the fixed production namespace. |
 | Activation and grounded answers | `PUBLIC_AI_ENABLED` gates public research. Set `GEMINI_API_KEY` for Gemini-backed routes and `REGULATION_ANSWERS_ENABLED=true` for grounded regulation answers. Evidence-only research is available with generation disabled. |
 | Optional overrides | `GUEST_SESSION_PREVIOUS_SECRET` during rotation, `TRADE_EXPLANATION_MODEL`, and the existing [quota and provider overrides](ai-rate-limits.md). The application supplies finite defaults. |
@@ -123,8 +123,7 @@ keyword results. An upstream Pinecone credential rejection closes research.
 Use separate expiring JWTs signed for the Supabase project. Their roles
 must be `public_ai_runtime` and `regulation_search`, respectively.
 Signing and IP pseudonymization each need an independent 32-byte secret
-encoded as hexadecimal. Local development creates a guest signing secret
-when needed and skips Turnstile.
+encoded as hexadecimal. Local development skips Turnstile.
 
 ### Sequence
 
@@ -138,7 +137,7 @@ when needed and skips Turnstile.
    Confirm previews have no production secrets. Put the checked tokenizer
    at the traced server-only path during the build.
 3. Confirm the target Supabase project. Apply pending migrations in ledger
-   order, including guest verification and monitoring, and check RLS,
+   order, including account admission, verification and monitoring, and check RLS,
    the private bucket, and `npm run ai:usage`.
 4. Provision scoped database credentials and the server-only Gemini and
    production Pinecone keys. Confirm Pinecone deletion protection and use

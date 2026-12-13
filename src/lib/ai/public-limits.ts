@@ -4,7 +4,8 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { guestSessionCookie, localGuestSession, verifyGuestSession } from "../auth/guest-session";
+import { guestSessionCookie, verifyGuestSession } from "../auth/guest-session";
+import { accountRequest, freeResearch } from "../auth/account";
 import { localDevelopmentAccess } from "../local-development";
 import { createPublicAiClient } from "../supabase/public-ai";
 import { allowsAiOrigin } from "../api/request";
@@ -50,30 +51,29 @@ export function networkAddress(value: string | null) {
 }
 
 export function dailyResearchLimit(pool: "local" | "production") {
-  return setting(pool === "local" ? "local_guest_day" : "guest_day", requestLimits.guest_day[pool === "local" ? 1 : 0]);
+  return Math.min(freeResearch.daily, setting(pool === "local" ? "local_guest_day" : "guest_day", freeResearch.daily));
 }
 
-export function publicRequestContext(request: Request, verified?: ReturnType<typeof localGuestSession>) {
+export function publicRequestContext(request: Request, subject: string | null) {
   const local = localDevelopmentAccess(request) === null;
   const enabled = enabledSetting();
   if (enabled !== "true" && !(local && !enabled)) return { denied: 503 as const, code: "public_ai_disabled" };
-  const cookieRequest = request instanceof NextRequest ? request : new NextRequest(request.url, { headers: request.headers });
   if (local) {
-    const session = verified ?? localGuestSession(cookieRequest);
-    if (session.denied !== null) return { denied: session.denied, code: "invalid_guest_session" };
-    return { denied: null, pool: "local" as const, guest: session.guest.guestId, cookie: session.cookie,
+    if (!subject) return { denied: 401 as const, code: "sign_in_required" };
+    return { denied: null, pool: "local" as const, subject, cookie: undefined,
       ip: createHash("sha256").update("trade-local-loopback").digest("hex") };
   }
 
-  const production = productionGuestContext(cookieRequest);
+  const cookieRequest = request instanceof NextRequest ? request : new NextRequest(request.url, { headers: request.headers });
+  const production = productionGuestContext(cookieRequest, subject);
   if (production.denied !== null) return production;
   if (!production.session) return { denied: 401 as const, code: "verification_required" };
   const { config, session, ip } = production;
-  return { denied: null, pool: "production" as const, guest: session.guest.guestId, ip,
+  return { denied: null, pool: "production" as const, subject: production.subject, ip,
     cookie: session.signedWithPrevious ? guestSessionCookie(session.guest, config.cookies) : undefined };
 }
 
-export function productionGuestContext(request: NextRequest, allowMissingOrigin = false) {
+export function productionGuestContext(request: NextRequest, subject: string | null, allowMissingOrigin = false) {
   if (enabledSetting() !== "true" || process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" ||
       process.env.PUBLIC_AI_TRUST_VERCEL !== "true") return { denied: 503 as const, code: "public_ai_unavailable" };
 
@@ -87,10 +87,12 @@ export function productionGuestContext(request: NextRequest, allowMissingOrigin 
   if (!ip || !secret || !/^[0-9a-f]{64}$/i.test(secret) || secret.length !== 64) {
     return { denied: 503 as const, code: "public_ai_unavailable" };
   }
+  if (!subject) return { denied: 401 as const, code: "sign_in_required" };
   const value = request.cookies.get(config.cookies.name)?.value;
-  const session = value ? verifyGuestSession(value, config.cookies) : null;
+  const proof = value ? verifyGuestSession(value, config.cookies) : null;
+  const session = proof?.guest.guestId === subject ? proof : null;
   if (value !== undefined && !session) securityEvent("invalid_session", { pool: "production" });
-  return { denied: null, config, session,
+  return { denied: null, config, session, subject,
     ip: createHmac("sha256", Buffer.from(secret, "hex")).update(ip).digest("hex") };
 }
 
@@ -109,13 +111,13 @@ function denied(code: string, status: number, reset?: string | null) {
   if (reset) headers["Retry-After"] = String(Math.max(1, Math.ceil((Date.parse(reset) - Date.now()) / 1000)));
   return NextResponse.json({
     error: { code, ...(reset && { resetAt: reset }) },
-    message: status === 429
+    message: code === "sign_in_required" ? "Sign in to use AI research." : status === 429
       ? capacity ? "AI research is at capacity. Try again after the reset." : "Your research limit was reached. Try again after the reset."
       : "AI research is temporarily unavailable.",
   }, { status, headers });
 }
 
-const rejectionCode = z.enum(["guest_day", "ip_hour", "guest_minute", "global_day", "global_concurrency", "guest_concurrency", "provider_capacity"]);
+const rejectionCode = z.enum(["guest_day", "account_month", "ip_hour", "guest_minute", "global_day", "global_concurrency", "guest_concurrency", "provider_capacity"]);
 function logRejection(reason: string, pool: "local" | "production") {
   const category = rejectionCode.safeParse(reason).data;
   securityEvent(category?.endsWith("_concurrency") ? "concurrency_rejected"
@@ -179,10 +181,12 @@ export class PublicProviderBudget {
 }
 
 export async function withPublicAi(request: Request, run: (budget: PublicProviderBudget) => Promise<Response>,
-  verified?: ReturnType<typeof localGuestSession>, timings?: Timings) {
+  timings?: Timings, preflight?: Response) {
   const started = performance.now();
-  const context = publicRequestContext(request, verified);
-  if (context.denied !== null) return denied(context.code, context.denied);
+  const account = accountRequest(request);
+  const context = publicRequestContext(request, await account.subject());
+  if (context.denied !== null) return account.respond(denied(context.code, context.denied));
+  if (preflight) return account.respond(preflight);
   const local = context.pool === "local";
   if (!local) timings = undefined;
   recordDuration(timings, "access_context", started);
@@ -204,8 +208,9 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
     let decision: z.infer<typeof decisionSchema>;
     try {
       const admitting = performance.now();
-      const result = await db.rpc("admit_public_ai", {
-        p_pool: context.pool, p_lease: lease, p_guest: context.guest, p_ip: context.ip, ...limits,
+      const result = await db.rpc("admit_account_ai", {
+        p_pool: context.pool, p_lease: lease, p_guest: context.subject, p_ip: context.ip, ...limits,
+        p_guest_day: dailyResearchLimit(context.pool),
       }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(3_000)]));
       recordDuration(timings, "admission", admitting);
       if (result.error) throw new Error("public_ai_admission_unavailable");
@@ -243,12 +248,12 @@ export async function withPublicAi(request: Request, run: (budget: PublicProvide
       response.headers.set("Server-Timing", Object.entries(timings)
         .map(([stage, elapsed]) => `${stage};dur=${elapsed.toFixed(1)}`).join(", "));
     }
-    if (!("cookie" in context) || !context.cookie) return response;
+    if (!context.cookie) return account.respond(response);
     const withCookie = new NextResponse(response.body, response);
     withCookie.cookies.set(context.cookie);
-    return withCookie;
+    return account.respond(withCookie);
   } catch {
     securityEvent("quota_store_failure", { pool: context.pool, category: "admission" });
-    return denied("public_ai_unavailable", 503);
+    return account.respond(denied("public_ai_unavailable", 503));
   }
 }
