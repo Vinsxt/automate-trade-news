@@ -37,7 +37,7 @@ async function main() {
       globalRemaining: Math.max(0, setting(pool === "local" ? "local_global_day" : "global_day", requestLimits.global_day[i]) - used) }];
   }));
   const provider = Object.fromEntries(Object.entries(providerLimits).map(([scope, cap]) => {
-    const row = rows.find((record) => record.pool === "provider" && record.scope === scope);
+    const row = rows.find((record) => record.pool === "provider" && record.subject === "all" && record.scope === scope);
     const accounted = Number(row?.used ?? 0);
     return [scope, { accounted, reported: Number(row?.observed ?? 0), remaining: Math.max(0, setting(scope, cap) - accounted) }];
   }));

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RegulationVerification } from "@/components/regulation-verification";
 import { Button } from "@/components/ui/button";
+import { formatJakartaTime } from "@/lib/ai/jakarta-time";
 import { readQuotaNotice } from "@/lib/ai/quota-notice";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 import type { answerFromEvidence } from "@/lib/regulations/answers/answer";
@@ -47,7 +48,6 @@ type Question = { query: string; productHs?: string; previous?: Previous };
 type DailyQuota = { remaining: number; resetAt: string };
 type SessionStatus = { state: "ready"; quota: DailyQuota } | { state: "verification_required"; siteKey: string } | { state: "unavailable" | "sign_in_required" };
 const quotaStillApplies = (retryAt: number) => Date.now() < retryAt;
-const formatReset = (date: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
 const readSession = (signal: AbortSignal): Promise<SessionStatus> =>
   fetch("/api/guest/session", { signal }).then((response) => response.json());
 const post = (body: object, signal: AbortSignal): RequestInit => ({
@@ -143,7 +143,7 @@ export function RegulationResearch({ product, products }: { product?: Product; p
       pending.signal.throwIfAborted();
       if (response.status === 429) {
         const { error } = await response.json() as { error: { resetAt: string } };
-        const message = `Human verification is at capacity. Try again after ${formatReset(error.resetAt)}.`;
+        const message = `Human verification is at capacity. Try again after ${formatJakartaTime(error.resetAt)}.`;
         quota.current = { message, retryAt: Date.parse(error.resetAt) };
         setChallenge(undefined);
         setError(message);
@@ -187,7 +187,7 @@ export function RegulationResearch({ product, products }: { product?: Product; p
         {signInRequired && <p className="text-sm text-secondary"><Link className="underline" href="/account">Sign in with Google</Link> to use AI research.</p>}
         {dailyQuota && !signInRequired && <p className="text-sm text-secondary" role="status">
           {dailyQuota.remaining} daily research {dailyQuota.remaining === 1 ? "request" : "requests"} remaining.
-          Resets <time dateTime={dailyQuota.resetAt}>{formatReset(dailyQuota.resetAt)}</time>.
+          Resets <time dateTime={dailyQuota.resetAt}>{formatJakartaTime(dailyQuota.resetAt)}</time>.
         </p>}
         {challenge && <>
           <RegulationVerification siteKey={challenge.siteKey} verify={verify} />

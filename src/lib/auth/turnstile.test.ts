@@ -6,10 +6,10 @@ import { POST as ask } from "../../app/api/regulations/ask/route";
 import { newGuestSession, guestSessionCookie, guestSessionConfiguration, verifyGuestSession } from "./guest-session";
 import { verifyTurnstile } from "./turnstile";
 
-import { accountCookie, accountSubject, accountUser } from "../../../tests/fixtures/account";
+import { accountCookie, accountSubject, accountUser, freeAccountQuota } from "../../../tests/fixtures/account";
 
 const resetAt = "2099-01-02T00:00:00+00:00";
-const quota = { remaining: 5, resetAt };
+const quota = freeAccountQuota(resetAt);
 const jwt = (role: string) =>
   `header.${Buffer.from(JSON.stringify({ role, exp: 4_000_000_000 })).toString("base64url")}.signature`;
 const host = "trade.example";
@@ -58,12 +58,12 @@ test("production requires verification and reuses the verified identity for ques
       const args = JSON.parse(String(init?.body));
       assert.match(args.p_ip, /^[0-9a-f]{64}$/);
       assert.match(args.p_token, /^[0-9a-f]{64}$/);
-      return Response.json({ reason: null, reset_at: null });
+      return Response.json({ reason: null, reset_at: null, quota: freeAccountQuota(resetAt, 1) });
     }
-    if (name === "read_public_ai_guest_quota") return Response.json(quota);
+    if (name === "read_account_ai_quota") return Response.json(quota);
     if (name === "admit_account_ai") {
       assert.equal(JSON.parse(String(init?.body)).p_pool, "production");
-      return Response.json({ reason: null, reset_at: null, quota: { remaining: 4, resetAt } });
+      return Response.json({ reason: null, reset_at: null, quota: freeAccountQuota(resetAt, 1) });
     }
     if (name === "release_public_ai") return Response.json(null);
     if (name === "search_regulation_chunks") {
@@ -173,15 +173,15 @@ test("loopback session and quota work without Turnstile configuration", async (t
   t.after(() => { process.env = original; });
   t.mock.method(globalThis, "fetch", async (url: string | URL, init?: RequestInit) => {
     if (String(url).endsWith("/user")) return Response.json(accountUser);
-    assert.match(String(url), /\/read_public_ai_guest_quota$/);
+    assert.match(String(url), /\/read_account_ai_quota$/);
     const args = JSON.parse(String(init?.body));
     assert.equal(args.p_pool, "local");
     assert.equal(args.p_guest, accountSubject);
-    return Response.json({ remaining: 5, resetAt });
+    return Response.json(quota);
   });
   const route = new NextRequest("http://localhost:3000/api/guest/session", { headers: { host: "localhost:3000", cookie: accountCookie() } });
   const response = await GET(route);
-  assert.deepEqual(await response.json(), { state: "ready", quota: { remaining: 5, resetAt } });
+  assert.deepEqual(await response.json(), { state: "ready", quota: quota.daily });
   assert.equal(response.headers.get("Set-Cookie"), null);
 });
 
@@ -240,12 +240,12 @@ test("the production route meters semantic work against the fixed namespace and 
       assert.deepEqual(data.filter.revision_key, { $in: ["public-revision"] });
       return Response.json({ matches: [], usage: { read_units: 1 } });
     }
-    if (name === "reserve_public_ai_provider") {
+    if (name === "reserve_account_ai_provider") {
       calls.push(data.p_amounts.embedding_calls ? "reserve_embedding" : "reserve_query");
       return Response.json({ reason: null, reset_at: resetAt });
     }
-    if (name === "admit_account_ai") return Response.json({ reason: null, reset_at: null });
-    if (name === "release_public_ai" || name === "record_public_ai_provider") return Response.json(null);
+    if (name === "admit_account_ai") return Response.json({ reason: null, reset_at: null, quota: freeAccountQuota(resetAt, 1) });
+    if (name === "release_public_ai" || name === "restore_account_ai" || name === "record_account_ai_provider") return Response.json(null);
     if (name === "regulation_vector_publications") {
       assert.equal(parsed.searchParams.get("namespace"), "eq.indonesia-export-regulations-prod");
       return Response.json(approved ? [{ indexing_version: "vectors-1", revisions: ["public-revision"], chunk_ids: [] }] : []);
@@ -258,7 +258,7 @@ test("the production route meters semantic work against the fixed namespace and 
   const initial = await run();
   assert.equal(initial.status, 200);
   assert.equal((await initial.json()).retrieval, "hybrid", calls.join(", "));
-  assert.equal(calls.filter((name) => name === "record_public_ai_provider").length, 2);
+  assert.equal(calls.filter((name) => name === "record_account_ai_provider").length, 2);
   failProvider = true;
   assert.equal((await (await run()).json()).retrieval, "keyword");
   failProvider = false;
@@ -318,7 +318,7 @@ test("a Turnstile timeout returns 504, records failure, and issues no cookie", a
       return Response.json(null);
     }
     assert.ok(String(url).endsWith("/reserve_guest_verification"));
-    return Response.json({ reason: null, reset_at: null });
+    return Response.json({ reason: null, reset_at: null, quota: freeAccountQuota(resetAt, 1) });
   });
   const response = await POST(request({ token: "fixture" }));
   assert.equal(response.status, 504);
