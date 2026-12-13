@@ -48,6 +48,8 @@ test("trial is disabled by default and exposes only the allowed methods when tur
 
 test("only verified anonymous sessions reach trial settlement and upstream failures do not charge a credit", async (t) => {
   enable(t);
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.REGULATION_ANSWERS_ENABLED;
   let hashedIp: string;
   let verificationUsed = false;
   let settleReplies = 0;
@@ -74,7 +76,8 @@ test("only verified anonymous sessions reach trial settlement and upstream failu
       return Response.json([]);
     }
     if (name === "reserve_prototype_regulation_provider") {
-      return Response.json({ reason: "trial_provider_exhausted", reset_at: null });
+      return Response.json(args.p_amounts.gemini_calls ? { reason: "trial_provider_exhausted", reset_at: null }
+        : { reason: null, reset_at: reset });
     }
     assert.equal(name, "prototype_regulation_credit");
     assert.equal(new Headers(init?.headers).get("Authorization"), `Bearer ${jwt("prototype_regulation_runtime")}`);
@@ -108,6 +111,13 @@ test("only verified anonymous sessions reach trial settlement and upstream failu
   const supported = await withPrototypeTrial(ask(), signal,
     async () => ({ response: Response.json({ evidenceStatus: "supported" }), outcome: "supported" }));
   assert.equal(supported.headers.get("X-Trial-Remaining"), "2");
+  const excerpts = await withPrototypeTrial(ask(), signal, async (budget) => {
+    await assert.rejects(budget.reserve({ gemini_calls: 1 }, true), /trial_provider_exhausted/);
+    await budget.reserve({ pinecone_queries: 1, pinecone_reads: 25 });
+    return { response: Response.json({ evidenceStatus: "partial" }), outcome: "incomplete" };
+  });
+  assert.equal(excerpts.status, 200);
+  assert.equal(excerpts.headers.get("X-Trial-Remaining"), "3");
   const limit = await withPrototypeTrial(ask(), signal, async (budget) => {
     await budget.reserve({ gemini_calls: 1 });
     return assert.fail("provider call would exceed the lifetime cap");

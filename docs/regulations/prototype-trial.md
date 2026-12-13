@@ -36,8 +36,10 @@ attempt rows still count against abuse limits.
 
 ## Proposed provider limits
 
-The trial pins Gemini 3.5 Flash-Lite with one candidate and no SDK retries,
-supports the existing multilingual E5 embedding, and keeps Pinecone Starter.
+The trial searches approved evidence first. It can return a complete direct
+answer or excerpts with Gemini disabled. If enabled, Gemini 3.5 Flash-Lite
+uses one candidate and no SDK retries. The trial keeps the existing Pinecone
+Starter hybrid retrieval and multilingual E5 query embedding.
 Pinecone embedding and search retries reserve separately. Compound retrieval
 uses this same meter for each query. Provider usage is retained on failure.
 
@@ -82,7 +84,7 @@ browsing available.
 | `REGULATION_SEARCH_SUPABASE_JWT` | Reuse a valid expiring token for the same project's read-only `regulation_search` role. |
 | `REGULATION_PRODUCTION_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_PLAN=starter` | Server-only runtime key and existing index. Starter supports project-wide `All` keys only. The application enforces the production namespace and Supabase publication filter. Leave the key unset until the credential boundary is accepted for the intended test or release. |
 | `REGULATION_E5_TOKENIZER=.deploy/e5-tokenizer.json` | Place the pinned, checksum-verified asset in the build workspace before deployment. The Git branch ignores this local artifact. See [tokenizer setup](extraction.md#setup). |
-| `GEMINI_API_KEY`, `REGULATION_ANSWERS_ENABLED=true` | Use a server-side key from the approved Google project. Leave `TRADE_EXPLANATION_MODEL` unset or pin `gemini-3.5-flash-lite`. Existing `PUBLIC_AI_GEMINI_*`, `PUBLIC_AI_EMBEDDING_*` and `PUBLIC_AI_PINECONE_*` caps may be lowered. |
+| `GEMINI_API_KEY`, `REGULATION_ANSWERS_ENABLED=true` | Optional. Keep Gemini off for the first retrieval-only smoke test. To enable it later, use a server-side key from the approved Google project. Leave `TRADE_EXPLANATION_MODEL` unset or pin `gemini-3.5-flash-lite`. Existing provider caps may be lowered. |
 
 [Vercel request headers](https://vercel.com/docs/headers/request-headers) ·
 [Vercel Hobby terms](https://vercel.com/legal/terms#4-hobby-plan) ·
@@ -212,3 +214,84 @@ research. Reserve account credits atomically and settle only sufficiently
 complete, grounded answers. Restore credits for incomplete or failed results
 while keeping rate-limit attempts and actual provider usage. Cover retries,
 disconnects and ambiguous settlement before releasing the change.
+
+## Retrieval-first evaluation, 13 December 2026
+
+The previous trial required a Gemini key at admission. For eligible ambiguous
+questions it could call Gemini once before search for hints. On an uncached
+answer with evidence it could call again to select already validated excerpts.
+Query ideas are optional and ranking, legal filters, evidence construction,
+takeaways and citation rendering are server code. Gemini does not write the
+legal claims. The earlier 54 live development requests recorded 20 fresh
+Gemini answers, 15 validated cache hits, 19 other outcomes, 51,516 input tokens
+and 2,864 output and thinking tokens. The current hosted shared ledger shows
+10 Gemini calls, 17,938 input tokens, 897 output tokens and 55 Pinecone queries
+at inspection. Shared counters combine routes and do not identify interpretation
+versus selection. The overlapping Free rollup is excluded from those totals.
+[Historical live evaluation](end-to-end-evaluation.md#live-answers-and-fixes)
+
+Replay of nine existing beginner, reference, scope and coverage questions used
+fixed evidence and metered provider fixtures. The baseline ran from `e4c1f29`.
+Timings measure local orchestration with mocked latency. Credit outcomes below
+are classifications. The disposable PostgreSQL suite verifies actual settlement.
+
+| Mode | Supported | Correctly supported | False supported | Credit releases | Citation references checked | Gemini calls and input/output tokens | Pinecone embeddings, queries, RU | Median local time |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| Baseline | 6/9 | 3/9 | 3/9 | 3/9 | 13/13 | 8, 960/240 | 9/9/9 | 1.17 ms |
+| Retrieval-first, optional Gemini | 3/9 | 3/9 | 0/9 | 6/9 | 12/12 | 1, 120/30 | 9/9/9 | 0.44 ms |
+| Retrieval-first, no Gemini key | 2/9 | 2/9 | 0/9 | 7/9 | 12/12 | 0, 0/0 | 9/9/9 | 0.22 ms |
+
+Both languages returned complete basic-paperwork answers when both approved
+customs clauses were usable under the legal filter. The optional Gemini case
+selected the cited checklist for a natural-language Article 12 reference.
+Broader beginner or shipment-specific questions can receive excerpts. A
+complete filing walkthrough, blanket licensing statements, foreign rules and
+unverified product conditions remain outside direct answers. A direct answer
+can use keyword evidence if semantic search is degraded and the validated
+clauses fully cover the narrow question. The earlier PMK 155 review recorded
+document-level effective-date and transition caveats. Confirm provision-level
+applicability before expecting credit-bearing answers in the hosted smoke test.
+
+Plain Gemini daily or lifetime exhaustion, upstream 429, timeout and a missing
+key preserve available evidence. Gemini reserves usage before a call. An
+upstream failure retains that reservation. An uncertain meter write or missing
+usage on a successful Gemini response fails closed. The pending migration now
+distinguishes ordinary provider capacity from a persisted accounting halt.
+A halt stops admission, further reservations and in-flight supported settlement.
+The hosted migration is still pending and requires approval of the revised SQL.
+Before enabling live Gemini, confirm the account/token limits and exercise the
+protected trial with the key unset first.
+
+### Full publication inventory for approval
+
+The [consolidated eligibility list](batch-production-eligibility.md#consolidated-approval-list)
+and its [exact extraction manifest](batch-production-approvals.sql) identify
+the proposed publication set. It contains 74 approved extractions and 2,780
+previously verified compatible vectors, with 41 eligible as indexed and 33
+retaining annex exclusions. The two held extractions and separate quarantine
+remain private. A read-only hosted check matched all 74 manifest entries and
+2,780 chunk IDs against the exact approval, active extraction, PDF hash, stored
+receipt, chunk fingerprint and indexed development checkpoint. Production
+still has zero publication rows. Historical evidence remains subject to
+as-of-date filtering.
+The [existing commands](batch-production-eligibility.md#operator-commands)
+recheck identity before copying. PMK 155 is the first smoke-test candidate.
+Obtain separate authorization for the bulk copy after verifying the first one.
+
+At batches of 32 per document, a clean full copy has 129 batches and requires
+zero new embedding tokens. Plan for about 520 RU for source fetch, empty-target
+fetch and one visibility query per batch at 1 RU each. Retries and an existing
+target can increase reads. At 1.2 KB of metadata and ID per record, 1,024
+float32 dimensions imply about 15 MB of new storage and 15,000 WU. Using the
+publisher's 10 KB metadata limit gives approximately 40 MB and 40,000 WU as a
+planning bound for a clean copy. Measure actual serialized records, upsert
+usage and visibility retries when authorized. The existing December operator
+ledger records 663,478 E5 tokens, 3,008 vector writes, 862 search requests and
+1,133 RU. It is an application meter, with a different scope from provider
+billing. [Pinecone cost model](https://docs.pinecone.io/guides/cost/understand-cost)
+
+The owner supplied Pinecone console totals of 437/1,000,000 RU, approximately
+15,000/2,000,000 WU, 0.031/2 GB storage and 0.038/1 GB egress. The estimated
+copy fits the displayed allowance. Recheck immediately before publication.
+Starter's project-wide runtime credential remains a separate release blocker.
+[Starter limits](https://www.pinecone.io/pricing/)

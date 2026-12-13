@@ -12,7 +12,7 @@ import type { z } from "zod";
 import type { previousQuestion } from "@/lib/regulations/hybrid/query";
 
 type Previous = z.output<typeof previousQuestion>;
-type Answer = ReturnType<typeof answerFromEvidence> & { canRetryGeneration?: boolean; researchContext?: Previous };
+type Answer = ReturnType<typeof answerFromEvidence> & { canRetryGeneration?: boolean; researchContext?: Previous; interpretation?: string };
 const statusLabels: Record<Answer["evidenceStatus"], string> = {
   supported: "Supported by retrieved evidence", partial: "Partial evidence", insufficient: "Insufficient evidence",
   conflicting: "Conflicting official sources", requires_verification: "Verification needed",
@@ -178,6 +178,13 @@ export function RegulationResearch({ product, products, trial = false }: { produ
   }
 
   const sources = new Map(result?.citations.map((citation) => [citation.id, citation]));
+  const answerMode = result?.evidenceStatus === "supported"
+    ? result.generation === "gemini" || result.generation === "cache" || result.interpretation === "gemini"
+      ? trial ? "Jawaban dengan bantuan AI" : "AI-assisted answer"
+      : result.generation === "direct" ? trial ? "Jawaban langsung dari peraturan" : "Direct regulatory evidence answer" : null
+    : result?.citations.length ? trial ? "Kutipan resmi" : "Official excerpts" : null;
+  const resultStatus = result?.evidenceStatus === "partial" && trial ? "Bukti sebagian"
+    : result ? statusLabels[result.evidenceStatus] : null;
   const warningText = (warning: string) => warning === "product_specific_evidence_unavailable" && !result?.citations.length
     ? "The corpus has no verified evidence for this product and question." : warningLabels[warning];
   return <>
@@ -218,14 +225,14 @@ export function RegulationResearch({ product, products, trial = false }: { produ
     </search>
     <p role="status" aria-live="polite" className={loading ? "text-sm text-secondary" : "sr-only"}>
       {loading ? "Retrieving official sources and checking their status." : result
-        ? `${statusLabels[result.evidenceStatus]}${result.generation === "evidence" && result.citations.length ? ". Official excerpts available." : ""}` : ""}
+        ? [resultStatus, answerMode].filter(Boolean).join(". ") : ""}
     </p>
     {error && <p role="alert" className="surface p-4">{error}</p>}
     {result && <section aria-labelledby="regulation-result" className="space-y-5">
       <div className="surface space-y-3 p-4 sm:p-6">
-        <h2 id="regulation-result" className="section-title">{statusLabels[result.evidenceStatus]}</h2>
+        <h2 id="regulation-result" className="section-title">{resultStatus}</h2>
         <p>{result.answer}</p>
-        {result.generation === "evidence" && result.citations.length > 0 && <p className="text-sm font-semibold">Official excerpts</p>}
+        {answerMode && <p className="text-sm font-semibold">{answerMode}</p>}
         {result.missingInformation?.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-secondary">
           {result.missingInformation.map((missing) => <li key={missing}>{missing}</li>)}
         </ul>}

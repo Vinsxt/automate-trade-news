@@ -16,9 +16,15 @@ export async function generateWithBudget(ai: GoogleGenAI, params: GenerateConten
     throw error;
   });
   const usage = response.usageMetadata;
+  if (budget.trial && usage?.promptTokenCount === undefined) {
+    budget.blocked = new Error("public_ai_meter_unavailable");
+    throw budget.blocked;
+  }
   if (usage) await budget.record(reservation, {
     gemini_calls: 1, ...(usage.promptTokenCount !== undefined && { gemini_input: usage.promptTokenCount }),
-    ...(usage.candidatesTokenCount !== undefined && { gemini_output: usage.candidatesTokenCount + (usage.thoughtsTokenCount ?? 0) }),
+    ...(usage.candidatesTokenCount !== undefined || usage.thoughtsTokenCount !== undefined
+      ? { gemini_output: (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0) } : {}),
   });
+  if (budget.blocked) throw budget.blocked;
   return response;
 }

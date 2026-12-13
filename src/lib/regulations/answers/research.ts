@@ -2,10 +2,11 @@ import type { PublicProviderBudget } from "../../ai/public-limits";
 import { digest } from "../documents/chunk";
 import { ZodError } from "zod";
 import { understandQuery, type AskInput } from "../hybrid/query";
-import { prepareQuestion } from "../hybrid/question";
+import { prepareQuestion, questionRequirements } from "../hybrid/question";
 import type { regulationSearchRuntime } from "../hybrid/runtime";
-import { answerFromEvidence, buildEvidence, regulatoryPrompt, validateSelection } from "./answer";
+import { answerFromEvidence, buildEvidence, hasConcreteTakeaway, regulatoryPrompt, selectDirectEvidence, validateSelection } from "./answer";
 import { answerModel, interpretRegulationQuestion, selectRegulationEvidence } from "./gemini";
+import { researchTrialOutcome } from "./trial-outcome";
 
 export function regulationAnswerSetting(value: string | undefined, fallback: number, min: number, max: number) {
   const n = Number(value);
@@ -21,36 +22,61 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
   const geminiEnabled = !!apiKey && process.env.REGULATION_ANSWERS_ENABLED === "true";
   let interpreted: Awaited<ReturnType<typeof interpretRegulationQuestion>> | undefined;
   let interpretation: "deterministic" | "gemini" | "fallback" = "deterministic";
-  if (question.interpret && !clarify && geminiEnabled) {
+  async function interpret(key: string) {
     const began = performance.now();
+    const deadline = AbortSignal.timeout(4_000);
     try {
-      interpreted = await interpretRegulationQuestion(apiKey, original, effective.query,
-        AbortSignal.any([signal, AbortSignal.timeout(4_000)]), budget);
+      interpreted = await interpretRegulationQuestion(key, original, effective.query,
+        AbortSignal.any([signal, deadline]), budget);
       interpretation = "gemini";
-    } catch { interpretation = "fallback"; }
+    } catch (error) {
+      if (budget.blocked) throw budget.blocked;
+      signal.throwIfAborted();
+      interpretation = "fallback";
+      return generationError(error, deadline.aborted);
+    }
     finally { timings.interpretation = performance.now() - began; }
   }
-  let started = performance.now();
+  if (!budget.trial && question.interpret && !clarify && geminiEnabled) await interpret(apiKey);
   const dbBefore = timings.postgres ?? 0;
   const contextFocus = contextualTopic === "cost" || contextualTopic === "issuer" ? contextualTopic : undefined;
-  const search = await runtime.search(effective, budget, { hints: interpreted?.hints, contextualDocuments, clarify: !!clarify, contextFocus });
-  timings.retrieval = performance.now() - started;
-  if (timings.postgres !== undefined) timings.postgres_retrieval = timings.postgres - dbBefore;
-  const previousDefaultLanguage = understandQuery(search.query).language === "en" ? "en" : "id";
+  async function retrieve() {
+    const started = performance.now();
+    const found = await runtime.search(effective, budget, { hints: interpreted?.hints, contextualDocuments, clarify: !!clarify, contextFocus });
+    if (budget.blocked) throw budget.blocked;
+    signal.throwIfAborted();
+    timings.retrieval = (timings.retrieval ?? 0) + performance.now() - started;
+    if (timings.postgres !== undefined) timings.postgres_retrieval = timings.postgres - dbBefore;
+    return found;
+  }
+  let search = await retrieve();
+  let interpretationFailure: string | undefined;
+  if (budget.trial && question.interpret && !clarify && geminiEnabled && !search.evidence.length &&
+    !search.warnings.includes("semantic_search_unavailable")) {
+    interpretationFailure = await interpret(apiKey);
+    if (interpreted) search = await retrieve();
+  }
+  const understood = understandQuery(search.query);
+  const previousDefaultLanguage = understood.language === "en" ? "en" : "id";
   const context = { question: original, mode: search.mode, asOf: search.asOf, product: search.product ?? null, coverage: search.productCoverage,
     ...(original !== search.query && { resolvedQuestion: search.query }),
     ...(previousDefaultLanguage !== answerLanguage && { answerLanguage }),
   };
-  started = performance.now();
+  let started = performance.now();
   const evidence = buildEvidence(search,
     setting(process.env.REGULATION_ANSWER_CONTEXT_TOKENS, 6500, 1500, 12000) -
       Buffer.byteLength(regulatoryPrompt + JSON.stringify(context)), setting(process.env.REGULATION_ANSWER_EVIDENCE_LIMIT, 6, 1, 10), answerLanguage);
-  const render = (chosen?: ReturnType<typeof validateSelection>, generation?: "gemini" | "cache") => {
+  const render = (chosen?: ReturnType<typeof validateSelection>, generation?: "gemini" | "cache" | "direct") => {
     const answer = answerFromEvidence(search, evidence, chosen, generation, answerLanguage, contextualDocuments);
     const en = answerLanguage === "en";
     if (clarify === "reference") answer.answer = en ? "Which document or requirement are you asking about?" : "Dokumen atau persyaratan mana yang Anda maksud?";
     if (clarify === "product") answer.answer = en ? "Which form of the product are you exporting? Give the product description or HS code if you know it."
       : "Produk dalam bentuk apa yang akan Anda ekspor? Sebutkan deskripsi produk atau kode HS jika diketahui.";
+    if (budget.trial && contextualTopic && answer.evidenceStatus === "supported") {
+      answer.evidenceStatus = "partial";
+      answer.answer = en ? "These official excerpts provide context for your follow-up. They do not establish a complete answer."
+        : "Kutipan resmi ini memberi konteks untuk pertanyaan lanjutan Anda. Sumber tersebut belum memberi jawaban lengkap.";
+    }
     if (contextualDocuments && contextualTopic === "issuer" && answer.sections.some((section) => section.evidenceIds.some((id) =>
       evidence.some((item) => item.id === id && item.identifier?.startsWith("PMK 155/PMK.04/2022") && item.article === "2"))) &&
       evidence.every((item) => item.applicability === "general_export")) {
@@ -65,9 +91,22 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     };
   };
   const fallback = render();
+  if (budget.trial && !clarify && !input.previous && !contextualTopic && !effective.product && !effective.productCategory) {
+    const selection = selectDirectEvidence(search, evidence, effective.hsCode);
+    if (selection) {
+      const answer = render(selection, "direct");
+      if (researchTrialOutcome({ answer }) === "supported") {
+        timings.context = performance.now() - started;
+        return { answer };
+      }
+    }
+  }
   timings.context = performance.now() - started;
-  if (!evidence.length || clarify || fallback.evidenceStatus === "conflicting" || !geminiEnabled) {
-    return { answer: fallback, clarification: Boolean(clarify) };
+  if (!evidence.length || clarify || fallback.evidenceStatus === "conflicting" || !geminiEnabled ||
+    (budget.trial && (fallback.evidenceStatus === "requires_verification" || fallback.missingInformation.length ||
+      understood.importRules || understood.destination || understood.generalExport === "licensing" ||
+      !questionRequirements(search.query).length || !evidence.some((item) => hasConcreteTakeaway(item.takeaway))))) {
+    return { answer: fallback, clarification: Boolean(clarify), generationFailure: interpretationFailure };
   }
 
   let deadline: AbortSignal | undefined;
@@ -109,15 +148,21 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     if (key) await runtime.db.rpc("finish_regulation_answer", {
       key, selected: chosen ? JSON.stringify({ sections: chosen }) : null, prompt_tokens: result.input, completion_tokens: result.output,
     });
+    const answer = chosen ? render(chosen, "gemini") : fallback;
     return {
-      answer: chosen ? render(chosen, "gemini") : fallback,
+      answer: budget.trial && answer.evidenceStatus === "supported" && researchTrialOutcome({ answer }) !== "supported" ? fallback : answer,
       usage: { inputTokens: result.input, outputTokens: result.output },
       generationFailure,
     };
   } catch (error) {
-    const status = typeof error === "object" && error && "status" in error ? error.status : undefined;
-    const generationFailure = error instanceof Error && error.message === "provider_capacity" ? "budget_unavailable"
-      : deadline?.aborted ? "provider_timeout" : status === 429 ? "provider_rate_limit" : "generation_unavailable";
-    return { answer: fallback, generationFailure };
+    if (budget.blocked) throw budget.blocked;
+    signal.throwIfAborted();
+    return { answer: fallback, generationFailure: generationError(error, deadline?.aborted) };
   }
+}
+
+function generationError(error: unknown, timedOut?: boolean) {
+  const status = typeof error === "object" && error && "status" in error ? error.status : undefined;
+  return error instanceof Error && ["provider_capacity", "trial_provider_exhausted"].includes(error.message) ? "budget_unavailable"
+    : timedOut ? "provider_timeout" : status === 429 ? "provider_rate_limit" : "generation_unavailable";
 }

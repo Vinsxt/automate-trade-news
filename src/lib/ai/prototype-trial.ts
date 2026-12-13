@@ -23,11 +23,11 @@ type Db = ReturnType<typeof createPrototypeTrialClient>;
 
 function context(request: NextRequest, allowMissingOrigin = false) {
   if (!merchantTrialEnabled() || process.env.PROTOTYPE_RAG_BUDGET_APPROVED !== "true" ||
-    process.env.REGULATION_ANSWERS_ENABLED !== "true" || !process.env.GEMINI_API_KEY?.trim() ||
     !process.env.REGULATION_PRODUCTION_PINECONE_KEY?.trim() || !process.env.REGULATION_E5_TOKENIZER?.trim() ||
     process.env.PINECONE_PLAN !== "starter" || !process.env.PINECONE_INDEX_NAME?.trim() ||
     !process.env.REGULATION_SEARCH_SUPABASE_JWT?.trim() ||
-    (process.env.TRADE_EXPLANATION_MODEL && process.env.TRADE_EXPLANATION_MODEL !== EXPLANATION_MODEL)) {
+    (process.env.REGULATION_ANSWERS_ENABLED === "true" && process.env.GEMINI_API_KEY?.trim() &&
+      process.env.TRADE_EXPLANATION_MODEL && process.env.TRADE_EXPLANATION_MODEL !== EXPLANATION_MODEL)) {
     return { denied: 503 as const, code: "trial_unavailable" };
   }
   return productionGuestContext(request, null, allowMissingOrigin, true);
@@ -111,6 +111,7 @@ export async function withPrototypeTrial(request: NextRequest, signal: AbortSign
   try {
     const db = createPrototypeTrialClient();
     const admit = await credit(db, "admit", access.ip, session.guest.guestId, id.data, signal);
+    if (admit.reason === "trial_provider_halted") return fail(503, "trial_unavailable");
     if (admit.reason) return fail(admit.reason === "trial_duplicate" ? 409 : 429, admit.reason, admit.reset_at, admit.remaining);
 
     let response: Response;

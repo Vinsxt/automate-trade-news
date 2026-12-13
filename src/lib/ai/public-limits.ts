@@ -114,11 +114,11 @@ function denied(code: string, status: number, reset?: string | null) {
   }, { status, headers });
 }
 
-const rejectionCode = z.enum(["guest_day", "account_month", "account_period", "ip_hour", "guest_minute", "global_day", "global_concurrency", "guest_concurrency", "provider_capacity"]);
+const rejectionCode = z.enum(["guest_day", "account_month", "account_period", "ip_hour", "guest_minute", "global_day", "global_concurrency", "guest_concurrency", "provider_capacity", "trial_provider_exhausted"]);
 function logRejection(reason: string, pool: "local" | "production") {
   const category = rejectionCode.safeParse(reason).data;
   securityEvent(category?.endsWith("_concurrency") ? "concurrency_rejected"
-    : category === "global_day" || category === "provider_capacity" ? "global_budget_rejected" : "rate_limit_rejected",
+    : category === "global_day" || category === "provider_capacity" || category === "trial_provider_exhausted" ? "global_budget_rejected" : "rate_limit_rejected",
   { pool, category });
 }
 
@@ -158,7 +158,8 @@ export class PublicProviderBudget {
       securityEvent("provider_usage", { pool: this.pool, category: "reserved", usage: estimated });
       return { estimated, reset: decision.reset_at };
     } catch (error) {
-      if (optionalCapacity && error instanceof RateLimit && error.reason === "provider_capacity") {
+      if (optionalCapacity && error instanceof RateLimit && (error.reason === "provider_capacity" ||
+        this.trial && error.reason === "trial_provider_exhausted")) {
         logRejection(error.reason, this.pool);
         throw error;
       }

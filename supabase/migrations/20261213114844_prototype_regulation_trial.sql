@@ -59,7 +59,9 @@ begin
 
   if p_action = 'settle' then
     update public.prototype_regulation_attempts a
-       set outcome = case when a.expires_at <= now_at then 'expired' else p_outcome end
+       set outcome = case when a.expires_at <= now_at then 'expired'
+         when exists (select 1 from public.public_ai_counters where pool = 'prototype-provider' and scope = 'halt') then 'provider_failure'
+         else p_outcome end
      where a.id = p_id and a.ip_hash = p_ip and a.guest_id = p_guest and a.outcome = 'pending';
     select a.outcome into outcome from public.prototype_regulation_attempts a
       where a.id = p_id and a.ip_hash = p_ip and a.guest_id = p_guest;
@@ -79,7 +81,9 @@ begin
   from public.prototype_regulation_attempts a;
 
   if p_action = 'admit' then
-    if exists (select 1 from public.prototype_regulation_attempts a where a.id = p_id) then
+    if exists (select 1 from public.public_ai_counters where pool = 'prototype-provider' and scope = 'halt') then
+      reason := 'trial_provider_halted';
+    elsif exists (select 1 from public.prototype_regulation_attempts a where a.id = p_id) then
       reason := 'trial_duplicate';
     elsif total >= 300 then
       reason := 'trial_closed';
@@ -117,8 +121,10 @@ begin
     raise exception 'invalid trial provider reservation';
   end if;
   perform pg_advisory_xact_lock(1942051203, hashtext('provider'));
-  if exists (select 1 from public.public_ai_counters where pool = 'prototype-provider' and scope = 'halt')
-    or exists (select 1 from jsonb_each_text(p_amounts) m
+  if exists (select 1 from public.public_ai_counters where pool = 'prototype-provider' and scope = 'halt') then
+    return jsonb_build_object('reason', 'trial_provider_halted', 'reset_at', null);
+  end if;
+  if exists (select 1 from jsonb_each_text(p_amounts) m
       left join public.public_ai_counters c on c.pool = 'prototype-provider' and c.scope = m.key
         and c.subject = 'lifetime' and c.window_start = epoch
       where coalesce(c.used, 0) + m.value::int > (caps->>m.key)::int) then
