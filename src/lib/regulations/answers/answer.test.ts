@@ -99,3 +99,18 @@ test("documents fallback presents the alternatives from a reviewed export quaran
   assert.match(answer.sections[0].content ?? "", /KT-1 or KT-2.*Confirm which document/);
   assert.equal(answer.citations[0].pageStart, 331);
 });
+
+test("compound answers keep customs paperwork and conditional licensing distinct from unverified duties", () => {
+  const search = { ...base, query: "What documents, permits and taxes do I need to export coffee to Australia?", evidence: [
+    { ...base.evidence[0], article: "12", identifier: "PMK 155/PMK.04/2022 Tahun 2022", applicability: "general_export" as const,
+      text: "kelengkapan pengisian data Pemberitahuan Pabean Ekspor dan dokumen pelengkap pabean. invoice; packing list; bill of lading/airway bill; dokumen pelengkap lainnya" },
+    { ...base.evidence[0], article: "2", identifier: "Permendag 23 Tahun 2023", applicability: "general_export" as const,
+      context: [{ text: "neighboring clause ".repeat(500), pageStart: 5, pageEnd: 5 }],
+      text: "Dalam hal Ekspor atas barang tertentu, Eksportir wajib memiliki Perizinan Berusaha di bidang Ekspor." },
+  ] };
+  const result = answerFromEvidence(search, buildEvidence(search, 6500, 6), undefined, "evidence", "en");
+  assert.equal(result.evidenceStatus, "partial");
+  assert.ok(result.sections.some((section) => section.content?.includes("packing list")));
+  assert.ok(result.sections.some((section) => section.content?.includes("for certain goods")));
+  assert.ok(result.missingInformation.some((gap) => gap.includes("duties")));
+});

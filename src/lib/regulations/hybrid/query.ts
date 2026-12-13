@@ -2,6 +2,7 @@ import { hasProduct, normalizeHs } from "../products";
 import { z } from "zod";
 import { jakartaDate, parseLegalDate } from "../validity/dates";
 import { instrumentKey } from "../validity/relationships";
+import { MARKETS } from "../../trade/cohort";
 
 export const searchInput = z.strictObject({
   query: z.string().trim().min(2).max(480).refine((text) => /[\p{L}\p{N}]/u.test(text)),
@@ -23,10 +24,16 @@ export const searchInput = z.strictObject({
 export type SearchInput = z.output<typeof searchInput>;
 
 // HTTP callers select a question and filters. Retrieval controls stay on the server.
-export const researchInput = searchInput.omit({ topK: true, limit: true, rrfK: true }).refine((input) => {
+const selectors = searchInput.omit({ topK: true, limit: true, rrfK: true });
+export const previousQuestion = selectors.pick({ query: true, productHs: true, asOf: true });
+export const askInput = selectors.extend({ previous: previousQuestion.optional() }).refine(validResearchDate, { path: ["asOf"] });
+export type AskInput = z.output<typeof askInput>;
+function validResearchDate(input: Pick<SearchInput, "asOf" | "query">) {
   const date = input.asOf ?? understandQuery(input.query).asOf;
   return !date || (!!parseLegalDate(date) && date <= jakartaDate(new Date()));
-}, { path: ["asOf"] }).transform((input): SearchInput => searchInput.parse(input));
+}
+export const researchInput = selectors.refine(validResearchDate, { path: ["asOf"] })
+  .transform((input): SearchInput => searchInput.parse(input));
 
 
 const stop = new Set("apa apakah saja yang untuk pada dalam dari dan atau dengan bagaimana cara saya the what how are does do i is of from to in an a s please tentang tahun nomor nom no pasal hs code kode export ekspor indonesia indonesian".split(" "));
@@ -52,6 +59,11 @@ const requiredEvidenceGroups = [
   ["dilarang", "larangan", "prohibited", "prohibition"],
   ["tata laksana ekspor", "prosedur ekspor", "export procedures", "kepabeanan di bidang ekspor", "pemberitahuan pabean ekspor"],
 ] as const;
+const destinationPattern = new RegExp(`\\b(?:tujuan|ke|destination:?|to|in|di)\\s+(${[
+  ...Object.values(MARKETS).map((name) => name.toLowerCase()),
+  "amerika serikat", "singapura", "jepang", "tiongkok", "jerman", "belanda", "inggris",
+  "uni emirat arab", "malaysia", "uni eropa", "european union",
+].join("|")})\\b`);
 const evidenceGroups = [
   ...requiredEvidenceGroups,
   ["dokumen", "documents", "document"],
@@ -96,8 +108,8 @@ export function understandQuery(original: string) {
   const historical = !!asOf || /\b(?:historis|historical|formerly|sebelumnya)\b/.test(normalized);
   const procedure = /\b(?:peb|pemberitahuan (?:ekspor barang|pabean ekspor)|export declaration)\b/.test(normalized) ? "PEB"
     : /\b(?:ska|certificate of origin|surat keterangan asal)\b/.test(normalized) ? "SKA" : null;
-  const commodity = /\b(?:produk\s+)?(kayu|timber|kopi|coffee|batubara|coal|kratom|beras|rice|nikel|nickel|kelapa sawit|palm oil)\b/.exec(normalized)?.[1] ?? null;
-  const destination = /\b(?:tujuan|ke|destination:?|to)\s+(amerika serikat|united states|singapore|singapura|jepang|japan|china|tiongkok|malaysia|uni eropa|european union)\b/.exec(normalized)?.[1] ?? null;
+  const commodity = /\b(kayu|timber|kopi|coffee|kakao|cocoa|batubara|coal|kratom|beras|rice|nikel|nickel|kelapa sawit|palm oil|rubber|karet)\b/.exec(normalized)?.[1] ?? null;
+  const destination = destinationPattern.exec(normalized)?.[1] ?? null;
   const importRules = /\b(?:import (?:rules|requirements)|rules for importing|(?:aturan|ketentuan|persyaratan) impor)\b/.test(normalized);
   const foreignImportOnly = importRules && !/\b(?:ekspor|export|exporting)\b/.test(normalized);
   const companyEligibility = /\b(?:perlu|harus|wajib) (?:memiliki|mendirikan) (?:perusahaan|badan usaha)\b.*\bekspor\b/.test(normalized);

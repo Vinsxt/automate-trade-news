@@ -58,7 +58,8 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
       });
     }
   } catch { return { denied: 503 as const }; }
-  async function search(input: SearchInput, budget: PublicProviderBudget) {
+  async function search(input: SearchInput, budget: PublicProviderBudget, controls?: Pick<Parameters<typeof hybridSearch>[2],
+    "hints" | "contextualDocuments" | "clarify" | "contextFocus">) {
     if (productionVectors) {
       const published = await db.from("regulation_vector_publications").select("document_id")
         .eq("namespace", productionVectors.namespace).eq("embedding_model", productionVectors.model)
@@ -70,7 +71,7 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
     const freshness = Number(process.env.REGULATION_STATUS_FRESHNESS_DAYS ?? 30);
     let productionUnavailable = false;
     const result = await hybridSearch(input, db, {
-      index, namespace, timings, freshnessDays: Number.isInteger(freshness) && freshness >= 1 && freshness <= 365 ? freshness : 30,
+      ...controls, index, namespace, timings, freshnessDays: Number.isInteger(freshness) && freshness >= 1 && freshness <= 365 ? freshness : 30,
       semantic: pineconeKey && tokenizer ? async (query, topK) => {
         const timeout = AbortSignal.timeout(8_000);
         const semanticSignal = AbortSignal.any([signal, timeout]);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { hybridSearch } from "../hybrid/engine";
 import { understandQuery } from "../hybrid/query";
+import { questionRequirements } from "../hybrid/question";
 import { quarantineDocumentCodes } from "../documents/product-evidence";
 
 type Search = Awaited<ReturnType<typeof hybridSearch>>;
@@ -94,13 +95,20 @@ function evidenceItem(row: Search["evidence"][number], id: string, language: "en
     applicability: row.applicability, productEvidence: row.productEvidence, takeaway: takeawayFor(row, language) ?? genericTakeaway(language) };
 }
 
-export function buildEvidence(search: Search, budget: number, limit: number) {
+export function buildEvidence(search: Search, budget: number, limit: number, answerLanguage?: "en" | "id") {
   const result: ReturnType<typeof evidenceItem>[] = [];
   const seen = new Set<string>();
-  const language = understandQuery(search.query).language === "en" ? "en" : "id";
+  const language = answerLanguage ?? (understandQuery(search.query).language === "en" ? "en" : "id");
   const generalRows = search.evidence.filter((row) => row.applicability === "general_export");
   const general = generalRows.find((row) => takeawayFor(row, language)) ?? generalRows[0];
-  const rows = general && search.evidence[0] !== general
+  const requested = questionRequirements(search.query);
+  const compound = requested.length > 1;
+  const priorities = compound ? [
+    requested.includes("documents") && generalRows.find((row) => row.article === "12" && takeawayFor(row, language)),
+    requested.includes("licensing") && generalRows.find((row) => row.identifier?.startsWith("Permendag 23 Tahun 2023") && takeawayFor(row, language)),
+    ...requested.map((kind) => search.evidence.find((row) => row.productEvidence?.requirement === kind)),
+  ].filter((row) => !!row) : [];
+  const rows = priorities.length ? [...new Set([...priorities, ...search.evidence])] : general && search.evidence[0] !== general
     ? [...search.evidence.slice(0, 1), general, ...search.evidence.slice(1).filter((row) => row !== general)]
     : search.evidence;
   let remaining = budget;
@@ -109,6 +117,11 @@ export function buildEvidence(search: Search, budget: number, limit: number) {
     const key = `${row.identifier}:${row.article}:${row.text}`;
     if (seen.has(key)) continue;
     const item = evidenceItem(row, `S${result.length + 1}`, language);
+    if (compound && item.applicability === "general_export") {
+      // Keep each cited clause intact and leave room for the other requested topics.
+      item.context = [];
+      item.amendments = item.amendments.slice(0, 2);
+    }
     // Count UTF-8 bytes conservatively for multilingual input, including metadata.
     const cost = Buffer.byteLength(JSON.stringify(item)) + 2;
     if (cost > remaining) continue;
@@ -148,9 +161,9 @@ export function validateSelection(raw: string, evidence: Evidence, query?: strin
 }
 
 export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: ReturnType<typeof validateSelection>,
-  generation: "gemini" | "cache" | "evidence" = "evidence") {
+  generation: "gemini" | "cache" | "evidence" = "evidence", answerLanguage?: "en" | "id", contextualDocuments?: boolean) {
   const understood = understandQuery(search.query);
-  const lang = understood.language === "en" ? "en" : "id";
+  const lang = answerLanguage ?? (understood.language === "en" ? "en" : "id");
   const commodity = understood.commodity ?? /\b(kelapa|coconut|processed coconut)\b/i.exec(search.query)?.[1];
   const specific = !!search.productCoverage || !!commodity || !!understood.hsCode || understood.intent === "commodity_requirements";
   const scoped = evidence.some((row) => row.binding &&
@@ -177,7 +190,20 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   }
   const selected = chosen?.flatMap((group) => group.evidenceIds).map((id) => evidence.find((item) => item.id === id));
   const bindingSelected = selected?.some((item) => item?.binding && (search.mode === "historical" || item.current));
-  const evidenceStatus = !evidence.length ? "insufficient" : conflict ? "conflicting" : (specific && !scoped) || understood.invoiceComparison ? "partial" :
+  const requirements = questionRequirements(search.query);
+  const multipart = requirements.length > 1;
+  const missingRequirements = multipart ? requirements.filter((kind) => !evidence.some((item) =>
+    item.productEvidence?.requirement === kind ||
+    kind === "documents" && item.applicability === "general_export" && item.article === "12" && item.takeaway !== genericTakeaway(lang))) : [];
+  if (missingRequirements.length) {
+    const translated = { licensing: "perizinan", documents: "dokumen", duties: "bea keluar", restrictions: "pembatasan",
+      inspection: "pemeriksaan", certification: "sertifikasi" };
+    for (const kind of missingRequirements) {
+      missingInformation.push(lang === "en" ? `Verified evidence for ${kind} for this shipment.` :
+        `Bukti ${translated[kind]} yang terverifikasi untuk pengiriman ini.`);
+    }
+  }
+  const evidenceStatus = !evidence.length ? "insufficient" : conflict ? "conflicting" : (specific && !scoped) || understood.invoiceComparison || missingRequirements.length ? "partial" :
     unverified || !evidence.some((item) => item.binding) ? "requires_verification" : bindingSelected ? "supported" : "partial";
   const degraded = !evidence.length && search.warnings.includes("semantic_search_unavailable");
   const message = {
@@ -201,11 +227,18 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   const dates = evidence.flatMap((item) => item.verifiedOn ?? []).sort();
   const general = evidence.find((item) => item.applicability === "general_export");
   const groups = chosen ? [...chosen] : [];
-  const overview = understood.generalExport && !specific && !conflict;
+  const overview = !conflict && ((understood.generalExport && !specific) || contextualDocuments ||
+    (multipart && (requirements.includes("documents") || requirements.includes("licensing"))));
   if (overview) {
-    const articles = understood.generalExport === "licensing" ? [["2", "licensing"]] as const : [["2", "procedure"], ["12", "documents"]] as const;
-    for (const [article, kind] of articles) {
-      const item = evidence.find((item) => item.applicability === "general_export" && item.article === article && item.takeaway !== genericTakeaway(lang));
+    const articles = [
+      ...(understood.generalExport !== "licensing" && (contextualDocuments || !multipart || requirements.includes("documents"))
+        ? [["PMK 155/PMK.04/2022", "2", "procedure"], ["PMK 155/PMK.04/2022", "12", "documents"]] as const : []),
+      ...(understood.generalExport === "licensing" || multipart && requirements.includes("licensing")
+        ? [["Permendag 23 Tahun 2023", "2", "licensing"]] as const : []),
+    ];
+    for (const [identifier, article, kind] of articles) {
+      const item = evidence.find((item) => item.applicability === "general_export" && item.article === article &&
+        item.identifier?.startsWith(identifier) && item.takeaway !== genericTakeaway(lang));
       if (item && !groups.some((group) => group.evidenceIds.includes(item.id))) {
         groups.push({ kind, evidenceIds: [item.id], takeaway: item.takeaway });
       }
@@ -217,7 +250,7 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
     const documents = evidence.filter((item) =>
       (item.productEvidence || item.applicability === "general_export") &&
       scopes.documents.test(item.text) && item.takeaway !== genericTakeaway(lang));
-    for (const item of documents) {
+    for (const item of documents.filter((row) => !groups.some((group) => group.evidenceIds.includes(row.id)))) {
       groups.push({ kind: "documents", evidenceIds: [item.id], takeaway: item.takeaway });
     }
   }
