@@ -2,6 +2,9 @@
   "name": "automate-trade-news",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "overrides": {
     "@crawlee/core": {
       "minimatch": "11.0.10"

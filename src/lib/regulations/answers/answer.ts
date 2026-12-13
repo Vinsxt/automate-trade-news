@@ -3,6 +3,7 @@ import type { hybridSearch } from "../hybrid/engine";
 import { understandQuery } from "../hybrid/query";
 import { questionRequirements } from "../hybrid/question";
 import { quarantineDocumentCodes } from "../documents/product-evidence";
+import { instrumentKey } from "../validity/relationships";
 
 type Search = Awaited<ReturnType<typeof hybridSearch>>;
 export const sections = ["requirements", "documents", "licensing", "procedure", "commodity", "exceptions", "regulations"] as const;
@@ -86,6 +87,14 @@ const genericTakeaway = (language: "en" | "id") => language === "en"
   ? "Check the official excerpt and its conditions for your shipment."
   : "Periksa kutipan resmi dan ketentuannya untuk pengiriman Anda.";
 
+export const hasConcreteTakeaway = (value: string) =>
+  value !== genericTakeaway("id") && value !== genericTakeaway("en");
+
+export function isCustomsChecklist(item: { identifier: string | null; article: string | null; text: string }) {
+  return item.article === "12" && instrumentKey(item.identifier ?? "") === "pmk:155/pmk.04:2022" &&
+    /invoice;.*packing list;.*bill of lading\/airway bill;.*dokumen pelengkap lainnya/i.test(item.text.replace(/\s+/g, " "));
+}
+
 function evidenceItem(row: Search["evidence"][number], id: string, language: "en" | "id") {
   return { id, title: row.title, identifier: row.identifier, category: row.category,
     authority: row.issuingAuthority, binding: row.binding, article: row.article, paragraph: row.paragraph, annex: row.annex,
@@ -160,8 +169,50 @@ export function validateSelection(raw: string, evidence: Evidence, query?: strin
   return validated;
 }
 
+// Each direct selection needs the full set of clauses for a narrow question.
+// Broader questions still use validated selection or return excerpts.
+export function selectDirectEvidence(search: Search, evidence: Evidence, explicitHs?: string) {
+  const query = understandQuery(search.query);
+  if (query.destination || query.importRules || search.warnings.some((warning) =>
+    ["incomplete_hs_code", "product_context_unresolved", "historical_date_unspecified"].includes(warning))) return;
+  const eligible = evidence.filter((item) => item.binding && (search.mode === "historical" || item.current) && hasConcreteTakeaway(item.takeaway));
+  const pmk = (article: string) => eligible.find((item) => item.applicability === "general_export" && item.article === article &&
+    instrumentKey(item.identifier ?? "") === "pmk:155/pmk.04:2022");
+  const documentList = eligible.find(isCustomsChecklist);
+  const types = questionRequirements(search.query);
+  type Clause = [(typeof sections)[number], Evidence[number] | undefined];
+  let clauses: Clause[] = [];
+  if (!search.product && !explicitHs && !query.hsCode && !query.commodity) {
+    if (query.generalExport === "documents" && types.every((kind) => kind === "documents")) {
+      clauses = [["procedure", pmk("2")], ["documents", documentList?.applicability === "general_export" ? documentList : undefined]];
+    } else if (query.generalExport === "licensing" && /\b(all products?|every product|semua produk|semua barang|depends? on|tergantung|bergantung)\b/i.test(search.query) &&
+      types.every((kind) => kind === "licensing")) {
+      clauses = [["licensing", eligible.find((item) => item.applicability === "general_export" && item.article === "2" &&
+        instrumentKey(item.identifier ?? "") === "permendag:23:2023")]];
+    } else if (query.procedure === "PEB" && /^(?:(?:what is|where (?:do i|should i) file) (?:the )?(?:peb|export declaration)|(?:apa itu|di mana (?:saya )?menyampaikan) (?:peb|pemberitahuan pabean ekspor))[?.!]*$/i.test(query.normalized)) {
+      clauses = [["procedure", pmk("2")]];
+    } else if (query.law && query.article === "12" && /^dokumen apa (?:yang tercantum )?(?:dalam|di) pasal 12 pmk [\d./a-z]+(?: tahun \d{4})?[?.!]*$/i.test(query.normalized)) {
+      const item = eligible.find((row) => row.article === query.article && instrumentKey(row.identifier ?? "") === query.law);
+      // Only use a full document checklist where the article has a verified short takeaway.
+      if (item?.id === documentList?.id) clauses = [["documents", item]];
+    }
+  }
+  const hs = explicitHs ?? query.hsCode;
+  if (hs && query.hsCode === hs && (
+    /^(?:does hs(?: code)? [\d. ]+ (?:require|need) tpp sir|apakah (?:kode )?hs [\d. ]+ (?:wajib|perlu) tpp sir)[?.!]*$/i.test(query.normalized) ||
+    /^(?:does hs(?: code)? [\d. ]+ (?:require|need) (?:a )?v-legal(?: document)?|apakah (?:kode )?hs [\d. ]+ (?:wajib|perlu) (?:dokumen )?v-legal)[?.!]*$/i.test(query.normalized))) {
+    const tpp = /\btpp sir\b/i.test(query.normalized);
+    const item = eligible.find((row) => row.hsCodes.includes(hs) && row.productEvidence?.code === hs && !row.productEvidence.qualified &&
+      row.productEvidence.requirement === (tpp ? "licensing" : "certification") &&
+      (tpp ? /hanya dapat diekspor.*memiliki TPP SIR/i : /\bDOKUMEN V-LEGAL\b/i).test(row.text.replace(/\s+/g, " ")));
+    clauses = [[tpp ? "licensing" : "documents", item]];
+  }
+  if (!clauses.length || clauses.some(([, item]) => !item)) return;
+  return clauses.flatMap(([kind, item]) => item ? [{ kind, evidenceIds: [item.id], takeaway: item.takeaway }] : []);
+}
+
 export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: ReturnType<typeof validateSelection>,
-  generation: "gemini" | "cache" | "evidence" = "evidence", answerLanguage?: "en" | "id", contextualDocuments?: boolean) {
+  generation: "gemini" | "cache" | "direct" | "evidence" = "evidence", answerLanguage?: "en" | "id", contextualDocuments?: boolean) {
   const understood = understandQuery(search.query);
   const lang = answerLanguage ?? (understood.language === "en" ? "en" : "id");
   const commodity = understood.commodity ?? /\b(kelapa|coconut|processed coconut)\b/i.exec(search.query)?.[1];

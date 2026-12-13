@@ -70,7 +70,7 @@ export function publicRequestContext(request: Request, subject: string | null) {
     cookie: session.signedWithPrevious ? guestSessionCookie(session.guest, config.cookies) : undefined };
 }
 
-export function productionGuestContext(request: NextRequest, subject: string | null, allowMissingOrigin = false) {
+export function productionGuestContext(request: NextRequest, subject: string | null, allowMissingOrigin = false, trial = false) {
   if (enabledSetting() !== "true" || process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" ||
       process.env.PUBLIC_AI_TRUST_VERCEL !== "true") return { denied: 503 as const, code: "public_ai_unavailable" };
 
@@ -84,13 +84,14 @@ export function productionGuestContext(request: NextRequest, subject: string | n
   if (!ip || !secret || !/^[0-9a-f]{64}$/i.test(secret) || secret.length !== 64) {
     return { denied: 503 as const, code: "public_ai_unavailable" };
   }
-  if (!subject) return { denied: 401 as const, code: "sign_in_required" };
-  const value = request.cookies.get(config.cookies.name)?.value;
-  const proof = value ? verifyGuestSession(value, config.cookies) : null;
-  const session = proof?.guest.guestId === subject ? proof : null;
+  if (!subject && !trial) return { denied: 401 as const, code: "sign_in_required" };
+  const cookies = trial ? { ...config.cookies, name: "__Host-gti-trial" } : config.cookies;
+  const value = request.cookies.get(cookies.name)?.value;
+  const proof = value ? verifyGuestSession(value, cookies) : null;
+  const session = trial || proof?.guest.guestId === subject ? proof : null;
   if (value !== undefined && !session) securityEvent("invalid_session", { pool: "production" });
-  return { denied: null, config, session, subject,
-    ip: createHmac("sha256", Buffer.from(secret, "hex")).update(ip).digest("hex") };
+  return { denied: null, config: { ...config, cookies }, session, subject: subject ?? "",
+    ip: createHmac("sha256", Buffer.from(secret, "hex")).update(trial ? `prototype-regulation:${ip}` : ip).digest("hex") };
 }
 
 export const decisionSchema = z.object({
@@ -113,11 +114,11 @@ function denied(code: string, status: number, reset?: string | null) {
   }, { status, headers });
 }
 
-const rejectionCode = z.enum(["guest_day", "account_month", "account_period", "ip_hour", "guest_minute", "global_day", "global_concurrency", "guest_concurrency", "provider_capacity"]);
+const rejectionCode = z.enum(["guest_day", "account_month", "account_period", "ip_hour", "guest_minute", "global_day", "global_concurrency", "guest_concurrency", "provider_capacity", "trial_provider_exhausted"]);
 function logRejection(reason: string, pool: "local" | "production") {
   const category = rejectionCode.safeParse(reason).data;
   securityEvent(category?.endsWith("_concurrency") ? "concurrency_rejected"
-    : category === "global_day" || category === "provider_capacity" ? "global_budget_rejected" : "rate_limit_rejected",
+    : category === "global_day" || category === "provider_capacity" || category === "trial_provider_exhausted" ? "global_budget_rejected" : "rate_limit_rejected",
   { pool, category });
 }
 
@@ -137,7 +138,7 @@ export class PublicProviderBudget {
   noUsableResult = false;
 
   constructor(readonly db: Db, readonly signal: AbortSignal, readonly pool: "local" | "production",
-    private readonly tier: "free" | "pro" = "free", private timings?: Timings) {}
+    private readonly tier: "free" | "pro" = "free", private timings?: Timings, readonly trial = false) {}
 
   async reserve(estimated: Meter, optionalCapacity = false): Promise<Reserve> {
     if (this.blocked) throw this.blocked;
@@ -146,8 +147,8 @@ export class PublicProviderBudget {
       this.signal.throwIfAborted();
       const limits = configuredProviderLimits();
       const percent = setting(`${this.tier}_provider_percent`, this.tier === "free" ? 70 : 100);
-      const result = await this.db.rpc("reserve_account_ai_provider", {
-        p_amounts: estimated, p_limits: limits, p_tier: this.tier, p_percent: percent,
+      const result = await this.db.rpc(this.trial ? "reserve_prototype_regulation_provider" : "reserve_account_ai_provider", {
+        p_amounts: estimated, p_limits: limits, ...(!this.trial && { p_tier: this.tier, p_percent: percent }),
       }).abortSignal(AbortSignal.any([this.signal, AbortSignal.timeout(3_000)]));
       if (result.error) throw new Error("public_ai_meter_unavailable");
       const decision = decisionSchema.parse(result.data);
@@ -157,7 +158,8 @@ export class PublicProviderBudget {
       securityEvent("provider_usage", { pool: this.pool, category: "reserved", usage: estimated });
       return { estimated, reset: decision.reset_at };
     } catch (error) {
-      if (optionalCapacity && error instanceof RateLimit && error.reason === "provider_capacity") {
+      if (optionalCapacity && error instanceof RateLimit && (error.reason === "provider_capacity" ||
+        this.trial && error.reason === "trial_provider_exhausted")) {
         logRejection(error.reason, this.pool);
         throw error;
       }
@@ -171,10 +173,13 @@ export class PublicProviderBudget {
   async record(reservation: Reserve, actual: Meter) {
     const started = performance.now();
     try {
-      const result = await this.db.rpc("record_account_ai_provider", {
-        p_reset: reservation.reset, p_reserved: reservation.estimated, p_actual: actual, p_tier: this.tier,
+      const result = await this.db.rpc(this.trial ? "record_prototype_regulation_provider" : "record_account_ai_provider", {
+        p_reset: reservation.reset, p_reserved: reservation.estimated, p_actual: actual, ...(!this.trial && { p_tier: this.tier }),
       }).abortSignal(AbortSignal.timeout(2_000));
       if (result.error) throw new Error("public_ai_meter_unavailable");
+      if (this.trial && Object.entries(actual).some(([key, amount]) => amount > (reservation.estimated[key as keyof Meter] ?? 0))) {
+        this.blocked = new Error("trial_provider_estimate_exceeded");
+      }
       securityEvent("provider_usage", { pool: this.pool, category: "reported", usage: actual });
     } catch {
       this.blocked = new Error("public_ai_meter_unavailable");
@@ -183,7 +188,7 @@ export class PublicProviderBudget {
     }
   }
 
-  readEstimate() { return setting("pinecone_read_estimate", 25); }
+  readEstimate() { return this.trial ? 25 : setting("pinecone_read_estimate", 25); }
 }
 
 export async function withPublicAi(request: Request, run: (budget: PublicProviderBudget) => Promise<Response>,

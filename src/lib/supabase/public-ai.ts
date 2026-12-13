@@ -6,6 +6,11 @@ import { createSupabaseAdminClient } from "./admin";
 import type { RegulationDatabase } from "../regulations/database.types";
 
 const claims = z.object({ role: z.string(), exp: z.number().int() });
+type RuntimeDatabase = { public: {
+  Tables: Record<string, never>;
+  Views: Record<string, never>;
+  Functions: Record<string, { Args: Record<string, unknown>; Returns: unknown }>;
+} };
 
 export function createPublicAiClient(pool: "local" | "production") {
   const token = process.env.PUBLIC_AI_SUPABASE_JWT?.trim();
@@ -15,6 +20,10 @@ export function createPublicAiClient(pool: "local" | "production") {
 
 export function createProductionRegulationClient(timedFetch?: typeof fetch) {
   return createScopedClient<RegulationDatabase>(process.env.REGULATION_SEARCH_SUPABASE_JWT?.trim(), "regulation_search", timedFetch);
+}
+
+export function createPrototypeTrialClient() {
+  return createScopedClient<RuntimeDatabase>(process.env.PROTOTYPE_RAG_SUPABASE_JWT?.trim(), "prototype_regulation_runtime");
 }
 
 function createScopedClient<Database = never>(token: string | undefined, role: string, timedFetch?: typeof fetch) {

@@ -15,6 +15,7 @@ import { bpsCoffeeEvidence } from "@/lib/bps/coffee";
 import { EXPLANATION_MODEL } from "@/lib/trade/ranked-explanation";
 import { fallbackCoffeeOutlook } from "@/lib/trade/coffee-outlook";
 import { PRODUCTS } from "@/lib/trade/cohort";
+import { merchantPrototype } from "@/lib/merchant-prototype";
 import { coffeeComparisonMarkets, planBuyerChoice, REPORTER_MARKETS, shipmentChoice } from "@/lib/trade/coffee-comparison";
 import { readRankedImportSeries, readRankedRelease } from "@/lib/trade/ranked-reader";
 
@@ -95,8 +96,8 @@ async function Research({ params, searchParams }: Props) {
       <Link href="/#products" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-strong underline">{isCoffee ? "Back to catalog" : "Choose another product"}</Link>
       <h1 className={`page-title ${isCoffee ? "coffee-title" : ""}`}>{isCoffee ? "Green coffee" : PRODUCTS[hs6]}</h1>
       <p className="text-sm text-secondary">HS {hs6} · {isCoffee ? <>Indonesian exports · <a className="underline" href={BPS_URL}>BPS</a></> : <>HS 2022 · Indonesian exports · <a className="underline" href={BPS_URL}>BPS Statistics Indonesia</a></>}</p>
-      <Link href={{ pathname: "/regulations", query: { hs: hs6 } }}
-        className="inline-flex min-h-12 items-center text-sm font-semibold text-brand-strong underline">Research export regulations</Link>
+      {!merchantPrototype && <Link href={{ pathname: "/regulations", query: { hs: hs6 } }}
+        className="inline-flex min-h-12 items-center text-sm font-semibold text-brand-strong underline">Research export regulations</Link>}
     </div>
   </header>;
   const validSorts = new Set(["value", "weight", "growth"]);
@@ -132,7 +133,7 @@ async function Research({ params, searchParams }: Props) {
   const coffeeShipments = isCoffee ? (sort === "value" ? destinations : compareExportPeriods(product, year).destinations) : [];
   const leaders = coffeeShipments.filter(row => row.rank !== null && row.rank <= 3);
   const coffeeValues = new Map(coffeeShipments.map(row => [row.id, row.value]));
-  const evidence = isCoffee ? bpsCoffeeEvidence(product, EXPLANATION_MODEL) : null;
+  const evidence = isCoffee && !merchantPrototype ? bpsCoffeeEvidence(product, EXPLANATION_MODEL) : null;
   const filters = <form action={isCoffee ? `${href}#research-results` : href}
     className={`grid grid-cols-2 items-end gap-3 p-4 sm:flex sm:flex-wrap ${isCoffee ? "" : "surface"}`}>
       <input type="hidden" name="snapshot" value={release.id} />
@@ -185,11 +186,11 @@ async function Research({ params, searchParams }: Props) {
       </ol>
       <a className="inline-flex min-h-11 items-center text-sm font-semibold underline" href="#destinations">See all destinations</a>
     </section>}
-    {isCoffee && <Suspense fallback={<p role="status" className="text-sm text-secondary">Loading market comparison…</p>}>
+    {isCoffee && !merchantPrototype && <Suspense fallback={<p role="status" className="text-sm text-secondary">Loading market comparison…</p>}>
       <CoffeeComparison key={`${release.id}:${validMarkets.join(",")}`} product={product} snapshot={release.id}
         preferred={[...validMarkets, ...leaders.map(row => row.id)]} />
     </Suspense>}
-    {isCoffee && <FirstExportPlan key={`${validMarkets[0] ?? "all"}:${scenario?.shipment ?? ""}:${scenario?.buyer ?? ""}`}
+    {isCoffee && !merchantPrototype && <FirstExportPlan key={`${validMarkets[0] ?? "all"}:${scenario?.shipment ?? ""}:${scenario?.buyer ?? ""}`}
       selected={validMarkets[0]} scenario={scenario}
       period={last ? (periods[0] === last ? formatBpsMonth(last) : `${formatBpsMonth(periods[0])}–${formatBpsMonth(last)}`) : undefined}
       destinations={displayedCountries.map(([id, name]) => {
@@ -242,5 +243,5 @@ async function Research({ params, searchParams }: Props) {
 }
 
 export default function ProductPage(props: Props) {
-  return <RankingShell beginner><Suspense fallback={<ResearchSkeleton label="Loading BPS export data" />}><Research {...props} /></Suspense></RankingShell>;
+  return <RankingShell beginner><Suspense fallback={<ResearchSkeleton label="Loading BPS export data" />}><div lang="en" className="space-y-6"><Research {...props} /></div></Suspense></RankingShell>;
 }
