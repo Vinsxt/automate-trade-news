@@ -32,14 +32,11 @@ Webpack.
 
 Use the [local research configuration](docs/regulations/hybrid.md#local-research)
 for Supabase and Pinecone, then open [localhost:3000/regulations](http://localhost:3000/regulations).
-The development server binds to loopback and assigns a signed seven-day guest
-session automatically. It uses a fresh signing key at each start unless you set
-a dedicated `GUEST_SESSION_SECRET` in `.env.local` to preserve local sessions
-across restarts. See [guest session operation](docs/regulations/hybrid.md#guest-sessions).
-Keep the development listener off public interfaces, reverse proxies, and
-tunnels. Local research needs no Turnstile setup. Hosted previews keep research
-closed. See the [production deployment sequence](docs/api-security.md#production-deployment)
-for the opt-in production flow.
+The development server binds to loopback. Sign in on the [account page](http://localhost:3000/account)
+to use AI research. Set up [Google OAuth](docs/account-auth.md) and apply the account admission
+migration on the intended project. Published trade pages remain available without an account.
+Keep the listener off public interfaces, reverse proxies, and tunnels. Local research
+needs no Turnstile setup. See the [production deployment sequence](docs/api-security.md#production-deployment).
 See the [public AI usage policy](docs/ai-rate-limits.md) for quotas, provider budgets, and the kill switch.
 See the [API authorization inventory](docs/api-security.md) for backend roles and deployment requirements.
 

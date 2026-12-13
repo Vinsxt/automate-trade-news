@@ -8,16 +8,20 @@ statistics and local-only export-plan calculations stay available.
 
 ## Admission
 
-Configure limits with the server-only setting names below. Values are positive
+Published trade browsing is anonymous. AI use requires a verified Google account.
+Free accounts can use up to five requests per UTC day and fifty per calendar month
+in Asia/Jakarta. The monthly counter and existing daily admission share one database
+lock and commit together. The same account ID is used across devices in either environment.
+Configure stricter daily limits with the server-only settings below. Values are positive
 integers. The UTC quota windows start at midnight, the top of the hour, and
 the top of the minute. The same limits apply to cached responses and follow-up
 or retry requests. Once admitted, a request takes one expiring lease for both
-its guest and its deployment pool. A 90-second lease covers the route deadlines
+its account and its deployment pool. A 90-second lease covers the route deadlines
 and expires after a process or connection failure.
 
 | Production setting | Production | Loopback setting | Loopback |
 | --- | ---: | --- | ---: |
-| `PUBLIC_AI_GUEST_DAY` | 5 | `PUBLIC_AI_LOCAL_GUEST_DAY` | 200 |
+| `PUBLIC_AI_GUEST_DAY` | 5 | `PUBLIC_AI_LOCAL_GUEST_DAY` | 5 |
 | `PUBLIC_AI_IP_HOUR` | 20 | `PUBLIC_AI_LOCAL_IP_HOUR` | 200 |
 | `PUBLIC_AI_GUEST_MINUTE` | 2 | `PUBLIC_AI_LOCAL_GUEST_MINUTE` | 10 |
 | `PUBLIC_AI_GUEST_ACTIVE` | 1 | `PUBLIC_AI_LOCAL_GUEST_ACTIVE` | 3 |
@@ -28,8 +32,7 @@ The existing coffee analysis cap defaults to one attempt for production and
 operator runs. `COFFEE_AI_LOCAL_DAILY_CAP` defaults to six for loopback
 tests of all five trade AI paths. These are ceilings on the same daily
 attempt counter. All provider budgets below apply independently.
-Move any custom visitor limits that were intended only for local use to the
-corresponding `PUBLIC_AI_LOCAL_*` settings.
+The internal RPC parameter and setting names retain their original guest terminology.
 
 HTTP 429 includes `error.code`, the UTC `error.resetAt`, and `Retry-After`.
 A lease denial gives its expiry as a conservative retry time. A release can
@@ -38,7 +41,7 @@ make space earlier. Missing database access fails closed with HTTP 503.
 ## Deployment and IP
 
 Local loopback requests use one stable local network bucket. Production
-requires a valid signed guest cookie, `PUBLIC_AI_ENABLED=true`, and
+requires a Google account, its signed Turnstile proof, `PUBLIC_AI_ENABLED=true`, and
 `PUBLIC_AI_TRUST_VERCEL=true` on a Vercel production deployment. Enable IP trust
 only after verifying that the deployed ingress overwrites
 `x-vercel-forwarded-for` and that no alternate entry point can inject it. Set the exact HTTPS site
@@ -46,11 +49,11 @@ origin in `PUBLIC_AI_ORIGIN` and an expiring project-signed
 `PUBLIC_AI_SUPABASE_JWT` for the `public_ai_runtime` database role. The
 server ignores other forwarding headers for production IP identity and rejects
 lists or invalid addresses. It groups IPv6 by /64 and treats IPv4-mapped IPv6
-as IPv4. Shared-network visitors share the IP limit while retaining guest
+as IPv4. Shared-network visitors share the IP limit while retaining account
 quotas. An independent `PUBLIC_AI_IP_SECRET` produces the stored pseudonyms.
 No raw addresses are written. Expired visitor rows are pruned on admission.
 
-Development evidence remains private to localhost. Production guest issuance
+Development evidence remains private to localhost. Production human verification
 requires [Turnstile verification](api-security.md#production-guest-verification).
 Use the environment kill switch to stop public provider activity without disabling trade statistics.
 

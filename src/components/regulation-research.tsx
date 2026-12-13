@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RegulationVerification } from "@/components/regulation-verification";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,7 @@ type Product = { hsCode: string; name: string };
 
 type Question = { query: string; productHs?: string; previous?: Previous };
 type DailyQuota = { remaining: number; resetAt: string };
-type SessionStatus = { state: "ready"; quota: DailyQuota } | { state: "verification_required"; siteKey: string } | { state: "unavailable" };
+type SessionStatus = { state: "ready"; quota: DailyQuota } | { state: "verification_required"; siteKey: string } | { state: "unavailable" | "sign_in_required" };
 const quotaStillApplies = (retryAt: number) => Date.now() < retryAt;
 const formatReset = (date: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
 const readSession = (signal: AbortSignal): Promise<SessionStatus> =>
@@ -62,6 +63,7 @@ export function RegulationResearch({ product, products }: { product?: Product; p
   const controller = useRef<AbortController | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const quota = useRef<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
+  const [signInRequired, setSignInRequired] = useState(false);
   const [dailyQuota, setDailyQuota] = useState<DailyQuota>();
   const [challenge, setChallenge] = useState<{ siteKey: string; question: Question }>();
   const startingStatus = useRef<AbortController | null>(null);
@@ -69,7 +71,9 @@ export function RegulationResearch({ product, products }: { product?: Product; p
     const initial = new AbortController();
     startingStatus.current = initial;
     void readSession(initial.signal).then((data) => {
-      if (!initial.signal.aborted && data.state === "ready") setDailyQuota(data.quota);
+      if (initial.signal.aborted) return;
+      if (data.state === "ready") setDailyQuota(data.quota);
+      if (data.state === "sign_in_required") setSignInRequired(true);
     }).catch(() => {});
     return () => { initial.abort(); controller.current?.abort(); };
   }, []);
@@ -102,6 +106,10 @@ export function RegulationResearch({ product, products }: { product?: Product; p
         if (limited) { quota.current = limited; throw new Error(limited.message); }
         if (response.status === 401 && canVerify) {
           const session = await readSession(pending.signal);
+          if (session.state === "sign_in_required") {
+            setSignInRequired(true);
+            throw new Error("Sign in to use AI research.");
+          }
           if (session.state === "verification_required") return { siteKey: session.siteKey };
           if (session.state === "ready") return { siteKey: null };
         }
@@ -176,7 +184,8 @@ export function RegulationResearch({ product, products }: { product?: Product; p
             readOnly={Boolean(challenge)} aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
           <p id="question-help" className="text-sm text-secondary">Include a product name, HS code, or regulation number if you know it.</p>
         </div>
-        {dailyQuota && <p className="text-sm text-secondary" role="status">
+        {signInRequired && <p className="text-sm text-secondary"><Link className="underline" href="/account">Sign in with Google</Link> to use AI research.</p>}
+        {dailyQuota && !signInRequired && <p className="text-sm text-secondary" role="status">
           {dailyQuota.remaining} daily research {dailyQuota.remaining === 1 ? "request" : "requests"} remaining.
           Resets <time dateTime={dailyQuota.resetAt}>{formatReset(dailyQuota.resetAt)}</time>.
         </p>}
