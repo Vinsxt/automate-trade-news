@@ -3,7 +3,7 @@ import { supportEmail } from "@/lib/merchant-prototype";
 export default function PrivacyPage() {
   return <>
     <h1 className="page-title">Kebijakan Privasi</h1>
-    <p className="text-secondary">Kebijakan ini menjelaskan penggunaan data saat Anda mengunjungi prototipe Global Trade Intelligence atau menghubungi tim dukungan.</p>
+    <p className="text-secondary">Vincent Hartono mengelola Global Trade Intelligence secara independen sebagai operator perorangan. Kebijakan ini menjelaskan penggunaan data saat Anda mengunjungi prototipe atau menghubungi layanan dukungan.</p>
     <section className="surface space-y-3 p-5">
       <h2 className="section-title">Data kunjungan</h2>
       <p>Statistik dapat ditelusuri tanpa akun. Permintaan halaman dapat dicatat oleh layanan hosting untuk penyampaian halaman, keamanan, dan penanganan gangguan. Log teknis dapat memuat alamat IP, waktu akses, dan halaman yang diminta. Penyedia hosting dan basis data membantu menyajikan situs dan data publik.</p>

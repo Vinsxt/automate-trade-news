@@ -3,7 +3,8 @@ import { BPS_URL } from "@/lib/bps/exports";
 import { merchantLinks, prototypeLabel } from "@/lib/merchant-prototype";
 
 export function MerchantFooter() {
-  return <footer className="mt-auto border-t border-line bg-surface">
+  // Paint after the landing page's isolated viewport background.
+  return <footer className="relative z-0 mt-auto shrink-0 border-t border-line bg-surface">
     <div className="mx-auto w-full max-w-[1320px] space-y-2 px-4 py-5 sm:px-8 lg:px-12">
       <p className="font-semibold text-ink">Global Trade Intelligence <span className="text-sm font-normal text-secondary">· {prototypeLabel}</span></p>
       <nav aria-label="Informasi dan kebijakan" className="flex flex-wrap gap-x-5 text-sm">
