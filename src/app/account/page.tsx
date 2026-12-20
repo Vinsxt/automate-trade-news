@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import Link from "next/link";
+import { ResearchPlans } from "@/components/research-plans";
 import { TradeHeader } from "@/components/trade-header";
 import { Button } from "@/components/ui/button";
 import { accountSubject, verifiedAccount } from "@/lib/auth/account";
@@ -63,19 +64,8 @@ export default function AccountPage({ searchParams }: PageProps<"/account">) {
     <main id="main-content" className="mx-auto max-w-[960px] space-y-8 px-4 py-10 sm:px-8">
       <h1 className="text-3xl font-semibold tracking-tight text-ink">Account</h1>
       <Suspense fallback={<p>Loading account…</p>}><Account searchParams={searchParams} /></Suspense>
-      <section aria-labelledby="research-plans" className="space-y-3">
-        <h2 id="research-plans" className="text-xl font-semibold text-ink">Research plans</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="surface space-y-2 p-5">
-            <h3 className="font-semibold text-ink">Free</h3>
-            <p className="text-sm text-secondary">5 questions per day · 50 per calendar month</p>
-          </div>
-          <div className="surface space-y-2 p-5">
-            <h3 className="font-semibold text-ink">Pro</h3>
-            <p className="text-sm text-secondary">20 questions per day · 300 per 30-day period</p>
-            <p className="text-sm text-secondary">Manually renewable. Upgrades are not available yet.</p>
-          </div>
-        </div>
+      <section aria-label="Research plans">
+        <ResearchPlans />
       </section>
     </main>
   </>;
