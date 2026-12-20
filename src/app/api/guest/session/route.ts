@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { dailyResearchLimit, decisionSchema, productionGuestContext, publicRequestContext, recordProviderFailure, researchQuotaSchema } from "@/lib/ai/public-limits";
+import { decisionSchema, productionGuestContext, publicRequestContext, recordProviderFailure } from "@/lib/ai/public-limits";
+import { readAccountQuota } from "@/lib/ai/account-quota";
 import { securityEvent } from "@/lib/ai/security-events";
 import { readApiJson } from "@/lib/api/request";
 import { guestSessionCookie, newGuestSession } from "@/lib/auth/guest-session";
@@ -28,11 +29,8 @@ function verificationFailure(code: string, status: number, resetAt?: string) {
 }
 
 async function ready(pool: "local" | "production", guest: string, signal: AbortSignal, cookie?: Cookie) {
-  const result = await createPublicAiClient(pool).rpc("read_public_ai_guest_quota", {
-    p_pool: pool, p_guest: guest, p_limit: dailyResearchLimit(pool),
-  }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(3_000)]));
-  if (result.error) throw new Error("research_quota_unavailable");
-  return response({ state: "ready", quota: researchQuotaSchema.parse(result.data) }, 200, cookie);
+  const { daily } = await readAccountQuota(pool, guest, signal);
+  return response({ state: "ready", quota: daily }, 200, cookie);
 }
 
 export async function GET(request: NextRequest) {
@@ -53,7 +51,6 @@ async function status(request: NextRequest, subject: string | null) {
     if (context.denied !== null) return response({ state: context.code === "sign_in_required" ? "sign_in_required" : "unavailable" });
     if (!context.session) {
       createPublicAiClient("production");
-      dailyResearchLimit("production");
       return response({ state: "verification_required", siteKey: context.config.siteKey });
     }
     const { guest, signedWithPrevious } = context.session;

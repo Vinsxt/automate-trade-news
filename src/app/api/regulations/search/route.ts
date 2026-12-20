@@ -21,6 +21,7 @@ export async function POST(request: NextRequest) {
       if (!validated.success) return respond(400, "invalid_search_parameters");
 
       const result = await runtime.search(validated.data, budget);
+      budget.noUsableResult = !result.evidence.length && result.warnings.includes("semantic_search_unavailable");
       const evidence = result.evidence.map(({ id, documentId, ...excerpt }) => {
         void id;
         void documentId;

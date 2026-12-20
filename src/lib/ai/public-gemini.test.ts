@@ -12,7 +12,7 @@ test("a Gemini deadline is counted without logging user content or upstream erro
     rpc: (name: string, args: Record<string, unknown>) => ({
       abortSignal: async () => {
         results.push({ name, args });
-        return { error: null, data: name === "reserve_public_ai_provider"
+        return { error: null, data: name === "reserve_account_ai_provider"
           ? { reason: null, reset_at: "2099-12-12T00:00:00+00:00" } : null };
       },
     }),
@@ -32,7 +32,7 @@ test("a Gemini deadline is counted without logging user content or upstream erro
   await assert.rejects(generateWithBudget(ai, {
     model: "fixture", contents: "private visitor question", config: { abortSignal: deadline.signal },
   }, budget), /private upstream body/);
-  assert.deepEqual(results.map(({ name }) => name), ["reserve_public_ai_provider", "record_public_ai_event"]);
+  assert.deepEqual(results.map(({ name }) => name), ["reserve_account_ai_provider", "record_public_ai_event"]);
   assert.deepEqual(results[1].args, { p_pool: "production", p_event: "failed_gemini" });
   assert.match(messages[1], /"event":"provider_failure".*"provider":"gemini".*"category":"timeout"/);
   assert.doesNotMatch(messages.join(" "), /private visitor question|private upstream body/);
