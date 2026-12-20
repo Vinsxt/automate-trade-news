@@ -23,7 +23,7 @@ export default function RegulationsPage({ searchParams }: PageProps<"/regulation
     <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl space-y-6 px-4 py-7 sm:px-8 sm:py-10">
       <header className="space-y-2">
         <h1 className="page-title">{merchantPrototype ? "Uji coba riset regulasi ekspor" : "Export regulation research"}</h1>
-        <p className="text-secondary">{merchantPrototype ? "Tersedia hingga tiga jawaban yang didukung sumber resmi per jaringan dan sesi tamu selama uji coba. Pertanyaan tanpa jawaban yang memadai tidak mengurangi kredit. Hasil riset bukan nasihat hukum." : "Ask about Indonesian export documents, permits, or procedures in Indonesian or English."}</p>
+        <p className="text-secondary">{merchantPrototype ? "Semua pengunjung berbagi kuota lima pertanyaan per hari. Kuota kembali tersedia pukul 00.00 WIB. Pertanyaan yang diproses tetap dihitung meski hasilnya tidak lengkap atau riset gagal. Hasil riset bukan nasihat hukum." : "Ask about Indonesian export documents, permits, or procedures in Indonesian or English."}</p>
       </header>
       <Suspense fallback={null}><ProductResearch searchParams={searchParams} /></Suspense>
     </main>

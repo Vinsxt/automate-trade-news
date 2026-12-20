@@ -14,7 +14,7 @@ import { decisionSchema, productionGuestContext, PublicProviderBudget, recordPro
 import { securityEvent } from "./security-events";
 
 const statusSchema = decisionSchema.extend({
-  remaining: z.number().int().min(0).max(3),
+  remaining: z.number().int().min(0).max(5),
   outcome: z.string().nullable(),
 });
 const verificationInput = z.object({ token: z.string().min(1).max(2048) }).strict();

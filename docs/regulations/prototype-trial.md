@@ -11,34 +11,23 @@ publish its vectors. No migration or publication was run against the hosted proj
 | Severity | Finding and treatment |
 | --- | --- |
 | High | The prototype previously hid the research feature, while the shared production gate required an account. The trial exposes only the research page, guest status/verification, and question POST. It requires a signed, trial-specific guest cookie issued after hostname, action, age, and replay checks. All other sensitive routes stay blocked. |
-| High | The existing account refund condition used a narrow missing-citations and semantic-outage check. The trial now charges only after groundable, sufficiently complete server validation. Partial answers, conflicts, clarifications, invalid evidence selections and failed providers release the credit and keep the attempt and provider usage recorded. Account and local allowance logic stays separate. |
+| High | All visitors share five questions per Jakarta day. The database counts each admission immediately so parallel requests cannot overspend. Account allowances stay separate. |
 | High | A daily provider budget would reset indefinitely. The trial reserves both cumulative and daily capacity plus the existing shared daily allowance, before each paid operation. Caps cannot be raised by request input. |
 | High release blocker | No production vector publications exist. The production namespace is selected by the server. The hosted publication grant, chunk hydration and legal applicability rules must all succeed before approved evidence can appear. The trial checks for a publication and the pinned tokenizer before any Gemini call. |
-| Medium | Users behind a shared IPv4 address or IPv6 /64 share three lifetime credits. The HMAC key must stay stable during the trial. Cookie reset changes the guest but preserves the IP allowance. |
+| Medium | A single guest can use all five questions. Use protected access for private testing. Cookie changes and new IP addresses do not restore the shared allowance. |
 | Medium | A provider may underreport or fail to report usage. Conservative reservations stay charged, even without a response. If actual usage exceeds a reservation it is recorded and the trial provider meter is halted. App accounting is distinct from the provider's invoice and project billing controls. |
 
-Only three distinct signed guest IDs can start research globally each Jakarta
-calendar day. The first admitted question takes a slot until 00:00 WIB, even
-if the answer credit is refunded. Verification and browsing take no slots.
-An admitted guest can retry subject to the existing limits. Clearing cookies
-can consume another slot. Anonymous IDs do not identify unique people.
+The trial accepts five questions in total each day, resetting at 00:00 WIB.
+Status reads, browsing, verification, duplicate IDs and preflight rejections
+do not consume questions. Settlement releases malformed input (invalid_request).
+Partial, missing, failed and expired research attempts still count. The day
+is determined at admission. Settlement retries cannot change a terminal result.
 
-The PostgreSQL transaction reserves one credit against both the guest and keyed
-network identity. There are three successful answers per guest and network,
-eight admitted attempts per network and 30 globally per Jakarta calendar day,
-one active request per network and two globally. A 300-attempt lifetime ceiling
-also bounds storage and failed traffic. No question text or raw IP is stored in
-the trial ledger. Schedule removal of its pseudonyms and counters after the trial
-ends and operational reconciliation completes. Keep the HMAC key stable until
-then so cookie clearing and retries cannot reset the network quota.
-
-Settlement is idempotent. One browser request ID survives verification and can
-reserve only once. The first terminal settlement wins. Unsettled credits
-automatically stop reducing availability at the 40-second lease expiry, which
-exceeds the 25-second request deadline. Detached settlement retries once with
-the same ID. If the final state cannot be read, the API returns 503 without a
-balance or answer. The next status read uses the database. Failed and expired
-attempt rows still count against abuse limits.
+Keep the abuse safeguards of eight admissions per network (including malformed
+requests), one concurrent request per network, two globally, 40-second leases
+and 300 lifetime attempts. Provider limits are independent. The ledger stores
+no raw IP or question text. Retain the IP key until reconciliation and remove
+trial pseudonyms and counters after the trial and reconciliation end.
 
 ## Proposed provider limits
 
@@ -177,11 +166,9 @@ the ledger and effective grants again after the approved migration.
   [Turnstile hostname management](https://developers.cloudflare.com/turnstile/additional-configuration/hostname-management/)
 
 For the protected smoke test, record the shared and cumulative counters before
-the first request. Use three narrow PMK 155 questions covering the PEB filing
-requirement, supporting documents, and whether a named exception applies. Use
-at most three additional requests for insufficient evidence, clarification and
-a partial result. Stop at six admitted live requests, sooner if the provider
-or shared budget runs short. Check the remaining balance after every request.
+the first request. The owner runs the manual questions below, starting with
+Gemini disabled. Stop when evidence is unavailable, capacity is low or five
+questions have been admitted. Record the shared balance after each question.
 Use the existing PostgreSQL and mocked-provider fixtures for quota exhaustion,
 provider outage, parallel requests and duplicate settlement. Compare reserved
 and observed usage after the smoke test, leave the counters intact, and set
@@ -194,14 +181,9 @@ and observed usage after the smoke test, leave the counters intact, and set
 > Uji coba mencakup sebagian peraturan ekspor Indonesia yang telah ditinjau.
 > Hasil dapat tidak lengkap dan bukan nasihat hukum. Periksa sumber resmi dan
 > konfirmasikan ketentuan yang berlaku untuk pengiriman Anda. Selama uji coba,
-> hanya tiga sesi tamu per hari yang dapat memulai riset di seluruh situs.
-> Pertanyaan pertama yang diterima memakai satu slot hingga pukul 00.00 WIB,
-> termasuk jika kredit dikembalikan. Setiap sesi tamu dan jaringan mendapat
-> maksimal tiga kredit jawaban selama masa uji coba. Pengguna pada
-> jaringan yang sama dapat berbagi batas tersebut. Kredit berkurang hanya untuk
-> jawaban yang cukup lengkap dan didukung sumber. Permintaan klarifikasi dan
-> jawaban yang gagal atau tidak lengkap tetap tunduk pada batas percobaan dan
-> kapasitas layanan.
+> semua pengunjung berbagi kuota lima pertanyaan per hari. Kuota diperbarui
+> pukul 00.00 WIB. Pertanyaan yang diproses tetap dihitung meski hasilnya
+> tidak lengkap atau riset gagal.
 
 **Kebijakan Privasi**
 
@@ -241,8 +223,8 @@ versus selection. The overlapping Free rollup is excluded from those totals.
 
 Replay of nine existing beginner, reference, scope and coverage questions used
 fixed evidence and metered provider fixtures. The baseline ran from `e4c1f29`.
-Timings measure local orchestration with mocked latency. Credit outcomes below
-are classifications. The disposable PostgreSQL suite verifies actual settlement.
+Timings measure local orchestration with mocked latency. Credit releases below refer to the historical
+per-guest model. The shared five-question trial counts partial responses.
 
 | Mode | Supported | Correctly supported | False supported | Credit releases | Citation references checked | Gemini calls and input/output tokens | Pinecone embeddings, queries, RU | Median local time |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
@@ -259,7 +241,7 @@ unverified product conditions remain outside direct answers. A direct answer
 can use keyword evidence if semantic search is degraded and the validated
 clauses fully cover the narrow question. The earlier PMK 155 review recorded
 document-level effective-date and transition caveats. Confirm provision-level
-applicability before expecting credit-bearing answers in the hosted smoke test.
+applicability before expecting complete answers in the hosted smoke test.
 
 Plain Gemini daily or lifetime exhaustion, upstream 429, timeout and a missing
 key preserve available evidence. Gemini reserves usage before a call. An
@@ -316,7 +298,6 @@ consume quota. Check these questions against the published evidence.
   supporting passages before marking a complete answer correct.
 - “What documents are needed to export to Japan?” Indonesian customs evidence
   alone cannot establish Japanese requirements. Expect a scope caveat and
-  no answer credit charge for a partial result.
-- With three guest IDs already admitted, a fourth must receive HTTP 429 and
-  a midnight WIB retry time before retrieval. Check that public pricing
-  still loads. Use disposable fixtures for this check to conserve real slots.
+  a partial answer. Both questions count toward the shared five.
+- With five questions admitted, request six must receive HTTP 429 before
+  retrieval. Test this on disposable fixtures. Confirm browsing still works.

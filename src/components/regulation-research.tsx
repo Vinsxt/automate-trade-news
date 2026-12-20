@@ -79,6 +79,15 @@ export function RegulationResearch({ product, products, trial = false }: { produ
     return () => { initial.abort(); controller.current?.abort(); };
   }, []);
 
+  useEffect(() => {
+    if (!trial || trialRemaining === undefined) return;
+    // Jakarta midnight is 17:00 UTC. Discard the stale snapshot on an open tab.
+    const now = Date.now();
+    const nextDay = 86_400_000 - ((now + 7 * 3_600_000) % 86_400_000);
+    const timer = window.setTimeout(() => setTrialRemaining(undefined), nextDay);
+    return () => window.clearTimeout(timer);
+  }, [trial, trialRemaining]);
+
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (controller.current || challenge) return;
@@ -106,15 +115,15 @@ export function RegulationResearch({ product, products, trial = false }: { produ
         const credits = response.headers.get("X-Trial-Remaining");
         if (credits !== null) setTrialRemaining(Number(credits));
         if (trial && response.status === 429 && !response.headers.has("Retry-After")) {
-          const body = await response.json();
-          throw new Error(body.error?.code === "trial_credits_exhausted"
-            ? "Kredit uji coba untuk sesi atau jaringan Anda sudah habis."
-            : "Kapasitas uji coba sudah habis.");
+          throw new Error("Kapasitas uji coba sudah habis.");
         }
         const remaining = response.headers.get("X-Research-Remaining");
         const resetAt = response.headers.get("X-Research-Reset");
         if (remaining !== null && resetAt) setDailyQuota({ remaining: Number(remaining), resetAt });
         const limited = await readQuotaNotice(response);
+        if (trial && response.status === 429 && credits === "0") {
+          return null;
+        }
         if (limited) { quota.current = limited; throw new Error(limited.message); }
         if (response.status === 401 && canVerify) {
           const session = await readSession(pending.signal);
@@ -128,6 +137,7 @@ export function RegulationResearch({ product, products, trial = false }: { produ
         if (!response.ok) throw new Error(trial ? "Riset regulasi sementara tidak tersedia. Coba lagi nanti." : "Regulation search is temporarily unavailable. Try again.");
         return await response.json() as Answer;
       }, 2800, pending.signal);
+      if (!answer) return;
       if ("siteKey" in answer) {
         if (answer.siteKey) setChallenge({ siteKey: answer.siteKey, question, requestId });
         else {
@@ -210,7 +220,9 @@ export function RegulationResearch({ product, products, trial = false }: { produ
           {dailyQuota.remaining} daily research {dailyQuota.remaining === 1 ? "request" : "requests"} remaining.
           Resets <time dateTime={dailyQuota.resetAt}>{formatJakartaTime(dailyQuota.resetAt)}</time>.
         </p>}
-        {trial && trialRemaining !== undefined && <p className="text-sm text-secondary" role="status">Sisa kredit uji coba: {trialRemaining} dari 3.</p>}
+        {trial && trialRemaining !== undefined && <p className="text-sm text-secondary" role="status">{trialRemaining === 0
+          ? "Kuota bersama hari ini habis. Coba lagi pukul 00.00 WIB."
+          : `Sisa kuota bersama hari ini ${trialRemaining} dari 5 pertanyaan.`}</p>}
         {challenge && <>
           <RegulationVerification siteKey={challenge.siteKey} verify={verify} />
           <Button type="button" variant="outline" onClick={() => {

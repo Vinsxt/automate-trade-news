@@ -43,9 +43,6 @@ declare
   outcome text;
   total int;
   ip_today int;
-  all_today int;
-  guests_today int;
-  returning_today boolean;
   ip_active int;
   all_active int;
 begin
@@ -72,16 +69,11 @@ begin
 
   select count(*),
     count(*) filter (where a.admitted_at >= day_start and a.ip_hash = p_ip),
-    count(*) filter (where a.admitted_at >= day_start),
-    count(distinct a.guest_id) filter (where a.admitted_at >= day_start),
-    count(*) filter (where a.admitted_at >= day_start and a.guest_id = p_guest) > 0,
     count(*) filter (where a.outcome = 'pending' and a.expires_at > now_at and a.ip_hash = p_ip),
     count(*) filter (where a.outcome = 'pending' and a.expires_at > now_at),
-    greatest(0, 3 - greatest(
-      count(*) filter (where a.ip_hash = p_ip and (a.outcome = 'supported' or (a.outcome = 'pending' and a.expires_at > now_at))),
-      count(*) filter (where a.guest_id = p_guest and (a.outcome = 'supported' or (a.outcome = 'pending' and a.expires_at > now_at)))
-    ))
-  into total, ip_today, all_today, guests_today, returning_today, ip_active, all_active, remaining
+    -- One shared allowance. Reserve immediately, release only malformed input.
+    greatest(0, 5 - count(*) filter (where a.admitted_at >= day_start and a.outcome <> 'invalid_request'))
+  into total, ip_today, ip_active, all_active, remaining
   from public.prototype_regulation_attempts a;
 
   if p_action = 'admit' then
@@ -91,18 +83,15 @@ begin
       reason := 'trial_duplicate';
     elsif total >= 300 then
       reason := 'trial_closed';
-    -- The first admitted request holds a slot until midnight WIB, even after a refund.
-    elsif guests_today >= 3 and not returning_today then
+    elsif remaining = 0 then
       reason := 'global_day';
       reset_at := day_start + interval '24 hours';
     elsif ip_active >= 1 or all_active >= 2 then
       reason := case when ip_active >= 1 then 'ip_concurrency' else 'global_concurrency' end;
       select min(a.expires_at) into reset_at from public.prototype_regulation_attempts a
         where a.outcome = 'pending' and a.expires_at > now_at and (ip_active = 0 or a.ip_hash = p_ip);
-    elsif remaining = 0 then
-      reason := 'trial_credits_exhausted';
-    elsif ip_today >= 8 or all_today >= 30 then
-      reason := case when ip_today >= 8 then 'ip_day' else 'global_day' end;
+    elsif ip_today >= 8 then
+      reason := 'ip_day';
       reset_at := day_start + interval '24 hours';
     else
       insert into public.prototype_regulation_attempts values (p_id, p_ip, p_guest, now_at, now_at + interval '40 seconds', 'pending');
