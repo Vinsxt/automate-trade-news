@@ -9,10 +9,11 @@ in response to a question.
 ## Configuration
 
 Use the [local research configuration](hybrid.md#local-research) and run
-`npm run dev`. Open `/regulations` on localhost. The form sends the question
+`npm run dev`. Sign in with a [Google account](../account-auth.md) and open
+`/regulations` on localhost. The form sends the question
 to its own server without an Authorization header. Database and provider
 credentials stay on the server. [Production](../api-security.md#production-guest-verification)
-requires a verified guest cookie and uses the approved corpus. Hosted previews
+also requires account-bound Turnstile proof and uses the approved corpus. Hosted previews
 keep research disabled.
 
 Set `REGULATION_ANSWERS_ENABLED=true` with the existing `GEMINI_API_KEY`
