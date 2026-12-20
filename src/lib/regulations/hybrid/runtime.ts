@@ -1,9 +1,9 @@
 import "server-only";
 
-import { publicRequestContext, recordProviderFailure, type PublicProviderBudget } from "@/lib/ai/public-limits";
+import { recordProviderFailure, type PublicProviderBudget } from "@/lib/ai/public-limits";
 import { configuredProviderLimits, setting } from "@/lib/ai/limits-config";
 import type { NextRequest } from "next/server";
-import { localGuestSession } from "@/lib/auth/guest-session";
+import { localDevelopmentAccess } from "@/lib/local-development";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { RegulationDatabase } from "@/lib/regulations/database.types";
 import { loadE5Counter } from "@/lib/regulations/documents/chunk";
@@ -14,11 +14,9 @@ import { queryPublishedVectors } from "@/lib/regulations/vectors/search";
 import { createProductionRegulationClient } from "@/lib/supabase/public-ai";
 
 export function regulationSearchRuntime(request: NextRequest, signal: AbortSignal, timings?: Record<string, number>) {
-  const started = performance.now();
   const production = process.env.NODE_ENV === "production";
-  const session = production ? publicRequestContext(request) : localGuestSession(request);
-  if (timings) timings.guest_verify = performance.now() - started;
-  if (session.denied !== null) return session;
+  const localDenial = localDevelopmentAccess(request);
+  if (!production && localDenial !== null) return { denied: localDenial };
   const index = process.env.PINECONE_INDEX_NAME ?? "";
   const namespace = production ? productionNamespace : process.env.PINECONE_NAMESPACE ?? "";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -118,6 +116,5 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
     if (productionUnavailable) throw new Error("production_vectors_unavailable");
     return result;
   }
-  const localSession = !("pool" in session) ? session : undefined;
-  return { denied: null, localSession, db, search, cacheScope: [index, namespace] };
+  return { denied: null, db, search, cacheScope: [index, namespace] };
 }

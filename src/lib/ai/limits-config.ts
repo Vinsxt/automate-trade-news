@@ -1,5 +1,5 @@
 export const requestLimits = {
-  guest_day: [5, 200], ip_hour: [20, 200], guest_minute: [2, 10],
+  ip_hour: [20, 200], guest_minute: [2, 10],
   global_day: [200, 300], guest_active: [1, 3], global_active: [5, 5],
 } as const;
 export const providerLimits = {
