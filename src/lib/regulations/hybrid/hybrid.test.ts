@@ -9,6 +9,7 @@ import { PRODUCTS } from "../../trade/cohort";
 test("accepts informal PEB phrasing and rejects unrelated company and export provisions", () => {
   const obligation = "Barang yang akan diekspor wajib diberitahukan menggunakan Pemberitahuan Pabean Ekspor.";
   assert.ok(supportsQuery(understandQuery("Apa itu PEB dan bagaimana prosesnya?"), obligation));
+  assert.ok(supportsQuery(understandQuery("Apa itu PEB dan kapan saya membutuhkannya?"), obligation));
   assert.equal(supportsQuery(understandQuery("Apakah ekspor batu bulan wajib PEB?"), obligation), false);
   assert.equal(supportsQuery(understandQuery("Apakah saya perlu memiliki perusahaan untuk ekspor?"),
     "Perusahaan di Kawasan Ekonomi Khusus wajib memasang papan nama."), false);
@@ -87,4 +88,26 @@ test("retrieval requires independent excerpt support and accepts synonymous sema
   assert.equal(supports("Apa syarat umum dan tata laksana ekspor barang Indonesia?", "Eksportir menyampaikan Pemberitahuan Pabean Ekspor."), true);
   assert.equal(supports("Export declaration", "Eksportir menyampaikan Pemberitahuan Pabean Ekspor."), true);
   assert.equal(supports("Persetujuan Ekspor", "Pejabat Penerbit SKA menyetujui Surat Keterangan Asal."), false);
+});
+
+test("recognizes bilingual export overviews without treating a new topic as filler", () => {
+  for (const question of [
+    "what basic documents i need to start exporting?",
+    "Dokumen apa saja yang diperlukan untuk ekspor?",
+    "What paperwork is required for exports?",
+  ]) assert.equal(understandQuery(question).generalExport, "documents");
+  for (const question of ["How do I start exporting from Indonesia?", "Bagaimana cara mulai ekspor untuk pemula?"]) {
+    assert.equal(understandQuery(question).generalExport, "procedure");
+  }
+  for (const question of ["What permits do I need to export?", "Apakah semua produk membutuhkan izin ekspor?"]) {
+    assert.equal(understandQuery(question).generalExport, "licensing");
+  }
+  for (const question of [
+    "What documents do I need to export uranium?",
+    "Where can I obtain those documents?",
+    "What documents do I need to export green coffee?",
+    "What permits do I need for exports to Japan?",
+    "What documents do I need for HS 0901.11.xx export?",
+  ]) assert.equal(understandQuery(question).generalExport, null);
+  assert.equal(understandQuery("Which requirements depend on my product?").generalExport, "licensing");
 });
