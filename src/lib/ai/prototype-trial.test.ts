@@ -53,6 +53,7 @@ test("only verified anonymous sessions reach trial settlement and upstream failu
   let hashedIp: string;
   let verificationUsed = false;
   let settleReplies = 0;
+  let slotsFull = false;
   let storeOffline = false;
   const calls: string[] = [];
   const reset = "2099-01-02T00:00:00+00:00";
@@ -82,6 +83,9 @@ test("only verified anonymous sessions reach trial settlement and upstream failu
     assert.equal(name, "prototype_regulation_credit");
     assert.equal(new Headers(init?.headers).get("Authorization"), `Bearer ${jwt("prototype_regulation_runtime")}`);
     assert.equal(args.p_ip, hashedIp);
+    if (slotsFull && args.p_action === "admit") {
+      return Response.json({ reason: "global_day", reset_at: reset, outcome: null, remaining: 3 });
+    }
     if (storeOffline) return Response.json({ message: "fixture outage" }, { status: 503 });
     const outcome = args.p_outcome ?? null;
     if (args.p_action === "settle" && ++settleReplies === 1) {
@@ -131,6 +135,13 @@ test("only verified anonymous sessions reach trial settlement and upstream failu
   const malformed = await askRegulation(request("/api/regulations/ask", { body: { query: "a".repeat(9000) }, cookie }));
   assert.equal(malformed.status, 413);
   assert.equal(malformed.headers.get("X-Trial-Remaining"), "3");
+  slotsFull = true;
+  const full = await withPrototypeTrial(ask(), signal, async () => assert.fail("blocked guest reached research"));
+  assert.equal(full.status, 429);
+  assert.equal(full.headers.get("X-Trial-Remaining"), "3");
+  assert.ok(Number(full.headers.get("Retry-After")) > 0);
+  assert.deepEqual(await full.json(), { error: { code: "global_day", resetAt: reset } });
+  slotsFull = false;
   storeOffline = true;
   assert.equal((await withPrototypeTrial(ask(), signal, async () => assert.fail("no provider during store outage"))).status, 503);
   assert.equal((await prototypeTrialSession(request("/api/guest/session", { cookie, ip: "invalid" }))).status, 503);

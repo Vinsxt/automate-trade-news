@@ -17,6 +17,12 @@ publish its vectors. No migration or publication was run against the hosted proj
 | Medium | Users behind a shared IPv4 address or IPv6 /64 share three lifetime credits. The HMAC key must stay stable during the trial. Cookie reset changes the guest but preserves the IP allowance. |
 | Medium | A provider may underreport or fail to report usage. Conservative reservations stay charged, even without a response. If actual usage exceeds a reservation it is recorded and the trial provider meter is halted. App accounting is distinct from the provider's invoice and project billing controls. |
 
+Only three distinct signed guest IDs can start research globally each Jakarta
+calendar day. The first admitted question takes a slot until 00:00 WIB, even
+if the answer credit is refunded. Verification and browsing take no slots.
+An admitted guest can retry subject to the existing limits. Clearing cookies
+can consume another slot. Anonymous IDs do not identify unique people.
+
 The PostgreSQL transaction reserves one credit against both the guest and keyed
 network identity. There are three successful answers per guest and network,
 eight admitted attempts per network and 30 globally per Jakarta calendar day,
@@ -188,7 +194,10 @@ and observed usage after the smoke test, leave the counters intact, and set
 > Uji coba mencakup sebagian peraturan ekspor Indonesia yang telah ditinjau.
 > Hasil dapat tidak lengkap dan bukan nasihat hukum. Periksa sumber resmi dan
 > konfirmasikan ketentuan yang berlaku untuk pengiriman Anda. Selama uji coba,
-> tersedia hingga tiga kredit jawaban per sesi tamu dan jaringan. Pengguna pada
+> hanya tiga sesi tamu per hari yang dapat memulai riset di seluruh situs.
+> Pertanyaan pertama yang diterima memakai satu slot hingga pukul 00.00 WIB,
+> termasuk jika kredit dikembalikan. Setiap sesi tamu dan jaringan mendapat
+> maksimal tiga kredit jawaban selama masa uji coba. Pengguna pada
 > jaringan yang sama dapat berbagi batas tersebut. Kredit berkurang hanya untuk
 > jawaban yang cukup lengkap dan didukung sumber. Permintaan klarifikasi dan
 > jawaban yang gagal atau tidak lengkap tetap tunduk pada batas percobaan dan
@@ -295,3 +304,19 @@ The owner supplied Pinecone console totals of 437/1,000,000 RU, approximately
 copy fits the displayed allowance. Recheck immediately before publication.
 Starter's project-wide runtime credential remains a separate release blocker.
 [Starter limits](https://www.pinecone.io/pricing/)
+
+## Offline development and owner checks
+
+Use mocked providers for automated RAG checks. Leave live Gemini testing to
+the owner. Run the trial SQL suite only on a disposable migrated database.
+For the protected preview, omit the Gemini key initially. Pinecone can still
+consume quota. Check these questions against the published evidence.
+
+- “Dokumen apa saja yang diperlukan untuk ekspor?” Check source links and
+  supporting passages before marking a complete answer correct.
+- “What documents are needed to export to Japan?” Indonesian customs evidence
+  alone cannot establish Japanese requirements. Expect a scope caveat and
+  no answer credit charge for a partial result.
+- With three guest IDs already admitted, a fourth must receive HTTP 429 and
+  a midnight WIB retry time before retrieval. Check that public pricing
+  still loads. Use disposable fixtures for this check to conserve real slots.

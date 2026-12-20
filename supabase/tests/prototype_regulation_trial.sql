@@ -11,6 +11,41 @@ begin
   end if;
 end $$;
 set local role prototype_regulation_runtime;
+savepoint guest_slots;
+do $$
+declare
+  r jsonb;
+  attempt uuid;
+  guest text;
+  ip text := repeat('a',64);
+  today timestamptz := date_trunc('day',clock_timestamp(),'Asia/Jakarta');
+begin
+  for i in 1..4 loop
+    perform public.prototype_regulation_credit('status', null, ip, md5(i::text));
+  end loop;
+  for i in 1..3 loop
+    guest := md5(i::text);
+    attempt := gen_random_uuid();
+    r := public.prototype_regulation_credit('admit', attempt, ip, guest);
+    if r->>'reason' is not null then raise exception 'slot % denied: %', i, r; end if;
+    perform public.prototype_regulation_credit('settle', attempt, ip, guest, 'missing_evidence');
+  end loop;
+  ip := repeat('b',64);
+  attempt := gen_random_uuid();
+  r := public.prototype_regulation_credit('admit', attempt, ip, md5('4'));
+  if r->>'reason' is distinct from 'global_day'
+    or (r->>'reset_at')::timestamptz is distinct from (today + interval '24 hours')
+    or (select count(*) from public.prototype_regulation_attempts) <> 3 then
+    raise exception 'fourth guest was not blocked cleanly: %', r;
+  end if;
+  r := public.prototype_regulation_credit('admit', gen_random_uuid(), ip, md5('1'));
+  if r->>'reason' is not null then raise exception 'returning guest denied: %', r; end if;
+  update public.prototype_regulation_attempts set admitted_at = today - interval '1 second',
+    expires_at = today - interval '1 second';
+  r := public.prototype_regulation_credit('admit', attempt, ip, md5('4'));
+  if r->>'reason' is not null then raise exception 'slots did not reset: %', r; end if;
+end $$;
+rollback to guest_slots;
 do $$
 declare
   ip text := repeat('a', 64);
