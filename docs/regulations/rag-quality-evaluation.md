@@ -131,3 +131,167 @@ Categories overlap. With Gemini disabled, 11 class mismatches fell to zero.
    evidence and longer conversational chains. Keep abstentions as acceptance tests.
 3. Compare lexical and fused top-k results on a larger disposable PostgreSQL
    corpus with separate semantic fixtures. Keep owner-run live evaluation separate.
+
+## Phase 14.11 Batch B
+
+The [60-case gap matrix](rag-gap-matrix.md) records all outcomes and adjudicates
+each of the 13 omitted points. The earlier sections preserve Batch A as measured.
+The three groups have different evidence and eligibility assumptions.
+
+| Group | Before Batch B | After Batch B |
+| --- | --- | --- |
+| A · unchanged historical nine | 2/9 keyless, 3/9 optional | 2/9 keyless, 3/9 optional |
+| B · frozen 60, conditional keyless | 19/19 correct, 40/53 points, 53/53 recall@3 | 19/19 correct, 47/53 points, 53/53 recall@3 |
+| B · status retained | 0 supported, 28 require verification, 31/53 points | Unchanged |
+| C · expanded 30, hybrid | 24/28 recall@5, 7/28 points | 28/28 recall@5, 17/28 points |
+
+Group B preserved 19 correct answers, 20 partial, 16 insufficient and five
+clarifications under each of its first four conditions. Each traced 61/61
+citations. Empty and unverified runs preserved all abstentions. All 305
+citations across the six runs resolved. Zero false supports in all groups.
+No live Gemini, embedding, Pinecone or other provider calls or spending.
+
+### Source inventory and legal boundaries
+
+[Inventory](../../tests/rag/expanded/inventory.ts) loads 49 reviewed product
+excerpts by pinned PDF hash from [the extraction definitions](../../src/lib/regulations/documents/product-evidence.ts)
+and reuses the three abridged Group B passages. **52 distinct passages across
+10 instruments** include separately scoped national lines sharing a clause.
+They are reviewed representations, sometimes with editorial conditions or
+abridgements. Two additional real registry titles (Permendag 23/2022 and
+20/2023) supply wrong-year and origin distractors only. No synthetic legal
+passages. Nine of 30 new questions are negative controls with no target.
+Storage, clock, status projections, provider responses and row IDs are test
+fixtures. The seven historical rows remain in the candidate pool.
+
+| Instrument | Rows | Decision at frozen review |
+| --- | ---: | --- |
+| PMK 155/PMK.04/2022 | 2 | General declaration and checklist. Unknown commencement and transition review. |
+| Permendag 23/2023 | 1 | Conditional licensing. Verified 19 July 2023 start, unresolved relationships and transition review. |
+| Perbarantin 5/2025 | 7 | Coffee, cocoa, palm, furniture. Annex start 28 February 2025. Unresolved relationship. |
+| PMK 68/2025 | 11 | Reviewed amended duty lines eligible at snapshot from 22 October 2025. No shipment rate inferred. |
+| PMK 38/2024 | 3 | Superseded Annex C excluded from current use. |
+| Permendag 1/2026 | 18 | Six rubber grades and three provisions. Commencement and later exceptions unresolved. |
+| Permendag 5/2026 | 2 | V-Legal rows. Ledger passed document gate, local fixture lacks exact commencement. |
+| Permenperin 9/2025 | 1 | Domestic tyre marketing, including imports. Transition review and no export certification inference. |
+| Permendag 109/2018 | 2 | Repealed coffee registration rows. |
+| Permendag 22/2022 | 5 | Temporary ban with PEB exception. Effective 28 April 2022, repealed 23 May 2022. |
+
+The [11 December ledger](batch-production-eligibility.md), [reviewed annex notes](corpus-expansion.md),
+[product review](product-coverage.md), approval hashes, Ditjen PP candidate
+manifest, crawler fixtures, extraction tests, validity seeds and historical
+reports supplied the inventory. The manifest and approval SQL describe
+assets and do not contain full legal text. No usable additional authorized
+snapshot, original PDF set or named capture bundle was located locally.
+The cached tokenizer was used in the guarded regression. No hosted lookup,
+downloads, ingestion or publication occurred.
+
+The reduced 11 December 2026 snapshot retains only documented dates. It
+withholds status for unresolved links and treats signed repeals as inactive.
+It models the PMK 68 replacement of Annex C. Of the 52 rows the resolver
+admits 11, excludes 10 and retains 31 as context. This deliberately conservative
+projection cannot recreate the full hosted observation history. Publication
+and discovery dates do not establish commencement. A successful extraction
+or a registry label alone cannot authorize an answer.
+
+In Group B, no current status snapshots exist. The Permendag seed supplies
+a start and a transition warning, while PMK 155 lacks commencement. The
+conditional test override stays confined to Group B. Group C never sets
+eligibility on returned rows. Historical selection now requires an active,
+dated, verified record at the requested time without unresolved warnings.
+Later checks cannot refresh earlier observations. Transition review blocks
+current eligibility while preserving context. Tests exercise publication
+without commencement, future dates, conflicting status and dates, revocation,
+expiry, partial amendments, paragraph uncertainty and historical cutoffs.
+The changed transition gate warrants a fresh owner review before release.
+
+### Reproducing Group C
+
+Use an installed PostgreSQL bin directory with initdb and pg_ctl, and an
+existing module directory containing pg. Local verification used PostgreSQL
+17 and pg 8.23.1. Set PGBIN and NODE_PATH to those directories. No service
+URL is needed. Run from the project root as a non-root account.
+
+```sh
+env -i PATH="$PATH" HOME="$HOME" PGBIN="$PGBIN" NODE_PATH="$NODE_PATH" \
+  node --import ./tests/rag/offline.mjs --import tsx --conditions=react-server \
+  tests/rag/expanded/run.ts
+```
+
+Append `--details` for ranks, cited IDs and candidate counts. Substitute
+`inventory.ts --inventory` for `run.ts` to inspect per-row provenance, including
+source, review, applicable dates, page and article. The paragraph field mirrors
+the extraction marker. Multi-clause headings remain in the source text.
+The [frozen run](../../tests/rag/expanded/baseline.json) at commit 893f240
+precedes the product changes. [Final results](../../tests/rag/expanded/results.json)
+use identical labels and inputs. All cases were available for debugging.
+There is no independent held-out estimate.
+
+The runner creates a new private Unix-socket-only cluster, loads the migrated
+generated search vector and actual search_regulation_chunks function, then
+stops and removes the cluster. Minimal tables stand in for storage and the
+eligible queue. PostgREST hydration, product lookup, status and receipt data
+are in memory. Row order avoids implying adjacency between disconnected
+excerpts. Publication authorization, neighboring page retrieval, production
+ANN search and load performance are outside this test.
+
+PostgreSQL mode uses the SQL keyword channel plus ordinary local product and
+general lookups. Raw initial SQL ranks alone hit **19/28, 25/28 and 26/28**
+at 1, 3 and 5 in the final run. Scores below are after the TypeScript pipeline.
+Semantic-only disables SQL candidates and product/general expansion. Its noisy
+token-overlap stub reads passage text without labels. Hybrid combines both.
+Semantic outage throws locally. Gemini outage returns one mocked HTTP 503.
+Hybrid retains reviewed status. The final control removes status observations.
+23/30 keyword pools and 29/30 hybrid pools exceeded five candidates before
+filtering. Narrow exact matches and abstentions can have fewer.
+
+### Group C results
+
+Recall counts source pairs out of 28. MRR averages the first relevant reciprocal
+rank over 21 positive questions. Selection precision counts target citations
+among all displayed citations, conservatively penalizing extra general context.
+Applicable recall@5 uses the 12 target occurrences of eligible duty rows.
+Coverage requires a linked section with the expected concept. It does not
+establish legal sufficiency. Times are p50/p95 milliseconds for local search
+including hydration, excluding setup and answer generation, from single runs.
+
+| Mode | R@1 /3 /5 before → after | MRR | Precision | Applicable@5 | Coverage /28 | ms before → after |
+| --- | --- | --- | --- | --- | --- | --- |
+| PostgreSQL | 17/23/24 → 21/27/28 | .810 → 1 | 21/42 → 26/41 | 12/12 → 12/12 | 7 → 17 | 1.71/2.78 → 1.72/2.54 |
+| Semantic fixture | 13/18/19 → 17/22/23 | .619 → .810 | 17/18 → 21/22 | 11/12 → 11/12 | 5 → 14 | .85/1.08 → .84/1.07 |
+| Hybrid retained | 17/23/24 → 21/27/28 | .810 → 1 | 21/42 → 26/41 | 12/12 → 12/12 | 7 → 17 | 1.97/2.57 → 1.97/2.37 |
+| Semantic outage | 17/23/24 → 21/27/28 | .810 → 1 | 21/42 → 26/41 | 12/12 → 12/12 | 7 → 17 | 1.45/1.80 → 1.49/1.84 |
+| Gemini outage | 17/23/24 → 21/27/28 | .810 → 1 | 21/42 → 26/41 | 12/12 → 12/12 | 7 → 17 | 1.85/2.46 → 1.84/2.28 |
+| Status removed | 17/23/24 → 21/27/28 | .810 → 1 | 22/48 → 26/47 | N/A | 7 → 7 | 1.91/3.14 → 1.96/2.57 |
+
+| Mode | Partial | Insufficient | Verification required | Traced / shown |
+| --- | --- | --- | --- | --- |
+| PostgreSQL, hybrid, semantic outage and Gemini outage, each | 1 → 7 | 12 → 8 | 17 → 15 | 42/42 → 41/41 |
+| Semantic fixture | 6 → 6 | 17 → 13 | 7 → 11 | 18/18 → 22/22 |
+| Status removed | 1 → 1 | 9 → 5 | 20 → 24 | 48/48 → 47/47 |
+
+All 30 cases intentionally require missing context or legal verification.
+Correct supported and false supported counts were both zero in every mode
+before and after. Group C tests restraint and retrieval, with no positive
+complete-answer denominator. All 234 baseline and 233 final citations resolved.
+The unverified control can retrieve formerly excluded rows when status is
+removed. It cannot treat these as current law.
+
+B05–07 and B28 exposed missing paragraph markers in atomic reviewed excerpts.
+Matching explicit provision headings recovered all four without accepting
+prose references or B29's missing paragraph. Duty selection retained B15's
+qualified companion instead of generic paperwork. Six duty questions now
+return partial schedule context and request the exact line and shipment date.
+The provider gate caught and prevented six extra optional generation attempts.
+The B27 family still exceeds the answer budget. A name-based scoring experiment
+showed no aggregate gain and was discarded.
+
+### Batch C priorities for review
+
+1. Obtain independently reviewed NPE terminology, origin forms, issuer procedures
+   and fee schedules. Retain abstentions until evidence is available.
+2. Resolve PMK 155 commencement and transitions, quarantine relationships, SIR
+   amendments, signed current permit annexes and destination-specific conditions.
+3. Add blinded cases with positive applicable answers, complete adjacent source
+   passages and a larger tariff family. Evaluate preserving paired exceptions
+   under the context limit before extending deterministic summaries.

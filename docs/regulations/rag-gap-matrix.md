@@ -64,3 +64,26 @@ Each row joins [the question and labels](../../tests/rag/scenarios.ts) to the di
 | U03 | general_guidance | Unrelated or unsupported subject | – | – | – | insufficient | insufficient | – | Abstain | no |
 | U04 | general_guidance | Unrelated or unsupported subject | – | – | – | insufficient | insufficient | – | Abstain | no |
 | U05 | export_duties | Unrelated or unsupported subject | – | – | – | insufficient | insufficient | – | Abstain | no |
+
+## Individual coverage decisions
+
+The frozen evaluator checks for a phrase in a section linked to the expected citation.
+These are context points in the conditional run. No outcome below becomes supported.
+All seven added points remain unavailable when the resolver withholds eligibility.
+The larger corpus tests product evidence separately.
+
+| ID | Expected point | Before → after | Classification | Remaining limitation |
+| --- | --- | --- | --- | --- |
+| D05 | C | 0 → 0 | Correctly excluded by scope | A list does not explain the difference between invoice and packing list. Obtain definitions. |
+| D08 | C | 0 → 1 | Resolved through implementation | Checklist accompanies the PEB question. Shipment conditions remain open. |
+| C01 | D | 0 → 1 | Resolved through implementation | Labelled general procedure. Coffee line and destination still matter. |
+| C02 | D | 0 → 0 | Correctly excluded by scope | A declaration cannot answer the cocoa powder licensing question. |
+| C03 | D | 0 → 0 | Blocked by legal applicability | General filing cannot establish TPP SIR. The expanded SIR clauses lack a verified start and amendment scope. |
+| C04 | D | 0 → 1 | Resolved through implementation | General filing is separate from the national V-Legal line. |
+| C05 | D | 0 → 1 | Resolved through implementation | A filing step leaves palm permit and quarantine questions open. |
+| C06 | D | 0 → 0 | Correctly excluded by scope | Cocoa butter permits require licensing evidence. |
+| C07 | D | 0 → 0 | Blocked by missing evidence | The declaration is available but does not establish footwear conditions. Seek exact national rows. |
+| C08 | D | 0 → 0 | Requires future source research | The declaration does not establish an inspection for apparel. |
+| R05 | L | 0 → 1 | Resolved through implementation | The licensing clause keeps its certain-goods limitation. Transition review remains open. |
+| R06 | D | 0 → 1 | Resolved through implementation | The article's filing step retains its exception caveat. |
+| F05 | D | 0 → 1 | Resolved through implementation | The product switch keeps the customs context only. Verify the powder line separately. |
