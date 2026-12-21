@@ -202,6 +202,9 @@ test("duty selection keeps a qualified companion line ahead of adjacent lines an
   const search = { ...base, query: "What export duties apply to HS 151190?",
     evidence: [duty("15119036"), duty("15119037"), duty("15119036", true), ...paperwork] };
   const selected = buildEvidence(search, 6000, 2);
+  const result = answerFromEvidence(search, selected);
+  assert.equal(result.evidenceStatus, "partial");
+  assert.ok(result.missingInformation.some((gap) => gap.includes("shipment date")));
   assert.deepEqual(selected.map((row) => row.productEvidence?.qualified), [false, true]);
   assert.ok(selected.every((row) => row.productEvidence?.code === "15119036"));
 });

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { isolated } from "./local.mjs";
 import { seed, adapter } from "./adapter";
 import { rows, asOf } from "./inventory";
+import baseline from "./baseline.json";
+import { loadRegulationValidity } from "../../../src/lib/regulations/validity/retrieval";
 import { questions } from "./questions";
 import { researchRegulation } from "../../../src/lib/regulations/answers/research";
 import { hybridSearch } from "../../../src/lib/regulations/hybrid/engine";
@@ -116,6 +118,11 @@ async function benchmark(pg: PG, mode: Mode) {
       }),
     );
     for (const s of a.sections) for (const key of s.evidenceIds) assert.ok(cited.has(key));
+    if (mode === "postgres") {
+      // First RPC order, before client-side product expansion, fusion or filtering.
+      const sql = [...pool];
+      for (const k of [1, 3, 5]) add("sql" + k, targets.filter((r) => sql.slice(0, k).includes(r.id)).length);
+    }
     if (pool.size > 5) add("wide");
     if (targets.length) {
       add("queries");
@@ -158,6 +165,19 @@ async function benchmark(pg: PG, mode: Mode) {
     });
   }
   assert.ok(!counts.unexpected);
+  const frozen = baseline.find((entry) => entry.mode === mode)!.counts;
+  for (const key of ["r1", "r3", "r5", "rr", "covered", "selected"] as const) {
+    assert.ok(counts[key] >= frozen[key], mode + " regressed on " + key);
+  }
+  assert.equal(counts.targets, frozen.targets);
+  assert.ok(counts.wide > 0);
+  assert.equal(counts.mock503 ?? 0, failure ? 1 : 0);
+  if (mode !== "noStatus") assert.ok(counts.appHit >= frozen.appHit!);
+  if (mode === "hybrid" || mode === "postgres") {
+    assert.equal(counts.r5, counts.targets);
+    assert.ok(counts.covered >= 17);
+    assert.ok(counts.selected / counts.traced >= 26 / 41);
+  }
   latency.sort((a, b) => a - b);
   return {
     mode,
@@ -169,6 +189,13 @@ async function benchmark(pg: PG, mode: Mode) {
 isolated(async (pg: PG) => {
   console.info = () => {};
   await seed(pg);
+  const graph = await loadRegulationValidity(
+    { mode: "current", asOf, freshnessDays: 30 }, adapter(pg, false, new Set(), false),
+  );
+  const usable = rows.filter((r) => graph.applicability(r.document_id, r)?.usableForCurrentLaw);
+  assert.equal(usable.length, 11);
+  assert.ok(usable.every((r) => r.source.name === "PMK 68/2025"));
+  assert.equal(rows.filter((r) => graph.applicability(r.document_id, r)?.excluded).length, 10);
   assert.equal(new Set(questions.map(([id]) => id)).size, questions.length);
   const reports = [];
   for (const mode of modes) reports.push(await benchmark(pg, mode));

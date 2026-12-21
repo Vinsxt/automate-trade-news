@@ -257,14 +257,14 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   if (understood.companyEligibility && !evidence.length) missingInformation.push(lang === "en"
     ? "The available sources do not establish whether your export activity requires a company."
     : "Sumber yang tersedia belum menetapkan apakah kegiatan ekspor Anda memerlukan perusahaan.");
-  if (search.mode === "current" && /\b(?:tarif|rates?)\b/.test(understood.normalized) &&
+  const requirements = questionRequirements(search.query);
+  if (search.mode === "current" && (requirements.includes("duties") || /\b(?:tarif|rates?)\b/.test(understood.normalized)) &&
     evidence.some((item) => item.productEvidence?.requirement === "duties")) {
     missingInformation.push(lang === "en" ? "A verified current rate for the exact tariff line and shipment date."
       : "Tarif terkini yang terverifikasi untuk pos tarif dan tanggal pengiriman.");
   }
   const selected = chosen?.flatMap((group) => group.evidenceIds).map((id) => evidence.find((item) => item.id === id));
   const bindingSelected = selected?.some((item) => item?.binding && applicableAt(item, search));
-  const requirements = questionRequirements(search.query);
   const multipart = requirements.length > 1;
   const missingRequirements = multipart ? requirements.filter((kind) => !evidence.some((item) =>
     item.productEvidence?.requirement === kind ||
