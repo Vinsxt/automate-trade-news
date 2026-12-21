@@ -7,7 +7,7 @@ to see monthly history or compare it with another destination.
 
 ## Run the app
 
-1. Install dependencies with `npm ci`.
+1. Use Node.js 22 as in CI. Install dependencies with `npm ci`.
 2. Copy `.env.example` to `.env.local`. Configure the Supabase URL and public
    reader key for the app. Keep `BPS_API_KEY` in the backfill operator
    environment. Keep `SUPABASE_SERVICE_ROLE_KEY` server-side for operator jobs

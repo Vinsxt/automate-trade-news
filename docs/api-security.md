@@ -3,19 +3,20 @@
 | Class | Entry point | Backend authorization |
 | --- | --- | --- |
 | Public read-only | Landing catalog, rankings, product and market pages, methodology, and regulations form | Published BPS release and product data through the Supabase reader. Path and query selectors use the product, market, and release allowlists. |
-| Guest research | `POST /api/regulations/ask` and `/api/regulations/search` | Verified guest session, shared admission and provider budgets, and a server-selected corpus. Production uses the scoped reader and approved production publications. |
-| Guest verification | `GET /api/guest/session`, `POST /api/guest/session` | Session status and quota, with bounded production issuance after successful Siteverify. |
-| Guest research | `POST /api/ai/coffee-outlook/[snapshot]` and `/api/ai/coffee-comparison/[snapshot]` | Verified guest, shared admission and provider budgets, published snapshot selector, and the server model allowlist. |
-| Guest research | `POST /api/ai/freight-quote`, `/api/ai/buyer-offer`, `/api/ai/shipment-readiness` | Strict anonymous issue schemas. AI work requires a verified guest and shared admission and provider budgets. Single-choice results are deterministic. |
+| Account research | `POST /api/regulations/ask` and `/api/regulations/search` | Verified Google account, shared admission and provider budgets, and a server-selected corpus. Production uses the scoped reader and approved production publications. |
+| Account verification | `GET /api/guest/session`, `POST /api/guest/session` | Account status and quota, with account-bound production proof after successful Siteverify. |
+| Account research | `POST /api/ai/coffee-outlook/[snapshot]` and `/api/ai/coffee-comparison/[snapshot]` | Verified Google account, shared admission and provider budgets, published snapshot selector, and the server model allowlist. |
+| Account research | `POST /api/ai/freight-quote`, `/api/ai/buyer-offer`, `/api/ai/shipment-readiness` | Strict anonymous issue schemas. AI work requires a verified Google account and shared admission and provider budgets. Single-choice results are deterministic. |
 | Administrative, retired HTTP | `POST /api/admin/ingest`, `POST /api/ai/analyze`, `GET /api/trade` | HTTP 410. The detached handlers and unused token-entry component were removed. |
-| Internal server-only | `src/lib/bps/reader.ts`, `src/lib/regulations/hybrid/runtime.ts`, `src/lib/ai/public-limits.ts`, `src/lib/ai/coffee-analysis-store.ts`, Gemini selection and Pinecone query helpers | Data and credentials stay on the server. The runtime selects fixed destinations, datasets and provider operations before processing guest input. |
-| Administrative | `scripts/backfill-*.ts`, `scripts/generate-explanations.ts`, `scripts/ingest-*.ts`, `scripts/inspect-regulation-validity.ts`, `scripts/extract-regulations.ts`, `scripts/reconcile-regulations.ts`, `scripts/regulation-vectors.ts`, `scripts/publish-*.ts`, and `scripts/snapshot-pilot.ts` | Operator CLI uses the existing scoped source policy and operator credentials. Ingestion, downloads, extraction, review, publication and vector mutations have no HTTP trigger. |
+| Internal server-only | `src/lib/bps/reader.ts`, `src/lib/regulations/hybrid/runtime.ts`, `src/lib/ai/public-limits.ts`, `src/lib/ai/coffee-analysis-store.ts`, Gemini selection and Pinecone query helpers | Data and credentials stay on the server. The runtime selects fixed destinations, datasets and provider operations before processing user input. |
+| Administrative | `scripts/backfill-*.ts`, `scripts/generate-explanations.ts`, `scripts/ingest-*.ts`, `scripts/inspect-regulation-validity.ts`, `scripts/extract-regulations.ts`, `scripts/reconcile-regulations.ts`, `scripts/regulation-vectors.ts`, and `scripts/publish-ranked.ts` | Operator CLI uses the existing scoped source policy and operator credentials. Ingestion, downloads, extraction, review, publication and vector mutations have no HTTP trigger. |
 
-There are currently no Server Actions. The Proxy manages loopback guest cookies and
-the individual handlers enforce permissions. Guest identity does not convey
-operator permissions. Production public AI requires an exact configured HTTPS
-`PUBLIC_AI_ORIGIN`, a matching Host and Origin, a platform-owned IP header,
-and a verified guest cookie. See [rate limits](ai-rate-limits.md).
+The Proxy refreshes the Supabase session on `/account`. API handlers verify
+the [Google account](account-auth.md) independently. Sign-in grants no operator
+permissions. Production AI also requires an exact configured HTTPS
+`PUBLIC_AI_ORIGIN`, matching Host and Origin, a platform-owned IP header and
+account-bound Turnstile proof. The legacy guest cookie alone grants no access.
+See [rate limits](ai-rate-limits.md).
 
 ## Data and provider boundaries
 
@@ -76,8 +77,8 @@ A reservation expires after ten minutes, longer than Cloudflare's five-minute
 token lifetime. It allows 12 attempts per ten minutes per pseudonymous IP or
 IPv6 /64 and 600 attempts per UTC hour across the deployment. A failed or timed
 out verification requires a fresh token. Production research keeps its existing
-guest, IP, global, concurrent and provider budgets. Daily request counts and the
-UTC reset come from the same database counter used for admission.
+IP, global, concurrent and provider budgets. Account days reset at midnight
+Asia/Jakarta. Provider and deployment-wide daily counters reset at midnight UTC.
 
 ## Production hybrid retrieval
 
@@ -182,6 +183,9 @@ database functions forward to their prior definitions only if necessary,
 preserving grants and quota tables. Re-run the hosted gates before reopening.
 
 ## Hosted guest quota migration recovery
+
+The next two sections describe historical migration states. Do not restore
+pre-account RPCs over account admission or subscription entitlements.
 
 The hosted development database recorded
 `20261205162433_turnstile_guest_sessions`. It adds two invoker functions and

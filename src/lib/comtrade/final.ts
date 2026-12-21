@@ -1,12 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { ComtradeRequestError, type ComtradePreviewQuery } from "./client";
+import { ComtradeRequestError, type ComtradeQuery } from "./client";
 import { comtradeResponseSchema } from "./types";
 
 const limit = 500;
 
 export async function fetchComtradeFinal(
-  query: ComtradePreviewQuery,
+  query: ComtradeQuery,
   reserveAttempt: () => Promise<void>,
   fetchImpl: typeof fetch = fetch,
   wait: (milliseconds: number) => Promise<void> = sleep,
@@ -15,7 +15,7 @@ export async function fetchComtradeFinal(
 }
 
 export async function fetchComtradeFinalGroup(
-  query: Omit<ComtradePreviewQuery, "cmdCode">,
+  query: Omit<ComtradeQuery, "cmdCode">,
   products: readonly string[],
   reserveAttempt: () => Promise<void>,
   fetchImpl: typeof fetch = fetch,

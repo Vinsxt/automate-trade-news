@@ -6,6 +6,7 @@
     "node": "22.x"
   },
   "overrides": {
+    "css-what": "8.1.0",
     "@crawlee/core": {
       "minimatch": "11.0.10"
     }
