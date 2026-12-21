@@ -87,14 +87,14 @@ export function prepareQuestion(input: AskInput) {
       const requirements = priorRequirements.includes("documents") ? "dokumen" : priorRequirements.includes("licensing") ? "perizinan" :
         priorRequirements.includes("duties") ? "bea keluar" : "persyaratan";
       query = `${requirements} ${query}${parsed.destination ? "" : where}`;
-    } else if (anchor && !parsed.commodity && !parsed.procedure) {
+    } else if (anchor && !prior?.law && !parsed.commodity && !parsed.procedure) {
       const subject = `${anchor} ekspor${prior?.commodity && prior.commodity !== anchor ? ` ${prior.commodity}` : ""}${where}`;
       const topic = contextualTopic === "issuer" ? "tempat mengurus dan penerbit" : contextualTopic === "cost" ? "biaya pengurusan" :
         contextualTopic === "validity" ? "masa berlaku" : "";
       query = `${topic ? `${topic} ` : ""}${subject} — ${query}`;
     } else if (prior?.law) {
       const [type, number, year] = prior.law.split(":");
-      query = `${query} — ${type} ${number} tahun ${year}${prior.article ? ` Pasal ${prior.article}` : ""}`;
+      query = `${query} — ${type} ${number} tahun ${year}${prior.article ? ` Pasal ${prior.article}` : ""}${prior.paragraph ? ` ayat (${prior.paragraph})` : ""}`;
     }
   }
   const missingContext = !definition && contextReference.test(current) && !parsed.law && !parsed.procedure && !parsed.commodity &&

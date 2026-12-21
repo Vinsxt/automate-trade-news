@@ -8,6 +8,7 @@ import { instrumentKey } from "../validity/relationships";
 import { hydrate, read } from "../vectors/store";
 import { productionNamespace } from "../vectors/pinecone";
 import { supportsQuery, understandQuery, type SearchInput } from "./query";
+import { matchesParagraph } from "./reference";
 import { questionRequirements, type RetrievalHints } from "./question";
 
 type Db = ReturnType<typeof createRegulationClient>;
@@ -125,7 +126,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     for (const id of corpus.relatedIds(chunk.document_id)) linked.add(id);
     if (chunk.article) articles.add(chunk.article.toUpperCase());
   }
-  const expanded = linked.size ? await lexical({ related_docs: [...linked].slice(0, 40), linked_articles: [...articles].slice(0, 40),
+  const expanded = linked.size && (!query.law || query.intent === "regulatory_changes") ? await lexical({ related_docs: [...linked].slice(0, 40), linked_articles: [...articles].slice(0, 40),
     law_type: null, law_number: null, law_year: null,
     article_no: query.intent === "regulatory_changes" ? query.article ?? "I" : null, candidate_limit: Math.min(input.topK, 20) }) : [];
   for (const [i, row] of expanded.entries()) if (!fused.has(row.chunk_id)) fused.set(row.chunk_id, 0.65 / (input.rrfK + i + 1));
@@ -174,12 +175,16 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     if (!urls.length) return [];
     const identifier = [doc.regulation_type, doc.regulation_number, doc.regulation_year && `Tahun ${doc.regulation_year}`].filter(Boolean).join(" ");
     const exactLaw = !!query.law && instrumentKey(identifier) === query.law;
-    const related = linked.has(doc.id);
     const evidencedAmendment = query.intent === "regulatory_changes" && validity.related.some((edge) =>
       edge.from === doc.id && edge.kind === "amends" && instrumentKey(edge.identifier) === query.law &&
-      edge.provisions.length > 0 && (chunk.article === "I" || edge.provisions.some((change) => change.article === chunk.article)));
-    if (query.law && !exactLaw && !related && !evidencedAmendment) return [];
-    if (query.article && !related && chunk.article?.toUpperCase() !== query.article) return [];
+      edge.provisions.length > 0 && (!query.article || edge.provisions.some(change => change.article === query.article)) &&
+      (chunk.article === "I" || edge.provisions.some((change) => change.article === chunk.article &&
+        (!query.article || query.article === chunk.article))));
+    // A relationship alone cannot satisfy an explicit citation. Amendment searches
+    // may still retrieve the operative change with its verified provision edge.
+    if (query.law && !exactLaw && !evidencedAmendment) return [];
+    if (query.article && chunk.article?.toUpperCase() !== query.article && !evidencedAmendment) return [];
+    if (query.paragraph && !matchesParagraph(chunk.paragraph, query.paragraph)) return [];
     const exactArticle = !!query.article && chunk.article?.toUpperCase() === query.article;
     const row = readProductEvidence(chunk.locator);
     const exactHs = !!requestedHs && chunk.hs_codes.includes(requestedHs) && !!chunk.hs_verified_on;
@@ -229,7 +234,10 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
       key: chunk.normalized_sha256 ?? chunk.content_sha256 }];
   });
   const seen = new Set<string>();
-  const ranked = candidates.sort((a, b) => Number(!!b.productEvidence) - Number(!!a.productEvidence) ||
+  const ranked = candidates.sort((a, b) =>
+    (query.intent === "regulation_lookup" ? Number(b.ranking.exactLaw) - Number(a.ranking.exactLaw) ||
+      Number(b.usableForCurrentLaw) - Number(a.usableForCurrentLaw) : 0) ||
+    Number(!!b.productEvidence) - Number(!!a.productEvidence) ||
     b.ranking.score - a.ranking.score || a.id.localeCompare(b.id)).filter((item) => {
     const key = `${item.documentId}:${item.article ?? item.section ?? ""}:${item.key}`;
     if (seen.has(key)) return false;
@@ -249,7 +257,8 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     .order("sequence_no").limit(200)) ?? [] : [];
   const evidence = selected.map((item) => {
     const anchor = anchors.get(item.id)!;
-    const context = neighbors.filter((nearby) => nearby.extraction_id === anchor.extraction_id &&
+    const context = neighbors.filter((nearby) => (!query.paragraph || matchesParagraph(nearby.paragraph, query.paragraph)) &&
+      nearby.extraction_id === anchor.extraction_id &&
       nearby.chunker_version === anchor.chunker_version && Math.abs(nearby.sequence_no - anchor.sequence_no) === 1 &&
       (anchor.article ? nearby.article === anchor.article : !!anchor.section_heading && nearby.section_heading === anchor.section_heading) &&
       nearby.annex === anchor.annex && !corpus.applicability(nearby.document_id, nearby)?.excluded)

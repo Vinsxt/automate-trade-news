@@ -1,3 +1,4 @@
+import { matchesParagraph } from "../hybrid/reference";
 import { questionRequirements } from "../hybrid/question";
 import { understandQuery } from "../hybrid/query";
 import { instrumentKey } from "../validity/relationships";
@@ -23,6 +24,11 @@ export function researchOutcome(result: {
     (answer.mode === "historical" || item.current) && hasConcreteTakeaway(item.takeaway));
   const question = answer.researchContext?.query ?? answer.query;
   const query = understandQuery(question);
+  if (query.law && query.article && evidence.some(item =>
+    instrumentKey(item.identifier ?? "") !== query.law || item.article?.toUpperCase() !== query.article ||
+    (query.paragraph && !matchesParagraph(item.paragraph, query.paragraph)) ||
+    item.warnings.some(w => ["provision_superseded", "provision_scope_requires_review",
+      "unresolved_relationship", "transitional_rules_require_review"].includes(w)))) return "incomplete";
   const requirements = questionRequirements(question);
   const covers = (kind: string) => evidence.some((item) => item.productEvidence?.requirement === kind ||
     (answer.generation === "direct" && kind === "documents" && item.productEvidence?.requirement === "certification") ||

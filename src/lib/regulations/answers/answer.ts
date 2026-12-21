@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { hybridSearch } from "../hybrid/engine";
 import { understandQuery } from "../hybrid/query";
+import { matchesParagraph } from "../hybrid/reference";
 import { questionRequirements } from "../hybrid/question";
 import { quarantineDocumentCodes } from "../documents/product-evidence";
 import { instrumentKey } from "../validity/relationships";
@@ -191,10 +192,15 @@ export function selectDirectEvidence(search: Search, evidence: Evidence, explici
         instrumentKey(item.identifier ?? "") === "permendag:23:2023")]];
     } else if (query.procedure === "PEB" && /^(?:(?:what is|where (?:do i|should i) file) (?:the )?(?:peb|export declaration)|(?:apa itu|di mana (?:saya )?menyampaikan) (?:peb|pemberitahuan pabean ekspor))[?.!]*$/i.test(query.normalized)) {
       clauses = [["procedure", pmk("2")]];
-    } else if (query.law && query.article === "12" && /^dokumen apa (?:yang tercantum )?(?:dalam|di) pasal 12 pmk [\d./a-z]+(?: tahun \d{4})?[?.!]*$/i.test(query.normalized)) {
-      const item = eligible.find((row) => row.article === query.article && instrumentKey(row.identifier ?? "") === query.law);
-      // Only use a full document checklist where the article has a verified short takeaway.
-      if (item?.id === documentList?.id) clauses = [["documents", item]];
+    } else if (query.documentList && documentList && documentList.article === query.article &&
+      instrumentKey(documentList.identifier ?? "") === query.law &&
+      (!query.paragraph || matchesParagraph(documentList.paragraph, query.paragraph))) {
+      // Require independent exact matches from retrieval for expanded question forms.
+      const located = search.evidence.some(row => row.ranking?.exactLaw && row.ranking.exactArticle &&
+        row.identifier === documentList.identifier && row.article === documentList.article &&
+        row.paragraph === documentList.paragraph && row.text === documentList.text);
+      const articleOnly = /^dokumen apa (?:yang tercantum )?(?:dalam|di) pasal \d+ pmk [\d./a-z]+(?: tahun \d{4})?[?.!]*$/i.test(query.normalized);
+      if (located || articleOnly) clauses = [["documents", documentList]];
     }
   }
   const hs = explicitHs ?? query.hsCode;

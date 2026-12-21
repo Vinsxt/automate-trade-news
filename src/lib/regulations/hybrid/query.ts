@@ -1,7 +1,7 @@
 import { hasProduct, normalizeHs } from "../products";
 import { z } from "zod";
 import { jakartaDate, parseLegalDate } from "../validity/dates";
-import { instrumentKey } from "../validity/relationships";
+import { parseReference } from "./reference";
 import { MARKETS } from "../../trade/cohort";
 
 export const searchInput = z.strictObject({
@@ -116,8 +116,7 @@ export function understandQuery(original: string) {
     .replace(/\bbea (?:dan )?cukai\b/g, "customs")
     .replace(/\bapa aja\b/g, "apa saja")
     .replace(/\bbuat (?=ekspor\b|export\b)/g, "untuk ");
-  const law = instrumentKey(normalized);
-  const article = /\b(?:pasal|article)\s+(\d+[a-z]?|[ivxlcdm]+)\b/i.exec(normalized)?.[1].toUpperCase() ?? null;
+  const { law, article, paragraph, documentList } = parseReference(normalized);
   const hsRaw = /\b(?:kode\s+)?hs(?:\s+code)?\s*:?\s*((?:\d{4}(?:[. ]\d{2}){1,3}|\d{2}(?:[. ]\d{2}){1,4}|\d{2,10})(?:\.xx)*)\b/i.exec(normalized)?.[1]
     ?? (/^(?:\d{4}(?:\.\d{2}){1,3}(?:\.xx)*|\d{6}|\d{8}|\d{10})$/.test(normalized) ? normalized : null);
   const hs = hsRaw?.replace(/[. ]/g, "") ?? "";
@@ -150,7 +149,7 @@ export function understandQuery(original: string) {
   const terms = [...new Set([...words.flatMap((word) => [word, ...(synonyms[word] ?? [])]), ...(procedure ? [procedure.toLowerCase()] : [])])].slice(0, 24);
   if (generalExport && !terms.includes("ekspor")) terms.unshift("ekspor");
   if (!terms.length && !law && !article && !hsCode && /\b(?:ekspor|export)\b/.test(normalized)) terms.push("ekspor", "export");
-  return { normalized, law, article, hsCode, hsRaw, asOf, historical, procedure, commodity, destination, foreignImportOnly,
+  return { normalized, law, article, paragraph, documentList, hsCode, hsRaw, asOf, historical, procedure, commodity, destination, foreignImportOnly,
     importRules, companyEligibility, invoiceComparison, generalExport, intent, terms,
     origin: /\b(?:origin:?|from|asal|dari)\s+indonesia\b|\bindonesia's\b/.test(normalized) ? "Indonesia" : null,
     language: /\b(?:what|how|where|when|which|requirements|documents|licensing|export|from|historical)\b/.test(surface)
