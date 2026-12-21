@@ -4,6 +4,15 @@ Read the [PRD](PRD.md) for product scope, the [architecture](architecture.md) fo
 release, and the [BPS export runbook](vertical-slice.md) for current setup. Surface conflicts before changing
 product scope, schema semantics, or calculation definitions.
 
+## Development workflow
+
+Follow the [branch and authorization rules](../AGENTS.md#branches-and-release-boundaries)
+and [offline testing policy](../AGENTS.md#offline-verification). Use the
+[consolidation record](consolidation-14-10.md) for the product and prototype
+boundaries, verification evidence and rollback procedure. For product work
+from a merchant checkout, use a separate worktree based on fresh origin/main.
+Keep owner-run live quality evaluation separate from automated tests.
+
 ## Stack and boundaries
 
 - Use the existing Next.js App Router, TypeScript, React, Tailwind CSS, Recharts,
