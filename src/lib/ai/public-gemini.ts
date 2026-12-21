@@ -17,7 +17,9 @@ export async function generateWithBudget(ai: GoogleGenAI, params: GenerateConten
   const usage = response.usageMetadata;
   if (usage) await budget.record(reservation, {
     gemini_calls: 1, ...(usage.promptTokenCount !== undefined && { gemini_input: usage.promptTokenCount }),
-    ...(usage.candidatesTokenCount !== undefined && { gemini_output: usage.candidatesTokenCount + (usage.thoughtsTokenCount ?? 0) }),
+    ...(usage.candidatesTokenCount !== undefined || usage.thoughtsTokenCount !== undefined
+      ? { gemini_output: (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0) } : {}),
   });
+  if (budget.blocked) throw budget.blocked;
   return response;
 }
