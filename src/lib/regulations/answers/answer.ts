@@ -79,7 +79,7 @@ function takeawayFor(row: Search["evidence"][number], language: "en" | "id") {
     }
     if (row.article === "12" && matchesParagraph(row.paragraph, "5") &&
       /melengkapi data bill of lading\/airway bill .*paling lama 3 .*hari sejak keberangkatan sarana pengangkut menuju ke luar Daerah Pabean/i.test(text)) {
-      return say("Complete the bill of lading or air waybill details in the export declaration within three days of the carrier’s departure for outside the customs territory.",
+      return say("Enter the bill of lading or air waybill details in the export declaration within three days of departure for a destination outside the customs territory.",
         "Lengkapi data bill of lading atau airway bill pada pemberitahuan ekspor paling lama tiga hari sejak keberangkatan sarana pengangkut ke luar daerah pabean.");
     }
     if (row.article === "2" && /wajib diberitahukan ke Kantor Pabean dengan menggunakan Pemberitahuan Pabean Ekspor/i.test(text)) {
@@ -384,7 +384,7 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
     /\b(?:import requirements|aturan impor|japan|jepang|foreign import)\b/i.test(search.query);
   const answer = message + (destinations ? lang === "en" ? " This search covers Indonesian export rules. Confirm destination import rules separately."
     : " Pencarian ini mencakup aturan ekspor Indonesia. Periksa ketentuan impor negara tujuan secara terpisah." : "");
-  const dates = evidence.flatMap((item) => item.verifiedOn ?? []).sort();
+
   const general = evidence.find((item) => item.applicability === "general_export");
   const groups = chosen ? [...chosen] : [];
   if (guide && !chosen) {
@@ -461,6 +461,15 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
     groups.splice(0, groups.length, { kind: "commodity", evidenceIds: lines.map((row) => row.id),
       takeaway: (lang === "en" ? "The export duty schedule lists " : "Tabel bea keluar mencantumkan ") + labels + "." + condition + packaging });
   }
+  // Run every eligibility and conflict check on the full evidence set first.
+  // Keep linked clauses, exceptions and any row carrying limitations.
+  const referenced = new Set(groups.flatMap((group) => group.evidenceIds));
+  const citations = generation === "direct" && evidenceStatus === "supported" && referenced.size
+    ? evidence.filter((item) => referenced.has(item.id) || item.warnings.length || item.amendments.length ||
+        item.productEvidence || item.context.length ||
+        /\b(?:kecuali|dikecualikan|tidak berlaku|sepanjang|dengan syarat|except|unless|however)\b/i.test(item.text))
+    : evidence;
+  const dates = citations.flatMap((item) => item.verifiedOn ?? []).sort();
   return {
     query: search.query, answer, evidenceStatus, mode: search.mode, asOf: search.asOf, warnings,
     generation, retrieval: search.retrieval,
@@ -468,8 +477,8 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
     sections: (groups.length ? groups : (evidence.length ? [{ kind: "regulations" as const, evidenceIds: evidence.map((item) => item.id) }] : []))
       .map((group) => ({ title: labels[lang][group.kind], evidenceIds: group.evidenceIds,
         content: "takeaway" in group ? group.takeaway : undefined })),
-    citations: evidence,
-    coverage: { jurisdiction: "Indonesia", sources: [...new Set(evidence.flatMap((item) => item.sourceUrls))],
+    citations,
+    coverage: { jurisdiction: "Indonesia", sources: [...new Set(citations.flatMap((item) => item.sourceUrls))],
       oldestRelevantVerification: dates[0] ?? null, latestRelevantVerification: dates.at(-1) ?? null },
   };
 }

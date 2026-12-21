@@ -257,3 +257,14 @@ test("customs guidance can explain two document functions but a list alone canno
     assert.equal(answer.sections.some((s) => s.content?.includes("harga") && s.evidenceIds.includes("S1")), include);
   }
 });
+
+test("a direct response omits unrelated hits but retains exceptions and unresolved warnings", () => {
+  const search = { ...base, query: "Where do I file the PEB?", evidence: [paperwork[1], base.evidence[0],
+    { ...base.evidence[0], text: "Unrelated background." },
+    { ...base.evidence[0], text: "Review date.", warnings: ["status_needs_reverification"] }] };
+  const items = buildEvidence(search, 6000, 6);
+  const selected = selectDirectEvidence(search, items);
+  assert.ok(selected);
+  const answer = answerFromEvidence(search, items, selected, "direct");
+  assert.deepEqual(answer.citations.map((c) => c.id), ["S1", "S2", "S4"]);
+});
