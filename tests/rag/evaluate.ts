@@ -1,3 +1,5 @@
+import "./offline.mjs";
+import baseline from "./baseline.json";
 import assert from "node:assert/strict";
 import { PublicProviderBudget } from "../../src/lib/ai/public-limits";
 import { researchRegulation } from "../../src/lib/regulations/answers/research";
@@ -10,6 +12,31 @@ import { scenarios } from "./scenarios";
 type Runtime = Parameters<typeof researchRegulation>[1];
 const modes = ["disabled", "optional", "exhausted", "keyword", "empty", "unverified"] as const;
 type Mode = (typeof modes)[number];
+
+function matchesScope(
+  scenario: (typeof scenarios)[number],
+  prepared: ReturnType<typeof prepareQuestion>,
+  parsed: ReturnType<typeof understandQuery>,
+  ranked: string[],
+) {
+  const { scope, previous } = scenario;
+  if (/^\d{6}$/.test(scope)) return (prepared.effective.productHs ?? parsed.hsCode) === scope;
+  if (scope.includes(":")) return parsed.law === scope;
+  if (["PEB", "SKA", "NPE"].includes(scope)) return parsed.procedure === scope;
+  if (previous) return prepared.contextualTopic === scope;
+  switch (scope) {
+    case "foreign": return parsed.foreignImportOnly;
+    case "reference": return !!prepared.clarify;
+    case "company": return parsed.companyEligibility;
+    case "comparison": return parsed.invoiceComparison;
+    case "restrictions": return parsed.intent === "export_restrictions";
+    case "licensing": return parsed.generalExport === "licensing";
+    case "overview": return !!parsed.generalExport;
+    case "outside":
+    case "unknown": return !ranked.length;
+    default: throw Error("Missing scope assertion for " + scope);
+  }
+}
 
 async function evaluate(mode: Mode) {
   const quota = mode === "exhausted";
@@ -128,30 +155,7 @@ async function evaluate(mode: Mode) {
     };
     const parsed = understandQuery(prepared.effective.query);
     if (parsed.intent !== c.intent) issue("intent");
-    const scope = c.scope;
-    const correctScope = /^\d{6}$/.test(scope)
-      ? (prepared.effective.productHs ?? parsed.hsCode) === scope
-      : scope.includes(":")
-        ? parsed.law === scope
-        : ["PEB", "SKA", "NPE"].includes(scope)
-          ? parsed.procedure === scope
-          : c.previous
-            ? prepared.contextualTopic === scope
-            : scope === "foreign"
-              ? parsed.foreignImportOnly
-              : scope === "reference"
-                ? !!prepared.clarify
-                : scope === "company"
-                  ? parsed.companyEligibility
-                  : scope === "comparison"
-                    ? parsed.invoiceComparison
-                    : scope === "restrictions"
-                      ? parsed.intent === "export_restrictions"
-                      : scope === "licensing"
-                        ? parsed.generalExport === "licensing"
-                        : scope === "overview"
-                          ? !!parsed.generalExport
-                          : !ranked.length;
+    const correctScope = matchesScope(c, prepared, parsed, ranked);
     if (!correctScope) issue(c.previous ? "context" : "scope");
     const text = [a.answer, ...a.sections.map((s) => s.content)].join(" ");
     assert.ok(!c.forbidden.some((r) => r.test(text)), c.id);
@@ -215,12 +219,20 @@ async function evaluate(mode: Mode) {
 
 async function main() {
   console.info = () => {}; // keep synthetic provider telemetry out of the JSON report
-  assert.equal(new Set(scenarios.map((c) => c.id)).size, 60);
+  assert.equal(new Set(scenarios.map((c) => c.id)).size, scenarios.length);
+  assert.ok(scenarios.length >= 60);
   assert.equal(new Set(scenarios.map((c) => [c.query, c.previous].join("|"))).size, scenarios.length);
   const reports = [];
   for (const mode of modes) reports.push(await evaluate(mode));
   console.log(JSON.stringify(reports, null, 2));
-  for (const report of reports) assert.deepEqual(report.issues.falseSupported ?? [], [], report.mode);
+  for (const report of reports) {
+    const before = baseline.find((row) => row.mode === report.mode);
+    assert.ok(before);
+    assert.deepEqual(report.issues, {}, report.mode);
+    for (const id of before.correct) assert.ok(report.correct.includes(id), report.mode + " lost " + id);
+    assert.ok(report.gemini <= before.gemini && report.vectors <= before.vectors, report.mode);
+    assert.ok(report.counts.covered >= before.counts.covered, report.mode);
+  }
 }
 main().catch((error) => {
   console.error(error);
