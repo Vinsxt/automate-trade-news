@@ -71,3 +71,12 @@ test("controlled definitions use lexical aliases without provider work or outage
   assert.equal(calls, 0);
   assert.equal(understandQuery("Apa itu lartas ekspor kopi?").termDefinition, false);
 });
+
+test("reviewed paragraph headings exclude incidental cross-references and neighboring articles", async () => {
+  const { hasProvisionHeading } = await import("./reference");
+  const text = "Pasal 7 ayat (1): lihat ayat (3).\nPasal 7 ayat (5): lihat Pasal 2 ayat (6).";
+  for (const p of ["1", "5"]) assert.ok(hasProvisionHeading(text, "7", p));
+  for (const p of ["3", "6", "15"]) assert.ok(!hasProvisionHeading(text, "7", p));
+  assert.ok(!hasProvisionHeading(text, "2", "6"));
+  assert.ok(!hasProvisionHeading("Pasal 12 ayat (10): ...", "2", "10"));
+});

@@ -8,7 +8,7 @@ import { instrumentKey } from "../validity/relationships";
 import { hydrate, read } from "../vectors/store";
 import { productionNamespace } from "../vectors/pinecone";
 import { supportsQuery, understandQuery, type SearchInput } from "./query";
-import { matchesParagraph } from "./reference";
+import { hasProvisionHeading, matchesParagraph } from "./reference";
 import { questionRequirements, type RetrievalHints } from "./question";
 
 type Db = ReturnType<typeof createRegulationClient>;
@@ -185,9 +185,10 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     // may still retrieve the operative change with its verified provision edge.
     if (query.law && !exactLaw && !evidencedAmendment) return [];
     if (query.article && chunk.article?.toUpperCase() !== query.article && !evidencedAmendment) return [];
-    if (query.paragraph && !matchesParagraph(chunk.paragraph, query.paragraph)) return [];
-    const exactArticle = !!query.article && chunk.article?.toUpperCase() === query.article;
     const row = readProductEvidence(chunk.locator);
+    if (query.paragraph && !matchesParagraph(chunk.paragraph, query.paragraph) &&
+      (chunk.paragraph || !row || !query.article || !hasProvisionHeading(chunk.original_text, query.article, query.paragraph))) return [];
+    const exactArticle = !!query.article && chunk.article?.toUpperCase() === query.article;
     const exactHs = !!requestedHs && chunk.hs_codes.includes(requestedHs) && !!chunk.hs_verified_on;
     const productEvidence = lookupHs && row?.productCodes.includes(lookupHs) &&
       (!requirements.length || requirements.includes(row.requirement) ||

@@ -37,3 +37,16 @@ export function matchesParagraph(marker: string | null | undefined, requested: s
       .toUpperCase() === requested
   );
 }
+
+// Atomic reviewed rows may join several provision headings without a part marker.
+// Limit recovery to explicit headings. Cross-references in prose are not locators.
+export function hasProvisionHeading(text: string, article: string, paragraph: string) {
+  const heading = /(?:^|[.\n]\s*)Pasal\s+(\d+[a-z]?)\s+((?:ayat\s*\(\d+[a-z]?\)(?:\s+huruf\s+[a-z])?(?:\s+dan\s+)?)+)(?:\s+\(PDF p\. \d+\))?\s*:/gi;
+  for (const match of text.matchAll(heading)) {
+    if (match[1].toUpperCase() !== article) continue;
+    for (const marker of match[2].matchAll(/ayat\s*\((\d+[a-z]?)\)/gi)) {
+      if (marker[1].toUpperCase() === paragraph) return true;
+    }
+  }
+  return false;
+}
