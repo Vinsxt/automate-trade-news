@@ -2,7 +2,7 @@ import { matchesParagraph } from "../hybrid/reference";
 import { questionRequirements } from "../hybrid/question";
 import { understandQuery } from "../hybrid/query";
 import { instrumentKey } from "../validity/relationships";
-import { applicableAt, hasConcreteTakeaway, isCustomsChecklist, type answerFromEvidence } from "./answer";
+import { applicableAt, completeList, hasConcreteTakeaway, isCustomsChecklist, type answerFromEvidence } from "./answer";
 
 export type ResearchOutcome = "supported" | "missing_evidence" | "incomplete" | "conflicting" | "clarification"
   | "invalid_grounding" | "provider_failure" | "invalid_request" | "internal_failure";
@@ -33,6 +33,7 @@ export function researchOutcome(result: {
   const covers = (kind: string) => evidence.some((item) => item.productEvidence?.requirement === kind ||
     (answer.generation === "direct" && kind === "documents" && item.productEvidence?.requirement === "certification") ||
     (kind === "documents" && isCustomsChecklist(item) && (query.generalExport === "documents" ||
+      (query.supportingDocuments && completeList(item)) ||
       query.article === "12" && query.law === instrumentKey(item.identifier ?? ""))) ||
     (kind === "licensing" && item.applicability === "general_export" && item.identifier?.startsWith("Permendag 23 Tahun 2023") && item.article === "2"));
   const exportDeclaration = evidence.some((item) => item.applicability === "general_export" && item.identifier?.startsWith("PMK 155/PMK.04/2022") && item.article === "2");

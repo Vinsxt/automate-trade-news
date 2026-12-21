@@ -198,7 +198,8 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     if (query.invoiceComparison && (!generalEvidence || chunk.article !== "12")) return [];
     if (incompleteHs && !generalEvidence) return [];
     if (lookupHs && !productEvidence && !generalEvidence && (!exactHs || row)) return [];
-    if (!query.law && !query.article && !lookupHs && !(generalEvidence && (overview || documentsOverview || licensingOverview)) &&
+    if (!query.law && !query.article && !lookupHs && !(generalEvidence && (overview || documentsOverview || licensingOverview ||
+        (query.supportingDocuments && chunk.article === "12" && /dokumen pelengkap pabean/i.test(chunk.original_text)))) &&
       !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) return [];
     const title = doc.title.normalize("NFKC").toLowerCase();
     const titleMatch = query.terms.length > 0 && query.terms.length <= 5 && query.terms.every((term) => title.includes(term));

@@ -34,6 +34,12 @@ const scopes = {
 function takeawayFor(row: Search["evidence"][number], language: "en" | "id") {
   const say = (en: string, id: string) => language === "en" ? en : id;
   const text = row.text.replace(/\s+/g, " ");
+  const law = instrumentKey(row.identifier ?? "");
+  if (law === "permendag:1:2026" && row.article === "4" && matchesParagraph(row.paragraph, "2") &&
+      /SIR sebagaimana dimaksud pada ayat \(1\) harus memenuhi SNI 1903:2017/i.test(text)) {
+    return say("The SIR grades covered by paragraph 1 must meet SNI 1903:2017.",
+      "SIR yang dimaksud dalam ayat (1) harus memenuhi SNI 1903:2017.");
+  }
   const quarantineDocuments = row.productEvidence?.requirement === "inspection" && quarantineDocumentCodes(text);
   if (quarantineDocuments) {
     return say(`The export quarantine annex lists ${quarantineDocuments.replaceAll(" atau ", " or ")} for the cited tariff line. Confirm which document applies to your shipment.`,
@@ -60,7 +66,22 @@ function takeawayFor(row: Search["evidence"][number], language: "en" | "id") {
     return say("This provision requires export business licensing for certain goods. Check your product and the applicable exceptions.",
       "Ketentuan ini mewajibkan perizinan berusaha di bidang ekspor untuk barang tertentu. Periksa produk dan pengecualian yang berlaku.");
   }
-  if (/^PMK 155\/PMK\.04\/2022\b/.test(row.identifier ?? "")) {
+  if (law === "pmk:155/pmk.04:2022") {
+    if (row.article === "2" && matchesParagraph(row.paragraph, "8") &&
+      /tidak dilakukan sendiri, Eksportir dapat menguasakannya kepada PPJK/i.test(text)) {
+      return say("If the exporter does not handle the declaration directly, they may authorize a PPJK to handle it.",
+        "Jika tidak mengurus pemberitahuan ekspor sendiri, eksportir dapat memberikan kuasa kepada PPJK.");
+    }
+    if (row.article === "39" && row.effectiveDate &&
+      /mulai berlaku setelah 60 .*hari terhitung sejak tanggal diundangkan/i.test(text)) {
+      return say(`The rule took effect on ${row.effectiveDate}, 60 days after promulgation.`,
+        `Aturan mulai berlaku pada ${row.effectiveDate}, 60 hari setelah diundangkan.`);
+    }
+    if (row.article === "12" && matchesParagraph(row.paragraph, "5") &&
+      /melengkapi data bill of lading\/airway bill .*paling lama 3 .*hari sejak keberangkatan sarana pengangkut menuju ke luar Daerah Pabean/i.test(text)) {
+      return say("Complete the bill of lading or air waybill details in the export declaration within three days of the carrier’s departure for outside the customs territory.",
+        "Lengkapi data bill of lading atau airway bill pada pemberitahuan ekspor paling lama tiga hari sejak keberangkatan sarana pengangkut ke luar daerah pabean.");
+    }
     if (row.article === "2" && /wajib diberitahukan ke Kantor Pabean dengan menggunakan Pemberitahuan Pabean Ekspor/i.test(text)) {
       return say("Start with the export declaration (Pemberitahuan Pabean Ekspor). This provision says to declare goods to the Customs Office. Check the applicable exceptions.",
         "Mulai dengan Pemberitahuan Pabean Ekspor (PEB). Ketentuan ini mengarahkan pemberitahuan barang ke Kantor Pabean. Periksa pengecualian yang berlaku.");
@@ -68,6 +89,10 @@ function takeawayFor(row: Search["evidence"][number], language: "en" | "id") {
     if (row.article === "3" && /wajib mengisi Pemberitahuan Pabean Ekspor dengan lengkap dan benar/i.test(text)) {
       return say("Complete the export declaration accurately. The exporter is responsible for the declared data.",
         "Isi pemberitahuan ekspor dengan lengkap dan benar. Eksportir bertanggung jawab atas data yang diberitahukan.");
+    }
+    if (completeList(row)) {
+      return say("Prepare the invoice, packing list and bill of lading or air waybill. Include any other documents required by the export rules for your goods.",
+        "Siapkan invoice, packing list, dan bill of lading atau airway bill. Sertakan dokumen lain yang diwajibkan oleh aturan ekspor untuk barang Anda.");
     }
     if (row.article === "12" && /kelengkapan pengisian data Pemberitahuan Pabean Ekspor dan dokumen pelengkap pabean/i.test(text)) {
       if (/invoice;.*packing list;.*bill of lading\/airway bill;.*dokumen pelengkap lainnya/i.test(text)) {
@@ -90,6 +115,11 @@ const genericTakeaway = (language: "en" | "id") => language === "en"
 
 export const hasConcreteTakeaway = (value: string) =>
   value !== genericTakeaway("id") && value !== genericTakeaway("en");
+
+export function completeList(item: Pick<Search["evidence"][number], "identifier" | "article" | "paragraph" | "text">) {
+  return isCustomsChecklist(item) && matchesParagraph(item.paragraph, "4") &&
+    /dokumen pelengkap pabean sebagaimana dimaksud.*dokumen pelengkap lainnya, yang diwajibkan/i.test(item.text.replace(/\s+/g, " "));
+}
 
 export function isCustomsChecklist(item: { identifier: string | null; article: string | null; text: string }) {
   return item.article === "12" && instrumentKey(item.identifier ?? "") === "pmk:155/pmk.04:2022" &&
@@ -195,13 +225,32 @@ export function selectDirectEvidence(search: Search, evidence: Evidence, explici
     ["incomplete_hs_code", "product_context_unresolved", "historical_date_unspecified"].includes(warning))) return;
   const eligible = evidence.filter((item) => item.binding && applicableAt(item, search) && hasConcreteTakeaway(item.takeaway));
   const pmk = (article: string) => eligible.find((item) => item.applicability === "general_export" && item.article === article &&
+    (article !== "2" || /wajib diberitahukan ke Kantor Pabean/i.test(item.text)) &&
     instrumentKey(item.identifier ?? "") === "pmk:155/pmk.04:2022");
   const documentList = eligible.find(isCustomsChecklist);
   const types = questionRequirements(search.query);
   type Clause = [(typeof sections)[number], Evidence[number] | undefined];
   let clauses: Clause[] = [];
   if (!search.product && !explicitHs && !query.hsCode && !query.commodity) {
-    if (query.generalExport === "documents" && types.every((kind) => kind === "documents")) {
+    if (query.supportingDocuments) {
+      clauses = [["documents", eligible.find(completeList)]];
+    } else if (query.commencement || query.explainProvision) {
+      // Only a reviewed paragraph or a self-contained commencement provision
+      // can stand alone. A match elsewhere in a long article is insufficient.
+      const exact = eligible.filter((item) => {
+        if (instrumentKey(item.identifier ?? "") !== query.law) return false;
+        if (query.article && query.article !== item.article) return false;
+        if (!query.paragraph) return !item.paragraph && !!item.effectiveDate &&
+          /mulai berlaku setelah/i.test(item.text) && item.takeaway.includes(item.effectiveDate);
+        if (!matchesParagraph(item.paragraph, query.paragraph)) return false;
+        if (query.law === "permendag:1:2026") return item.article === "4" && query.paragraph === "2";
+        return query.law === "pmk:155/pmk.04:2022" && (
+          item.article === "2" && ["1", "8"].includes(query.paragraph) ||
+          item.article === "3" && query.paragraph === "1" ||
+          item.article === "12" && (query.paragraph === "5" || completeList(item)));
+      });
+      if (exact.length === 1) clauses = [["regulations", exact[0]]];
+    } else if (query.generalExport === "documents" && types.every((kind) => kind === "documents")) {
       clauses = [["procedure", pmk("2")], ["documents", documentList?.applicability === "general_export" ? documentList : undefined]];
     } else if (query.generalExport === "licensing" && /\b(all products?|every product|semua produk|semua barang|depends? on|tergantung|bergantung)\b/i.test(search.query) &&
       types.every((kind) => kind === "licensing")) {

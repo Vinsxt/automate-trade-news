@@ -26,7 +26,12 @@ export function parseReference(text: string) {
       template,
     ) ||
       /^dokumen apa(?: saja)? (?:yang tercantum )?(?:dalam|di) @article @law[?!.]*$/.test(template));
-  return { law, article, paragraph, documentList };
+  // Do not treat a compound request, negation or comparison as a request to
+  // explain just one paragraph.
+  const explainProvision = !!law && !!article &&
+    /^(?:(?:jelaskan|explain|what does) )?(?:@article (?:of |under |dalam )?@law|@law @article)(?: say)?[?!.]*$/.test(template);
+  const commencement = !!law && /^(?:when did @law (?:take effect|enter into force)|kapan @law mulai berlaku)[?!.]*$/.test(template);
+  return { law, article, paragraph, documentList, explainProvision, commencement };
 }
 
 export function matchesParagraph(marker: string | null | undefined, requested: string) {
