@@ -47,6 +47,18 @@ test("the landing page exposes the full catalog and keyboard navigation", async 
   await testInfo.attach("landing", { body: await page.screenshot(), contentType: "image/png" });
 });
 
+test("old pilot links open the catalog without horizontal overflow on narrow screens", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/pilot?from=2021&to=2025");
+  await expect(page).toHaveURL(/\/#products$/);
+  await expect(page.getByRole("region", { name: "Explore the catalog" })).toBeInViewport();
+  await expect(page.getByTestId("scroll-ocean")).toHaveAttribute("src", /scroll-ocean/);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.setViewportSize({ width: 390, height: 720 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test("the ocean holds its frame and scrubs in both scroll directions", async ({ page }, testInfo) => {
   await page.goto("/");
   const ocean = page.getByTestId("scroll-ocean");

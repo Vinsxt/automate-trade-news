@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { PilotDashboardData } from "./dashboard";
 import type { RankedRelease } from "./ranked-snapshot";
 
 export const EXPLANATION_MODEL = "gemini-3.5-flash-lite";
@@ -58,15 +57,4 @@ export function traceBatch(evidence: ReturnType<typeof rankingEvidence>[], submi
     traceFindings(findings, ids);
     return ids!;
   });
-}
-
-export function summarizeExploredYears(dashboard: PilotDashboardData) {
-  const year = dashboard.imports.find(row => row.period === dashboard.latestPeriod);
-  if (!year) return ["No comparable import observations are available for this range."];
-  const indonesia = dashboard.latestSuppliers.find(row => row.partnerCode === 360);
-  return [
-    ...(year.importValue == null ? [] : [`Reported imports in ${year.period} were ${usd.format(year.importValue)}.`]),
-    ...(indonesia?.marketSharePct == null ? [] : [`Indonesia supplied ${decimal.format(indonesia.marketSharePct)}% of reported imports in ${year.period}.`]),
-  ].concat(year.importValue == null && indonesia?.marketSharePct == null
-    ? ["Import value and Indonesia’s share are unavailable for this range."] : []);
 }

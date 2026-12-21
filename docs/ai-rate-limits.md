@@ -8,16 +8,24 @@ statistics and local-only export-plan calculations stay available.
 
 ## Admission
 
-Configure limits with the server-only setting names below. Values are positive
-integers. The UTC quota windows start at midnight, the top of the hour, and
-the top of the minute. The same limits apply to cached responses and follow-up
-or retry requests. Once admitted, a request takes one expiring lease for both
-its guest and its deployment pool. A 90-second lease covers the route deadlines
-and expires after a process or connection failure.
+Published trade browsing is anonymous. AI use requires a verified Google account.
+Free allows 5 questions per Jakarta day and 50 per Jakarta calendar month.
+Pro allows 20 per Jakarta day and 300 per 30-day paid term. Supabase checks both
+limits in the same admission transaction. The same account ID and counters apply
+across devices in a deployment pool. Local and production allowances use separate
+pools. Their provider budget is shared.
+
+Each admitted action counts once, including usable cached answers and usable
+fallbacks. A system failure with no usable result can restore the account
+allowance once on the original lease. IP, global and burst counters stay charged,
+as does provider usage. An unavailable quota store or expired lease can prevent
+restoration. Leases expire after 90 seconds. UTC still governs provider, IP,
+burst and deployment-wide limits. The migration carries the overlapping UTC
+counters into the first Jakarta day conservatively because historic counters
+cannot be split by hour.
 
 | Production setting | Production | Loopback setting | Loopback |
 | --- | ---: | --- | ---: |
-| `PUBLIC_AI_GUEST_DAY` | 5 | `PUBLIC_AI_LOCAL_GUEST_DAY` | 200 |
 | `PUBLIC_AI_IP_HOUR` | 20 | `PUBLIC_AI_LOCAL_IP_HOUR` | 200 |
 | `PUBLIC_AI_GUEST_MINUTE` | 2 | `PUBLIC_AI_LOCAL_GUEST_MINUTE` | 10 |
 | `PUBLIC_AI_GUEST_ACTIVE` | 1 | `PUBLIC_AI_LOCAL_GUEST_ACTIVE` | 3 |
@@ -28,17 +36,33 @@ The existing coffee analysis cap defaults to one attempt for production and
 operator runs. `COFFEE_AI_LOCAL_DAILY_CAP` defaults to six for loopback
 tests of all five trade AI paths. These are ceilings on the same daily
 attempt counter. All provider budgets below apply independently.
-Move any custom visitor limits that were intended only for local use to the
-corresponding `PUBLIC_AI_LOCAL_*` settings.
+The internal RPC parameter and setting names retain their original guest terminology.
 
 HTTP 429 includes `error.code`, the UTC `error.resetAt`, and `Retry-After`.
 A lease denial gives its expiry as a conservative retry time. A release can
 make space earlier. Missing database access fails closed with HTTP 503.
 
+### Refund recovery
+
+The app retries restoration once before releasing the 90-second admission
+lease. During an outage, monitor the `quota_store_failure` event with category
+`restoration` and confirm that new admissions resume when the store recovers.
+For a confirmed system failure with no usable result, an operator can retry
+`restore_account_ai(pool, lease, account_subject)` only when the original
+lease and account can be verified and the lease is still open. The RPC
+restores the account charge at most once. Read the account snapshot afterward
+to confirm the allowance.
+
+If the request outcome is uncertain, or the lease has expired or been deleted,
+leave the counters intact and use the reset timestamps on the Account page.
+The surviving aggregates cannot identify an individual request or prove that
+its allowance was not already restored. Preserve IP, burst, global and
+provider charges throughout recovery.
+
 ## Deployment and IP
 
 Local loopback requests use one stable local network bucket. Production
-requires a valid signed guest cookie, `PUBLIC_AI_ENABLED=true`, and
+requires a Google account, its signed Turnstile proof, `PUBLIC_AI_ENABLED=true`, and
 `PUBLIC_AI_TRUST_VERCEL=true` on a Vercel production deployment. Enable IP trust
 only after verifying that the deployed ingress overwrites
 `x-vercel-forwarded-for` and that no alternate entry point can inject it. Set the exact HTTPS site
@@ -46,11 +70,11 @@ origin in `PUBLIC_AI_ORIGIN` and an expiring project-signed
 `PUBLIC_AI_SUPABASE_JWT` for the `public_ai_runtime` database role. The
 server ignores other forwarding headers for production IP identity and rejects
 lists or invalid addresses. It groups IPv6 by /64 and treats IPv4-mapped IPv6
-as IPv4. Shared-network visitors share the IP limit while retaining guest
+as IPv4. Shared-network visitors share the IP limit while retaining account
 quotas. An independent `PUBLIC_AI_IP_SECRET` produces the stored pseudonyms.
 No raw addresses are written. Expired visitor rows are pruned on admission.
 
-Development evidence remains private to localhost. Production guest issuance
+Development evidence remains private to localhost. Production human verification
 requires [Turnstile verification](api-security.md#production-guest-verification).
 Use the environment kill switch to stop public provider activity without disabling trade statistics.
 
@@ -59,7 +83,11 @@ Use the environment kill switch to stop public provider activity without disabli
 The public provider ledger is shared by localhost and production on the same
 Supabase project. It starts a fresh UTC day and retains seven previous days
 for late usage records. These are application safety caps. Keep the existing
-provider-level quota and billing limits in place.
+provider-level quota and billing limits in place. The database enforces
+`PUBLIC_AI_FREE_PROVIDER_PERCENT` (default 70%, maximum 99%) and
+`PUBLIC_AI_PRO_PROVIDER_PERCENT` (default 100%) as additional ceilings
+on each shared cap. Pro can draw from remaining shared capacity. Existing
+shared usage at migration time counts toward the Free ceiling for that day.
 
 | Setting | Daily default |
 | --- | ---: |

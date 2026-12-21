@@ -4,6 +4,34 @@ Read [docs/AGENTS.md](docs/AGENTS.md) before making changes. It contains the
 engineering rules for the entire repository, including the
 [secrets and security rules](docs/AGENTS.md#secrets-and-security).
 
+## Branches and release boundaries
+
+- `main` is the canonical stable product branch. Fetch origin and start new
+  product work from the latest `origin/main` on a short-lived task branch.
+  Prefer one active product feature PR at a time. Stack PRs only for a
+  documented technical dependency. Finish and merge a completed batch with
+  approval before starting unrelated work. Do not create additional
+  long-lived branches without a concrete technical requirement.
+- Keep `codex/merchant-public-prototype` as the dedicated merchant branch.
+  Synchronize product changes into the prototype. Never merge the prototype
+  wholesale into main. Keep anonymous admission, trial quotas, merchant
+  restrictions and deployment configuration out of product code.
+- After integration, record branch tips and remove verified integrated
+  branches with authorization. Check ancestry, equivalent changes, active
+  PRs, deployments and worktrees first. Retain uncertain or unique work.
+- Code integration does not authorize deployment, hosted database changes,
+  vector publication, pricing writes, payment activation or provider spend.
+  Obtain separate approval for operational changes.
+
+## Offline verification
+
+- Use offline RAG fixtures, mocked providers and disposable PostgreSQL.
+  Automated development must make zero live Gemini or Pinecone calls.
+  The project owner performs live answer-quality testing.
+- Run focused checks after each change and one consolidated regression per
+  completed batch. Reuse valid results for unchanged code, avoiding duplicate
+  builds and full suites. Report skipped tests and outstanding verification gaps.
+
 ## Git workflow
 
 - Make a focused local commit after every completed, verified increment,

@@ -1,13 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RegulationVerification } from "@/components/regulation-verification";
 import { Button } from "@/components/ui/button";
+import { formatJakartaTime } from "@/lib/ai/jakarta-time";
 import { readQuotaNotice } from "@/lib/ai/quota-notice";
 import { withMinimumLoading } from "@/lib/ai/minimum-loading";
 import type { answerFromEvidence } from "@/lib/regulations/answers/answer";
+import type { z } from "zod";
+import type { previousQuestion } from "@/lib/regulations/hybrid/query";
 
-type Answer = ReturnType<typeof answerFromEvidence> & { canRetryGeneration?: boolean };
+type Previous = z.output<typeof previousQuestion>;
+type Answer = ReturnType<typeof answerFromEvidence> & { canRetryGeneration?: boolean; researchContext?: Previous };
 const statusLabels: Record<Answer["evidenceStatus"], string> = {
   supported: "Supported by retrieved evidence", partial: "Partial evidence", insufficient: "Insufficient evidence",
   conflicting: "Conflicting official sources", requires_verification: "Verification needed",
@@ -39,11 +44,10 @@ const warningLabels: Record<string, string> = {
 
 type Product = { hsCode: string; name: string };
 
-type Question = { query: string; productHs?: string };
+type Question = { query: string; productHs?: string; previous?: Previous };
 type DailyQuota = { remaining: number; resetAt: string };
-type SessionStatus = { state: "ready"; quota: DailyQuota } | { state: "verification_required"; siteKey: string } | { state: "unavailable" };
+type SessionStatus = { state: "ready"; quota: DailyQuota } | { state: "verification_required"; siteKey: string } | { state: "unavailable" | "sign_in_required" };
 const quotaStillApplies = (retryAt: number) => Date.now() < retryAt;
-const formatReset = (date: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
 const readSession = (signal: AbortSignal): Promise<SessionStatus> =>
   fetch("/api/guest/session", { signal }).then((response) => response.json());
 const post = (body: object, signal: AbortSignal): RequestInit => ({
@@ -52,11 +56,14 @@ const post = (body: object, signal: AbortSignal): RequestInit => ({
 
 export function RegulationResearch({ product, products }: { product?: Product; products: Product[] }) {
   const [result, setResult] = useState<Answer>();
+  const previous = useRef<Previous | undefined>(undefined);
+  const lastQuestion = useRef<Question | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const quota = useRef<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
+  const [signInRequired, setSignInRequired] = useState(false);
   const [dailyQuota, setDailyQuota] = useState<DailyQuota>();
   const [challenge, setChallenge] = useState<{ siteKey: string; question: Question }>();
   const startingStatus = useRef<AbortController | null>(null);
@@ -64,7 +71,9 @@ export function RegulationResearch({ product, products }: { product?: Product; p
     const initial = new AbortController();
     startingStatus.current = initial;
     void readSession(initial.signal).then((data) => {
-      if (!initial.signal.aborted && data.state === "ready") setDailyQuota(data.quota);
+      if (initial.signal.aborted) return;
+      if (data.state === "ready") setDailyQuota(data.quota);
+      if (data.state === "sign_in_required") setSignInRequired(true);
     }).catch(() => {});
     return () => { initial.abort(); controller.current?.abort(); };
   }, []);
@@ -78,7 +87,7 @@ export function RegulationResearch({ product, products }: { product?: Product; p
     const productHs = String(fields.get("productHs") ?? "");
     if (query.length < 2) { setError("Enter a question with at least two characters."); return; }
     startingStatus.current?.abort();
-    await submit({ query, ...(productHs && { productHs }) });
+    await submit({ query, ...(productHs && { productHs }), previous: previous.current });
   }
 
   async function submit(question: Question, canVerify = true) {
@@ -97,6 +106,10 @@ export function RegulationResearch({ product, products }: { product?: Product; p
         if (limited) { quota.current = limited; throw new Error(limited.message); }
         if (response.status === 401 && canVerify) {
           const session = await readSession(pending.signal);
+          if (session.state === "sign_in_required") {
+            setSignInRequired(true);
+            throw new Error("Sign in to use AI research.");
+          }
           if (session.state === "verification_required") return { siteKey: session.siteKey };
           if (session.state === "ready") return { siteKey: null };
         }
@@ -108,7 +121,11 @@ export function RegulationResearch({ product, products }: { product?: Product; p
         else {
           await submit(question, false);
         }
-      } else setResult(answer);
+      } else {
+        if (answer.researchContext) previous.current = answer.researchContext;
+        lastQuestion.current = question;
+        setResult(answer);
+      }
     } catch (cause) {
       if (!pending.signal.aborted) setError(cause instanceof Error ? cause.message : "Regulation search is temporarily unavailable. Try again.");
     } finally {
@@ -126,7 +143,7 @@ export function RegulationResearch({ product, products }: { product?: Product; p
       pending.signal.throwIfAborted();
       if (response.status === 429) {
         const { error } = await response.json() as { error: { resetAt: string } };
-        const message = `Human verification is at capacity. Try again after ${formatReset(error.resetAt)}.`;
+        const message = `Human verification is at capacity. Try again after ${formatJakartaTime(error.resetAt)}.`;
         quota.current = { message, retryAt: Date.parse(error.resetAt) };
         setChallenge(undefined);
         setError(message);
@@ -167,9 +184,10 @@ export function RegulationResearch({ product, products }: { product?: Product; p
             readOnly={Boolean(challenge)} aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
           <p id="question-help" className="text-sm text-secondary">Include a product name, HS code, or regulation number if you know it.</p>
         </div>
-        {dailyQuota && <p className="text-sm text-secondary" role="status">
+        {signInRequired && <p className="text-sm text-secondary"><Link className="underline" href="/account">Sign in with Google</Link> to use AI research.</p>}
+        {dailyQuota && !signInRequired && <p className="text-sm text-secondary" role="status">
           {dailyQuota.remaining} daily research {dailyQuota.remaining === 1 ? "request" : "requests"} remaining.
-          Resets <time dateTime={dailyQuota.resetAt}>{formatReset(dailyQuota.resetAt)}</time>.
+          Resets <time dateTime={dailyQuota.resetAt}>{formatJakartaTime(dailyQuota.resetAt)}</time>.
         </p>}
         {challenge && <>
           <RegulationVerification siteKey={challenge.siteKey} verify={verify} />
@@ -195,7 +213,7 @@ export function RegulationResearch({ product, products }: { product?: Product; p
           {result.missingInformation.map((missing) => <li key={missing}>{missing}</li>)}
         </ul>}
         {result.canRetryGeneration &&
-          <Button type="button" variant="outline" onClick={() => form.current?.requestSubmit()}>Retry answer generation</Button>}
+          <Button type="button" variant="outline" onClick={() => { if (lastQuestion.current) void submit(lastQuestion.current); }}>Retry answer generation</Button>}
         <p className="text-sm text-secondary">
           {result.coverage.jurisdiction} · {result.mode === "historical" ? "Historical as of" : "Checked for"} <time dateTime={result.asOf}>{result.asOf}</time>
           {" · "}{result.coverage.latestRelevantVerification ? <>Latest verification <time dateTime={result.coverage.latestRelevantVerification}>{result.coverage.latestRelevantVerification}</time></> : "Verification date unavailable"}

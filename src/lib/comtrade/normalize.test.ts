@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildObservationKey, normalizeComtradeResponse, normalizePilotResponse } from "./normalize";
+import { buildObservationKey, normalizeAnnualImports } from "./normalize";
 
 const record = {
   typeCode: "C",
@@ -48,8 +48,10 @@ const record = {
   isAggregate: true,
 };
 
+const query = { reporterCode: 699, cmdCode: "854142", period: "2025" };
+
 test("normalizes a Comtrade record without turning missing values into zero", () => {
-  const [observation] = normalizeComtradeResponse({ count: 1, data: [record] });
+  const [observation] = normalizeAnnualImports({ count: 1, data: [record] }, query);
 
   assert.equal(observation.primaryValue, 193697.555);
   assert.equal(observation.netWeight, null);
@@ -59,21 +61,21 @@ test("normalizes a Comtrade record without turning missing values into zero", ()
 });
 
 test("observation keys distinguish source dimensions", () => {
-  const first = normalizeComtradeResponse({ count: 1, data: [record] })[0];
-  const second = normalizeComtradeResponse({
+  const first = normalizeAnnualImports({ count: 1, data: [record] }, query)[0];
+  const second = normalizeAnnualImports({
     count: 1,
     data: [{ ...record, partnerCode: 156 }],
-  })[0];
+  }, query)[0];
 
   assert.notEqual(buildObservationKey(record), buildObservationKey({ ...record, partnerCode: 156 }));
   assert.notEqual(first.observationKey, second.observationKey);
 });
 
 test("rejects an import batch that mixes HS editions or periods", () => {
-  assert.equal(normalizePilotResponse({ count: 1, data: [record] }, "2025").length, 1);
-  assert.throws(() => normalizePilotResponse({
+  assert.equal(normalizeAnnualImports({ count: 1, data: [record] }, query).length, 1);
+  assert.throws(() => normalizeAnnualImports({
     count: 2,
     data: [record, { ...record, classificationCode: "H5" }],
-  }, "2025"), /outside the pilot query/);
-  assert.throws(() => normalizePilotResponse({ count: 1, data: [record] }, "2024"), /outside the pilot query/);
+  }, query), /outside the requested import slice/);
+  assert.throws(() => normalizeAnnualImports({ count: 1, data: [record] }, { ...query, period: "2024" }), /outside the requested import slice/);
 });

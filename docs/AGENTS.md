@@ -1,8 +1,17 @@
 # Engineering instructions
 
 Read the [PRD](PRD.md) for product scope, the [architecture](architecture.md) for the ranked
-release, and the [pilot runbook](vertical-slice.md) for current setup. Surface conflicts before changing
+release, and the [BPS export runbook](vertical-slice.md) for current setup. Surface conflicts before changing
 product scope, schema semantics, or calculation definitions.
+
+## Development workflow
+
+Follow the [branch and authorization rules](../AGENTS.md#branches-and-release-boundaries)
+and [offline testing policy](../AGENTS.md#offline-verification). Use the
+[consolidation record](consolidation-14-10.md) for the product and prototype
+boundaries, verification evidence and rollback procedure. For product work
+from a merchant checkout, use a separate worktree based on fresh origin/main.
+Keep owner-run live quality evaluation separate from automated tests.
 
 ## Stack and boundaries
 
@@ -16,9 +25,11 @@ product scope, schema semantics, or calculation definitions.
   Precompute in TypeScript using the existing analytics and validation modules.
   The green coffee outlook and market comparison may generate on an exact
   cache miss using the shared operator quota. The regulation research endpoint
-  may select cited excerpts through Gemini on an exact evidence-cache miss
-  under its dedicated quota. Freight quote, buyer offer, and
-  shipment readiness checks use that quota to prioritize anonymous categories.
+  may use one metered Gemini call for query interpretation and may select
+  cited excerpts on an exact evidence-cache miss under its dedicated quota.
+  The prior browser question and model output are untrusted retrieval input.
+  Freight quote, buyer offer, and shipment readiness checks share the account
+  admission and provider controls.
   Quote and offer text and amounts stay in the browser. The legacy ingestion
   and AI POST URLs return HTTP 410.
 - Get approval before adding a separate backend or Python service, microservices,
@@ -46,7 +57,7 @@ product scope, schema semantics, or calculation definitions.
 
 ## Security and verification
 
-- Authorize pilot admin operations server-side. In the target deployment, grant the
+- Authorize operator jobs server-side. In the target deployment, grant the
   reader access only to published results. Keep batch secrets out of the web runtime except for the server-only
   credentials required by the green coffee outlook and regulation research.
   Apply and test RLS if user-owned records are introduced.
@@ -54,8 +65,9 @@ product scope, schema semantics, or calculation definitions.
   listener off public interfaces, reverse proxies, and tunnels. Both research
   APIs must fail closed outside this runtime until public research is authorized.
   Keep operator ingestion and its credentials separate from research access.
-  Guest sessions establish pseudonymous identity only. Verify signatures
-  before using guest IDs and keep production issuance gated on human verification.
+  Gate AI research on a verified Supabase Google account and meter the stable Auth user ID.
+  Keep production Turnstile proof bound to that account. Anonymous trade browsing
+  remains available.
 - Keep raw upstream errors, sensitive headers, and stack traces out of client responses
   and logs. Limit collection of personal information.
 - Prefer existing modules and dependencies. Validate external payloads, make small

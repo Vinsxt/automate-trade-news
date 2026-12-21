@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { dailyResearchLimit, decisionSchema, productionGuestContext, publicRequestContext, recordProviderFailure, researchQuotaSchema } from "@/lib/ai/public-limits";
+import { decisionSchema, productionGuestContext, publicRequestContext, recordProviderFailure } from "@/lib/ai/public-limits";
+import { readAccountQuota } from "@/lib/ai/account-quota";
 import { securityEvent } from "@/lib/ai/security-events";
 import { readApiJson } from "@/lib/api/request";
 import { guestSessionCookie, newGuestSession } from "@/lib/auth/guest-session";
+import { accountRequest } from "@/lib/auth/account";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { localDevelopmentAccess } from "@/lib/local-development";
 import { createPublicAiClient } from "@/lib/supabase/public-ai";
@@ -27,31 +29,32 @@ function verificationFailure(code: string, status: number, resetAt?: string) {
 }
 
 async function ready(pool: "local" | "production", guest: string, signal: AbortSignal, cookie?: Cookie) {
-  const result = await createPublicAiClient(pool).rpc("read_public_ai_guest_quota", {
-    p_pool: pool, p_guest: guest, p_limit: dailyResearchLimit(pool),
-  }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(3_000)]));
-  if (result.error) throw new Error("research_quota_unavailable");
-  return response({ state: "ready", quota: researchQuotaSchema.parse(result.data) }, 200, cookie);
+  const { daily } = await readAccountQuota(pool, guest, signal);
+  return response({ state: "ready", quota: daily }, 200, cookie);
 }
 
 export async function GET(request: NextRequest) {
+  const account = accountRequest(request);
+  return account.respond(await status(request, await account.subject()));
+}
+
+async function status(request: NextRequest, subject: string | null) {
   try {
     if (request.nextUrl.search) return response({ state: "unavailable" }, 400);
     if (localDevelopmentAccess(request) === null) {
-      const context = publicRequestContext(request);
-      if (context.denied === null) return await ready("local", context.guest, request.signal, context.cookie);
-      return response({ state: "unavailable" });
+      const context = publicRequestContext(request, subject);
+      if (context.denied === null) return await ready("local", context.subject, request.signal, context.cookie);
+      return response({ state: context.code === "sign_in_required" ? "sign_in_required" : "unavailable" });
     }
-    const context = productionGuestContext(request, true);
+    const context = productionGuestContext(request, subject, true);
     if (context.denied === 403) return response({ state: "unavailable" }, 403);
-    if (context.denied !== null) return response({ state: "unavailable" });
+    if (context.denied !== null) return response({ state: context.code === "sign_in_required" ? "sign_in_required" : "unavailable" });
     if (!context.session) {
       createPublicAiClient("production");
-      dailyResearchLimit("production");
       return response({ state: "verification_required", siteKey: context.config.siteKey });
     }
     const { guest, signedWithPrevious } = context.session;
-    return await ready("production", guest.guestId, request.signal,
+    return await ready("production", context.subject, request.signal,
       signedWithPrevious ? guestSessionCookie(guest, context.config.cookies) : undefined);
   } catch {
     return response({ state: "unavailable" });
@@ -59,8 +62,13 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const account = accountRequest(request);
+  return account.respond(await verify(request, await account.subject()));
+}
+
+async function verify(request: NextRequest, subject: string | null) {
   try {
-    const context = productionGuestContext(request);
+    const context = productionGuestContext(request, subject);
     if (context.denied !== null) return verificationFailure(context.code, context.denied);
     if (request.nextUrl.search) return verificationFailure("invalid_verification_request", 400);
     const input = await readApiJson(request);
@@ -70,7 +78,7 @@ export async function POST(request: NextRequest) {
 
     if (context.session) {
       const { guest, signedWithPrevious } = context.session;
-      return await ready("production", guest.guestId, request.signal,
+      return await ready("production", context.subject, request.signal,
         signedWithPrevious ? guestSessionCookie(guest, context.config.cookies) : undefined);
     }
 
@@ -94,8 +102,8 @@ export async function POST(request: NextRequest) {
     }
     if (verified === "timeout") return verificationFailure("verification_timeout", 504);
     if (verified !== "verified") throw new Error("verification_unavailable");
-    const guest = newGuestSession();
-    const issued = await ready("production", guest.guestId, request.signal, guestSessionCookie(guest, context.config.cookies));
+    const guest = { ...newGuestSession(), guestId: context.subject };
+    const issued = await ready("production", context.subject, request.signal, guestSessionCookie(guest, context.config.cookies));
     securityEvent("guest_session_created", { pool: "production" });
     return issued;
   } catch {

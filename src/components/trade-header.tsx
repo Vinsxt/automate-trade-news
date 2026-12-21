@@ -9,10 +9,12 @@ export function TradeHeader() {
         <span className="trade-mark grid size-9 place-items-center rounded-lg border border-line bg-brand-light text-brand-strong"><Compass size={20} strokeWidth={1.6} aria-hidden="true" /></span>
         Export markets
       </Link>
-      <nav aria-label="Main navigation" className="flex gap-x-1 text-xs font-medium text-secondary sm:gap-x-3 sm:text-sm">
+      <nav aria-label="Main navigation" className="flex flex-wrap gap-x-1 text-xs font-medium text-secondary sm:gap-x-3 sm:text-sm">
         <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/#products">Catalog</Link>
         <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/regulations">Regulations</Link>
         <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/methodology">Data guide</Link>
+        <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/pricing">Pricing</Link>
+        <Link className="interactive-row inline-flex min-h-11 items-center rounded-md px-2 sm:px-3" href="/account">Account</Link>
       </nav>
     </div>
   </header>;

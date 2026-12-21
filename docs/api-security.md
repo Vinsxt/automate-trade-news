@@ -3,19 +3,20 @@
 | Class | Entry point | Backend authorization |
 | --- | --- | --- |
 | Public read-only | Landing catalog, rankings, product and market pages, methodology, and regulations form | Published BPS release and product data through the Supabase reader. Path and query selectors use the product, market, and release allowlists. |
-| Guest research | `POST /api/regulations/ask` and `/api/regulations/search` | Verified guest session, shared admission and provider budgets, and a server-selected corpus. Production uses the scoped reader and approved production publications. |
-| Guest verification | `GET /api/guest/session`, `POST /api/guest/session` | Session status and quota, with bounded production issuance after successful Siteverify. |
-| Guest research | `POST /api/ai/coffee-outlook/[snapshot]` and `/api/ai/coffee-comparison/[snapshot]` | Verified guest, shared admission and provider budgets, published snapshot selector, and the server model allowlist. |
-| Guest research | `POST /api/ai/freight-quote`, `/api/ai/buyer-offer`, `/api/ai/shipment-readiness` | Strict anonymous issue schemas. AI work requires a verified guest and shared admission and provider budgets. Single-choice results are deterministic. |
+| Account research | `POST /api/regulations/ask` and `/api/regulations/search` | Verified Google account, shared admission and provider budgets, and a server-selected corpus. Production uses the scoped reader and approved production publications. |
+| Account verification | `GET /api/guest/session`, `POST /api/guest/session` | Account status and quota, with account-bound production proof after successful Siteverify. |
+| Account research | `POST /api/ai/coffee-outlook/[snapshot]` and `/api/ai/coffee-comparison/[snapshot]` | Verified Google account, shared admission and provider budgets, published snapshot selector, and the server model allowlist. |
+| Account research | `POST /api/ai/freight-quote`, `/api/ai/buyer-offer`, `/api/ai/shipment-readiness` | Strict anonymous issue schemas. AI work requires a verified Google account and shared admission and provider budgets. Single-choice results are deterministic. |
 | Administrative, retired HTTP | `POST /api/admin/ingest`, `POST /api/ai/analyze`, `GET /api/trade` | HTTP 410. The detached handlers and unused token-entry component were removed. |
-| Internal server-only | `src/lib/bps/reader.ts`, `src/lib/regulations/hybrid/runtime.ts`, `src/lib/ai/public-limits.ts`, `src/lib/ai/coffee-analysis-store.ts`, Gemini selection and Pinecone query helpers | Data and credentials stay on the server. The runtime selects fixed destinations, datasets and provider operations before processing guest input. |
-| Administrative | `scripts/backfill-*.ts`, `scripts/generate-explanations.ts`, `scripts/ingest-*.ts`, `scripts/inspect-regulation-validity.ts`, `scripts/extract-regulations.ts`, `scripts/reconcile-regulations.ts`, `scripts/regulation-vectors.ts`, `scripts/publish-*.ts`, and `scripts/snapshot-pilot.ts` | Operator CLI uses the existing scoped source policy and operator credentials. Ingestion, downloads, extraction, review, publication and vector mutations have no HTTP trigger. |
+| Internal server-only | `src/lib/bps/reader.ts`, `src/lib/regulations/hybrid/runtime.ts`, `src/lib/ai/public-limits.ts`, `src/lib/ai/coffee-analysis-store.ts`, Gemini selection and Pinecone query helpers | Data and credentials stay on the server. The runtime selects fixed destinations, datasets and provider operations before processing user input. |
+| Administrative | `scripts/backfill-*.ts`, `scripts/generate-explanations.ts`, `scripts/ingest-*.ts`, `scripts/inspect-regulation-validity.ts`, `scripts/extract-regulations.ts`, `scripts/reconcile-regulations.ts`, `scripts/regulation-vectors.ts`, and `scripts/publish-ranked.ts` | Operator CLI uses the existing scoped source policy and operator credentials. Ingestion, downloads, extraction, review, publication and vector mutations have no HTTP trigger. |
 
-There are currently no Server Actions. The Proxy manages loopback guest cookies and
-the individual handlers enforce permissions. Guest identity does not convey
-operator permissions. Production public AI requires an exact configured HTTPS
-`PUBLIC_AI_ORIGIN`, a matching Host and Origin, a platform-owned IP header,
-and a verified guest cookie. See [rate limits](ai-rate-limits.md).
+The Proxy refreshes the Supabase session on `/account`. API handlers verify
+the [Google account](account-auth.md) independently. Sign-in grants no operator
+permissions. Production AI also requires an exact configured HTTPS
+`PUBLIC_AI_ORIGIN`, matching Host and Origin, a platform-owned IP header and
+account-bound Turnstile proof. The legacy guest cookie alone grants no access.
+See [rate limits](ai-rate-limits.md).
 
 ## Data and provider boundaries
 
@@ -63,12 +64,12 @@ prerendering setup. Development alone allows `unsafe-eval` for local tooling.
 
 Use the [deployment sequence](#production-deployment) for configuration and activation.
 
-The first research question triggers the official widget when a session is
-needed and resumes after successful validation. Guests use the same cookie for
-seven days and verify again after expiration. During signing-key rotation a
-valid previous-key cookie is re-signed with its original expiry and guest ID.
-Production rejects Cloudflare's official dummy site keys and secrets. Local
-loopback continues to issue its automatic development cookie.
+Research requires a [Google account](account-auth.md). The first production research
+question triggers the official widget when the signed proof for that account is
+missing or expired. The proof lasts seven days and cannot grant an AI allowance
+without the corresponding Supabase account. Key rotation preserves the original
+expiration. Production rejects Cloudflare’s official dummy credentials.
+Loopback requires the account and skips Turnstile.
 
 The verification endpoint reserves a SHA-256 token digest atomically before
 [calling Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).
@@ -76,8 +77,8 @@ A reservation expires after ten minutes, longer than Cloudflare's five-minute
 token lifetime. It allows 12 attempts per ten minutes per pseudonymous IP or
 IPv6 /64 and 600 attempts per UTC hour across the deployment. A failed or timed
 out verification requires a fresh token. Production research keeps its existing
-guest, IP, global, concurrent and provider budgets. Daily request counts and the
-UTC reset come from the same database counter used for admission.
+IP, global, concurrent and provider budgets. Account days reset at midnight
+Asia/Jakarta. Provider and deployment-wide daily counters reset at midnight UTC.
 
 ## Production hybrid retrieval
 
@@ -113,8 +114,8 @@ keyword results. An upstream Pinecone credential rejection closes research.
 | Scope | Existing settings |
 | --- | --- |
 | Published trade data | `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
-| Keyless local research | The published data settings, `SUPABASE_SERVICE_ROLE_KEY`, `PINECONE_API_KEY` or optional `REGULATION_SEARCH_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_NAMESPACE=indonesia-export-regulations-dev`, `PINECONE_PLAN=starter`, and the pinned `REGULATION_E5_TOKENIZER` |
-| Public production identity and budgets | `GUEST_SESSION_SECRET`, `PUBLIC_AI_IP_SECRET`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `PUBLIC_AI_ORIGIN`, `PUBLIC_AI_TRUST_VERCEL`, and `PUBLIC_AI_SUPABASE_JWT` |
+| Local research | The published data settings, `SUPABASE_SERVICE_ROLE_KEY`, `PINECONE_API_KEY` or optional `REGULATION_SEARCH_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_NAMESPACE=indonesia-export-regulations-dev`, `PINECONE_PLAN=starter`, and the pinned `REGULATION_E5_TOKENIZER` |
+| Public production identity and budgets | `ACCOUNT_AUTH_ORIGIN`, `GUEST_SESSION_SECRET`, `PUBLIC_AI_IP_SECRET`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `PUBLIC_AI_ORIGIN`, `PUBLIC_AI_TRUST_VERCEL`, and `PUBLIC_AI_SUPABASE_JWT` |
 | Public production retrieval | `REGULATION_SEARCH_SUPABASE_JWT`, `REGULATION_PRODUCTION_PINECONE_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_PLAN=starter`, and `REGULATION_E5_TOKENIZER=.deploy/e5-tokenizer.json`. The runtime selects the fixed production namespace. |
 | Activation and grounded answers | `PUBLIC_AI_ENABLED` gates public research. Set `GEMINI_API_KEY` for Gemini-backed routes and `REGULATION_ANSWERS_ENABLED=true` for grounded regulation answers. Evidence-only research is available with generation disabled. |
 | Optional overrides | `GUEST_SESSION_PREVIOUS_SECRET` during rotation, `TRADE_EXPLANATION_MODEL`, and the existing [quota and provider overrides](ai-rate-limits.md). The application supplies finite defaults. |
@@ -123,8 +124,7 @@ keyword results. An upstream Pinecone credential rejection closes research.
 Use separate expiring JWTs signed for the Supabase project. Their roles
 must be `public_ai_runtime` and `regulation_search`, respectively.
 Signing and IP pseudonymization each need an independent 32-byte secret
-encoded as hexadecimal. Local development creates a guest signing secret
-when needed and skips Turnstile.
+encoded as hexadecimal. Local development skips Turnstile.
 
 ### Sequence
 
@@ -138,7 +138,7 @@ when needed and skips Turnstile.
    Confirm previews have no production secrets. Put the checked tokenizer
    at the traced server-only path during the build.
 3. Confirm the target Supabase project. Apply pending migrations in ledger
-   order, including guest verification and monitoring, and check RLS,
+   order, including account admission, verification and monitoring, and check RLS,
    the private bucket, and `npm run ai:usage`.
 4. Provision scoped database credentials and the server-only Gemini and
    production Pinecone keys. Confirm Pinecone deletion protection and use
@@ -183,6 +183,9 @@ database functions forward to their prior definitions only if necessary,
 preserving grants and quota tables. Re-run the hosted gates before reopening.
 
 ## Hosted guest quota migration recovery
+
+The next two sections describe historical migration states. Do not restore
+pre-account RPCs over account admission or subscription entitlements.
 
 The hosted development database recorded
 `20261205162433_turnstile_guest_sessions`. It adds two invoker functions and

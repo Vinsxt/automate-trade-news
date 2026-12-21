@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "overrides": {
+    "css-what": "8.1.0",
     "@crawlee/core": {
       "minimatch": "11.0.10"
     }
@@ -29,13 +30,15 @@
     "regulations:reindex": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reindex",
     "regulations:reconcile": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts reconcile",
     "regulations:hybrid": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts hybrid",
-    "regulations:search": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts search"
+    "regulations:search": "node --env-file-if-exists=.env.local --import tsx scripts/regulation-vectors.ts search",
+    "pricing:update": "node --env-file-if-exists=.env.local --import tsx scripts/update-subscription-price.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
     "@huggingface/tokenizers": "0.2.0",
     "@pinecone-database/pinecone": "9.2.0",
     "@radix-ui/react-slot": "1.5.0",
+    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "cheerio": "1.0.0-rc.12",
     "class-variance-authority": "0.7.1",

@@ -6,8 +6,10 @@ import { POST as ask } from "../../app/api/regulations/ask/route";
 import { newGuestSession, guestSessionCookie, guestSessionConfiguration, verifyGuestSession } from "./guest-session";
 import { verifyTurnstile } from "./turnstile";
 
+import { accountCookie, accountSubject, accountUser, freeAccountQuota } from "../../../tests/fixtures/account";
+
 const resetAt = "2099-01-02T00:00:00+00:00";
-const quota = { remaining: 5, resetAt };
+const quota = freeAccountQuota(resetAt);
 const jwt = (role: string) =>
   `header.${Buffer.from(JSON.stringify({ role, exp: 4_000_000_000 })).toString("base64url")}.signature`;
 const host = "trade.example";
@@ -20,7 +22,7 @@ function production(t: TestContext) {
   const original = process.env;
   process.env = {
     NODE_ENV: "production", PUBLIC_AI_ENABLED: "true",
-    VERCEL: "1", VERCEL_ENV: "production", PUBLIC_AI_TRUST_VERCEL: "true", PUBLIC_AI_ORIGIN: `https://${host}`,
+    VERCEL: "1", VERCEL_ENV: "production", PUBLIC_AI_TRUST_VERCEL: "true", PUBLIC_AI_ORIGIN: `https://${host}`, ACCOUNT_AUTH_ORIGIN: `https://${host}`,
     PUBLIC_AI_IP_SECRET: "bb".repeat(32), GUEST_SESSION_SECRET: "cc".repeat(32),
     TURNSTILE_SITE_KEY: "site_fixture_live", TURNSTILE_SECRET_KEY: config.secret,
     NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co", NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-reader",
@@ -35,7 +37,7 @@ function request({ token, cookie, origin = `https://${host}`, query }: { token?:
   return new NextRequest(`https://${host}/api/guest/session`, {
     method: post ? "POST" : "GET",
     headers: { host, "x-vercel-forwarded-for": "192.0.2.8",
-      ...(cookie && { cookie }), ...(post && { origin, "content-type": "application/json" }) },
+      cookie: [accountCookie(true), cookie].filter(Boolean).join("; "), ...(post && { origin, "content-type": "application/json" }) },
     ...(post && { body: JSON.stringify(query ? { query } : { token }) }),
   });
 }
@@ -46,6 +48,7 @@ test("production requires verification and reuses the verified identity for ques
   t.mock.method(globalThis, "fetch", async (url: string | URL, init?: RequestInit) => {
     const parsed = new URL(url);
     const name = parsed.pathname.split("/").at(-1)!;
+    if (name === "user") return Response.json(accountUser);
     calls.push(name);
     if (name === "siteverify") {
       assert.deepEqual(JSON.parse(String(init?.body)), { secret: config.secret, response: "valid-fixture" });
@@ -55,12 +58,12 @@ test("production requires verification and reuses the verified identity for ques
       const args = JSON.parse(String(init?.body));
       assert.match(args.p_ip, /^[0-9a-f]{64}$/);
       assert.match(args.p_token, /^[0-9a-f]{64}$/);
-      return Response.json({ reason: null, reset_at: null });
+      return Response.json({ reason: null, reset_at: null, quota: freeAccountQuota(resetAt, 1) });
     }
-    if (name === "read_public_ai_guest_quota") return Response.json(quota);
-    if (name === "admit_public_ai") {
+    if (name === "read_account_ai_quota") return Response.json(quota);
+    if (name === "admit_account_ai") {
       assert.equal(JSON.parse(String(init?.body)).p_pool, "production");
-      return Response.json({ reason: null, reset_at: null, quota: { remaining: 4, resetAt } });
+      return Response.json({ reason: null, reset_at: null, quota: freeAccountQuota(resetAt, 1) });
     }
     if (name === "release_public_ai") return Response.json(null);
     if (name === "search_regulation_chunks") {
@@ -69,6 +72,8 @@ test("production requires verification and reuses the verified identity for ques
     }
     return Response.json([]);
   });
+  const anonymous = new NextRequest(request().url, { headers: { host, "x-vercel-forwarded-for": "192.0.2.8" } });
+  assert.deepEqual(await (await GET(anonymous)).json(), { state: "sign_in_required" });
   assert.deepEqual(await (await GET(request())).json(), { state: "verification_required", siteKey: "site_fixture_live" });
   assert.equal((await ask(request({ query: "What is needed for an export?" }))).status, 401);
 
@@ -83,7 +88,12 @@ test("production requires verification and reuses the verified identity for ques
   assert.doesNotMatch(setCookie, /Domain=/i);
   const pair = setCookie.split(";")[0];
   const id = verifyGuestSession(pair.split("=")[1], guestSessionConfiguration()!)?.guest.guestId;
-  assert.match(id ?? "", /^[0-9a-f]{32}$/);
+  assert.equal(id, accountSubject);
+  const other = guestSessionCookie(newGuestSession(), guestSessionConfiguration()!);
+  assert.deepEqual(await (await GET(request({ cookie: `${other.name}=${other.value}` }))).json(),
+    { state: "verification_required", siteKey: "site_fixture_live" });
+  anonymous.cookies.set("__Host-trade-guest", pair.split("=")[1]);
+  assert.deepEqual(await (await GET(anonymous)).json(), { state: "sign_in_required" });
   assert.equal((await GET(request({ cookie: pair }))).headers.get("Set-Cookie"), null);
   assert.equal((await POST(request({ token: "not-needed", cookie: pair }))).headers.get("Set-Cookie"), null);
   const before = calls.length;
@@ -95,7 +105,7 @@ test("production requires verification and reuses the verified identity for ques
 
 test("expired and invalid cookies, previews, missing configuration and official dummy credentials fail closed", async (t) => {
   production(t);
-  t.mock.method(globalThis, "fetch", async () => assert.fail("must not call an upstream"));
+  t.mock.method(globalThis, "fetch", async (url: string | URL) => String(url).endsWith("/user") ? Response.json(accountUser) : assert.fail("must not call an upstream"));
   const expired = guestSessionCookie(newGuestSession(1000), guestSessionConfiguration()!);
   for (const value of ["invalid", expired.value]) {
     assert.equal((await ask(request({ cookie: `${expired.name}=${value}`, query: "What paperwork is required?" }))).status, 401);
@@ -137,6 +147,7 @@ test("replay, upstream rejection and verification exhaustion never issue a cooki
   let reason: string | null = "verification_replayed";
   let siteverify = 0;
   t.mock.method(globalThis, "fetch", async (url: string | URL) => {
+    if (String(url).endsWith("/user")) return Response.json(accountUser);
     if (String(url).endsWith("/siteverify")) {
       siteverify++;
       return upstream({ success: false });
@@ -157,22 +168,21 @@ test("loopback session and quota work without Turnstile configuration", async (t
   const original = process.env;
   process.env = {
     NODE_ENV: "development", TRADE_LOCAL_DEV_PORT: "3000", TRADE_LOCAL_GUEST_SECRET: "aa".repeat(32),
-    NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "fixture-local-key",
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co", NEXT_PUBLIC_SUPABASE_ANON_KEY: "reader", SUPABASE_SERVICE_ROLE_KEY: "fixture-local-key",
   };
   t.after(() => { process.env = original; });
   t.mock.method(globalThis, "fetch", async (url: string | URL, init?: RequestInit) => {
-    assert.match(String(url), /\/read_public_ai_guest_quota$/);
+    if (String(url).endsWith("/user")) return Response.json(accountUser);
+    assert.match(String(url), /\/read_account_ai_quota$/);
     const args = JSON.parse(String(init?.body));
     assert.equal(args.p_pool, "local");
-    assert.match(args.p_guest, /^[0-9a-f]{32}$/);
-    return Response.json({ remaining: 200, resetAt });
+    assert.equal(args.p_guest, accountSubject);
+    return Response.json(quota);
   });
-  const route = new NextRequest("http://localhost:3000/api/guest/session", { headers: { host: "localhost:3000" } });
+  const route = new NextRequest("http://localhost:3000/api/guest/session", { headers: { host: "localhost:3000", cookie: accountCookie() } });
   const response = await GET(route);
-  assert.deepEqual(await response.json(), { state: "ready", quota: { remaining: 200, resetAt } });
-  const cookie = response.headers.get("Set-Cookie")!;
-  assert.match(cookie, /^trade-guest-dev=.*HttpOnly/i);
-  assert.doesNotMatch(cookie, /; Secure/i);
+  assert.deepEqual(await response.json(), { state: "ready", quota: quota.daily });
+  assert.equal(response.headers.get("Set-Cookie"), null);
 });
 
 const testTokenizer = process.env.REGULATION_E5_TOKENIZER;
@@ -185,7 +195,7 @@ test("the production route meters semantic work against the fixed namespace and 
     REGULATION_E5_TOKENIZER: testTokenizer,
     PINECONE_PLAN: "starter",
   });
-  const issued = guestSessionCookie(newGuestSession(), guestSessionConfiguration()!);
+  const issued = guestSessionCookie({ ...newGuestSession(), guestId: accountSubject }, guestSessionConfiguration()!);
   const cookie = `${issued.name}=${issued.value}`;
   const calls: string[] = [];
   let failProvider = false;
@@ -196,6 +206,7 @@ test("the production route meters semantic work against the fixed namespace and 
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const parsed = new URL(input instanceof Request ? input.url : input);
     const name = parsed.pathname.split("/").at(-1)!;
+    if (name === "user") return Response.json(accountUser);
     calls.push(name);
     const data = init?.body ? JSON.parse(String(init.body)) : {};
     if (parsed.hostname.endsWith(".pinecone.io")) {
@@ -229,12 +240,12 @@ test("the production route meters semantic work against the fixed namespace and 
       assert.deepEqual(data.filter.revision_key, { $in: ["public-revision"] });
       return Response.json({ matches: [], usage: { read_units: 1 } });
     }
-    if (name === "reserve_public_ai_provider") {
+    if (name === "reserve_account_ai_provider") {
       calls.push(data.p_amounts.embedding_calls ? "reserve_embedding" : "reserve_query");
       return Response.json({ reason: null, reset_at: resetAt });
     }
-    if (name === "admit_public_ai") return Response.json({ reason: null, reset_at: null });
-    if (name === "release_public_ai" || name === "record_public_ai_provider") return Response.json(null);
+    if (name === "admit_account_ai") return Response.json({ reason: null, reset_at: null, quota: freeAccountQuota(resetAt, 1) });
+    if (name === "release_public_ai" || name === "restore_account_ai" || name === "record_account_ai_provider") return Response.json(null);
     if (name === "regulation_vector_publications") {
       assert.equal(parsed.searchParams.get("namespace"), "eq.indonesia-export-regulations-prod");
       return Response.json(approved ? [{ indexing_version: "vectors-1", revisions: ["public-revision"], chunk_ids: [] }] : []);
@@ -247,7 +258,7 @@ test("the production route meters semantic work against the fixed namespace and 
   const initial = await run();
   assert.equal(initial.status, 200);
   assert.equal((await initial.json()).retrieval, "hybrid", calls.join(", "));
-  assert.equal(calls.filter((name) => name === "record_public_ai_provider").length, 2);
+  assert.equal(calls.filter((name) => name === "record_account_ai_provider").length, 2);
   failProvider = true;
   assert.equal((await (await run()).json()).retrieval, "keyword");
   failProvider = false;
@@ -296,6 +307,7 @@ test("a Turnstile timeout returns 504, records failure, and issues no cookie", a
   t.mock.method(AbortSignal, "timeout", (ms: number) => ms === 4_000 ? timeout.signal : nativeTimeout(ms));
   const reported: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string | URL, init?: RequestInit) => {
+    if (String(url).endsWith("/user")) return Response.json(accountUser);
     if (String(url).endsWith("/siteverify")) {
       const failed = new Promise<never>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason), { once: true }));
       timeout.abort();
@@ -306,7 +318,7 @@ test("a Turnstile timeout returns 504, records failure, and issues no cookie", a
       return Response.json(null);
     }
     assert.ok(String(url).endsWith("/reserve_guest_verification"));
-    return Response.json({ reason: null, reset_at: null });
+    return Response.json({ reason: null, reset_at: null, quota: freeAccountQuota(resetAt, 1) });
   });
   const response = await POST(request({ token: "fixture" }));
   assert.equal(response.status, 504);

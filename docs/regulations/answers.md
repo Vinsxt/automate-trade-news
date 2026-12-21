@@ -2,22 +2,25 @@
 
 The research page at `/regulations` calls `POST /api/regulations/ask`.
 The API accepts the same question, date, and filter fields as
-[hybrid search](hybrid.md). It validates legal applicability before asking
-Gemini to organize the evidence by topic. The endpoint never crawls sources
+[hybrid search](hybrid.md). Retrieval and legal checks run first. Only an
+eligible empty search with semantic service available can use optional,
+metered Gemini hints for one retry. Narrow questions with complete, current
+or historically applicable clauses can receive a direct answer. Other
+questions can receive validated selections or official excerpts. The endpoint never crawls sources
 in response to a question.
 
 ## Configuration
 
 Use the [local research configuration](hybrid.md#local-research) and run
-`npm run dev`. Open `/regulations` on localhost. The form sends the question
+`npm run dev`. Sign in with a [Google account](../account-auth.md) and open
+`/regulations` on localhost. The form sends the question
 to its own server without an Authorization header. Database and provider
 credentials stay on the server. [Production](../api-security.md#production-guest-verification)
-requires a verified guest cookie and uses the approved corpus. Hosted previews
+also requires account-bound Turnstile proof and uses the approved corpus. Hosted previews
 keep research disabled.
 
 Set `REGULATION_ANSWERS_ENABLED=true` with the existing `GEMINI_API_KEY`
-to enable generation. The page can return evidence-only answers before
-Gemini is enabled.
+to enable generation. Direct answers and evidence-only results work without a Gemini key.
 
 Model selection uses `TRADE_EXPLANATION_MODEL`
 and the application's existing model allowlist. Check provider allowances
@@ -35,9 +38,8 @@ and [structured output](https://ai.google.dev/gemini-api/docs/structured-output)
 The shared search rate limit applies before retrieval. An independent
 reservation caps model calls. Supabase records reported input and output
 tokens. The loopback cache stores validated selections by model, prompt, question
-hash and complete evidence for 24 hours. A bounded repair drops invalid
-sections and retains independently validated sections. If none qualify or
-Gemini is unavailable, the response falls back to official excerpts.
+hash and complete evidence for 24 hours. Invalid selections, ordinary model capacity exhaustion and upstream
+errors fall back to official excerpts. Metering failures stop processing.
 
 ## Evidence and citations
 
@@ -53,7 +55,7 @@ wording stays in Indonesian.
 The `answer` field provides the evidence status and scope summary.
 `sections[].content` holds the validated takeaways, and
 `sections[].evidenceIds` resolves to the server-built citations.
-`generation` distinguishes live Gemini, previously validated selections,
+`generation` distinguishes direct answers, live Gemini, previously validated selections,
 and evidence-only output. `retrieval` distinguishes hybrid from keyword
 search, including the PostgreSQL-only historical path.
 

@@ -1,7 +1,6 @@
-import { ComtradeRequestError, fetchComtradePreview } from "./client";
+import { ComtradeRequestError, type ComtradeQuery } from "./client";
 import { normalizeAnnualImports } from "./normalize";
-import { PILOT_QUERY } from "../trade/pilot";
-import type { TradeObservation } from "./types";
+import type { ComtradeResponse, TradeObservation } from "./types";
 import { createSupabaseAdminClient } from "../supabase/admin";
 
 export interface IngestionResult {
@@ -54,15 +53,9 @@ function toDatabaseRow(observation: TradeObservation, ingestionRunId: string, re
   };
 }
 
-export async function ingestPilotData(
-  periods: string[] = [...PILOT_QUERY.periods],
-): Promise<IngestionResult> {
-  return ingestAnnualImports({ ...PILOT_QUERY, periods }, fetchComtradePreview);
-}
-
 export async function ingestAnnualImports(
   query: { reporterCode: number; cmdCode: string; periods: string[]; acceptOtherEditions?: boolean },
-  fetchSlice: typeof fetchComtradePreview,
+  fetchSlice: (query: ComtradeQuery) => Promise<ComtradeResponse>,
 ): Promise<IngestionResult> {
   const { periods } = query;
   const supabase = createSupabaseAdminClient();
