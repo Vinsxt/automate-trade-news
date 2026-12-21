@@ -1,13 +1,14 @@
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import { merchantPrototype, merchantTrialEnabled } from "./src/lib/merchant-prototype";
 
 export default function nextConfig(phase: string): NextConfig {
   const dev = phase === PHASE_DEVELOPMENT_SERVER;
   const challengeOrigin = "https://challenges.cloudflare.com";
   // Next's prerendered App Router shells need its inline bootstrap and Flight data.
-  const policy = [
+  const policy = (challenge: boolean) => [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ` ${challengeOrigin}`}`,
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : challenge ? ` ${challengeOrigin}` : ""}`,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
@@ -16,7 +17,7 @@ export default function nextConfig(phase: string): NextConfig {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
-    ...(!dev ? [`frame-src ${challengeOrigin}`] : []),
+    ...(challenge ? [`frame-src ${challengeOrigin}`] : []),
     "frame-ancestors 'none'",
   ].join("; ");
 
@@ -24,7 +25,9 @@ export default function nextConfig(phase: string): NextConfig {
     cacheComponents: true,
     partialPrefetching: true,
     poweredByHeader: false,
-    outputFileTracingIncludes: {
+    outputFileTracingIncludes: merchantPrototype ? (merchantTrialEnabled() ? {
+      "/api/regulations/ask": ["./.deploy/e5-tokenizer.json"],
+    } : {}) : {
       "/api/regulations/ask": ["./.deploy/e5-tokenizer.json"],
       "/api/regulations/search": ["./.deploy/e5-tokenizer.json"],
     },
@@ -33,7 +36,7 @@ export default function nextConfig(phase: string): NextConfig {
         {
           source: "/:path*",
           headers: [
-            { key: "Content-Security-Policy", value: policy },
+            { key: "Content-Security-Policy", value: policy(!dev && !merchantPrototype) },
             { key: "X-Content-Type-Options", value: "nosniff" },
             { key: "X-Frame-Options", value: "DENY" },
             { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -42,6 +45,10 @@ export default function nextConfig(phase: string): NextConfig {
             ...(!dev ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
           ],
         },
+        ...(!dev && merchantTrialEnabled() ? [{
+          source: "/regulations",
+          headers: [{ key: "Content-Security-Policy", value: policy(true) }],
+        }] : []),
         {
           source: "/api/:path*",
           headers: [{ key: "Cache-Control", value: "private, no-store" }],

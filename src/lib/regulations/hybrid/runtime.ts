@@ -56,16 +56,22 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
       });
     }
   } catch { return { denied: 503 as const }; }
-  async function search(input: SearchInput, budget: PublicProviderBudget, controls?: Pick<Parameters<typeof hybridSearch>[2],
-    "hints" | "contextualDocuments" | "clarify" | "contextFocus">) {
+  let checkedPublication: Promise<Awaited<ReturnType<typeof loadE5Counter>> | undefined> | undefined;
+  async function checkPublication() {
     if (productionVectors) {
       const published = await db.from("regulation_vector_publications").select("document_id")
         .eq("namespace", productionVectors.namespace).eq("embedding_model", productionVectors.model)
         .eq("indexing_version", indexingVersion).like("index_key", `${productionVectors.index}@%`).limit(1)
         .abortSignal(AbortSignal.timeout(3_000));
       if (published.error || !published.data?.length) throw new Error("production_publication_unavailable");
+      if (!tokenizer) throw new Error("production_tokenizer_unavailable");
+      return loadE5Counter(tokenizer);
     }
-    const productionCount = productionVectors && tokenizer ? await loadE5Counter(tokenizer) : undefined;
+  }
+  const ensureProductionPublication = () => checkedPublication ??= checkPublication();
+  async function search(input: SearchInput, budget: PublicProviderBudget, controls?: Pick<Parameters<typeof hybridSearch>[2],
+    "hints" | "contextualDocuments" | "clarify" | "contextFocus">) {
+    const productionCount = await ensureProductionPublication();
     const freshness = Number(process.env.REGULATION_STATUS_FRESHNESS_DAYS ?? 30);
     let productionUnavailable = false;
     const result = await hybridSearch(input, db, {
@@ -92,7 +98,7 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
               if (result.error || !result.data) throw new Error("semantic_budget_unavailable");
             }
             if (usage?.tokens || usage?.searches) semanticSignal.throwIfAborted();
-            if (usage?.tokens) embedding = await budget.reserve({ embedding_calls: 1, embedding_tokens: usage.tokens });
+            if (usage?.tokens) embedding = await budget.reserve({ embedding_calls: 1, embedding_tokens: budget.trial ? 512 : usage.tokens });
             if (usage?.searches) querying = await budget.reserve({ pinecone_queries: 1, pinecone_reads: budget.readEstimate() });
           });
           if (!found.queried) {
@@ -116,5 +122,5 @@ export function regulationSearchRuntime(request: NextRequest, signal: AbortSigna
     if (productionUnavailable) throw new Error("production_vectors_unavailable");
     return result;
   }
-  return { denied: null, db, search, cacheScope: [index, namespace] };
+  return { denied: null, db, search, ensureProductionPublication, cacheScope: [index, namespace] };
 }

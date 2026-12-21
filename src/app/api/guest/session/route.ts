@@ -10,6 +10,8 @@ import { accountRequest } from "@/lib/auth/account";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { localDevelopmentAccess } from "@/lib/local-development";
 import { createPublicAiClient } from "@/lib/supabase/public-ai";
+import { merchantTrialEnabled } from "@/lib/merchant-prototype";
+import { prototypeTrialSession } from "@/lib/ai/prototype-trial";
 
 export const maxDuration = 20;
 
@@ -34,6 +36,7 @@ async function ready(pool: "local" | "production", guest: string, signal: AbortS
 }
 
 export async function GET(request: NextRequest) {
+  if (merchantTrialEnabled()) return prototypeTrialSession(request);
   const account = accountRequest(request);
   return account.respond(await status(request, await account.subject()));
 }
@@ -62,6 +65,7 @@ async function status(request: NextRequest, subject: string | null) {
 }
 
 export async function POST(request: NextRequest) {
+  if (merchantTrialEnabled()) return prototypeTrialSession(request);
   const account = accountRequest(request);
   return account.respond(await verify(request, await account.subject()));
 }

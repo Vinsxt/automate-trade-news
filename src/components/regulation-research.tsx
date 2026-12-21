@@ -12,7 +12,7 @@ import type { z } from "zod";
 import type { previousQuestion } from "@/lib/regulations/hybrid/query";
 
 type Previous = z.output<typeof previousQuestion>;
-type Answer = ReturnType<typeof answerFromEvidence> & { canRetryGeneration?: boolean; researchContext?: Previous };
+type Answer = ReturnType<typeof answerFromEvidence> & { canRetryGeneration?: boolean; researchContext?: Previous; interpretation?: string };
 const statusLabels: Record<Answer["evidenceStatus"], string> = {
   supported: "Supported by retrieved evidence", partial: "Partial evidence", insufficient: "Insufficient evidence",
   conflicting: "Conflicting official sources", requires_verification: "Verification needed",
@@ -46,7 +46,7 @@ type Product = { hsCode: string; name: string };
 
 type Question = { query: string; productHs?: string; previous?: Previous };
 type DailyQuota = { remaining: number; resetAt: string };
-type SessionStatus = { state: "ready"; quota: DailyQuota } | { state: "verification_required"; siteKey: string } | { state: "unavailable" | "sign_in_required" };
+type SessionStatus = { state: "ready"; quota?: DailyQuota; trialRemaining?: number } | { state: "verification_required"; siteKey: string } | { state: "unavailable" | "sign_in_required" };
 const quotaStillApplies = (retryAt: number) => Date.now() < retryAt;
 const readSession = (signal: AbortSignal): Promise<SessionStatus> =>
   fetch("/api/guest/session", { signal }).then((response) => response.json());
@@ -54,7 +54,7 @@ const post = (body: object, signal: AbortSignal): RequestInit => ({
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
 });
 
-export function RegulationResearch({ product, products }: { product?: Product; products: Product[] }) {
+export function RegulationResearch({ product, products, trial = false }: { product?: Product; products: Product[]; trial?: boolean }) {
   const [result, setResult] = useState<Answer>();
   const previous = useRef<Previous | undefined>(undefined);
   const lastQuestion = useRef<Question | undefined>(undefined);
@@ -65,18 +65,28 @@ export function RegulationResearch({ product, products }: { product?: Product; p
   const quota = useRef<Awaited<ReturnType<typeof readQuotaNotice>>>(null);
   const [signInRequired, setSignInRequired] = useState(false);
   const [dailyQuota, setDailyQuota] = useState<DailyQuota>();
-  const [challenge, setChallenge] = useState<{ siteKey: string; question: Question }>();
+  const [trialRemaining, setTrialRemaining] = useState<number>();
+  const [challenge, setChallenge] = useState<{ siteKey: string; question: Question; requestId: string }>();
   const startingStatus = useRef<AbortController | null>(null);
   useEffect(() => {
     const initial = new AbortController();
     startingStatus.current = initial;
     void readSession(initial.signal).then((data) => {
       if (initial.signal.aborted) return;
-      if (data.state === "ready") setDailyQuota(data.quota);
+      if (data.state === "ready") { setDailyQuota(data.quota); setTrialRemaining(data.trialRemaining); }
       if (data.state === "sign_in_required") setSignInRequired(true);
     }).catch(() => {});
     return () => { initial.abort(); controller.current?.abort(); };
   }, []);
+
+  useEffect(() => {
+    if (!trial || trialRemaining === undefined) return;
+    // Jakarta midnight is 17:00 UTC. Discard the stale snapshot on an open tab.
+    const now = Date.now();
+    const nextDay = 86_400_000 - ((now + 7 * 3_600_000) % 86_400_000);
+    const timer = window.setTimeout(() => setTrialRemaining(undefined), nextDay);
+    return () => window.clearTimeout(timer);
+  }, [trial, trialRemaining]);
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -90,19 +100,30 @@ export function RegulationResearch({ product, products }: { product?: Product; p
     await submit({ query, ...(productHs && { productHs }), previous: previous.current });
   }
 
-  async function submit(question: Question, canVerify = true) {
+  async function submit(question: Question, canVerify = true, requestId = crypto.randomUUID()) {
     const pending = new AbortController();
     controller.current = pending;
     setLoading(true);
     setResult(undefined);
     setError("");
+    if (trial) setTrialRemaining(undefined);
     try {
       const answer = await withMinimumLoading(async () => {
-        const response = await fetch("/api/regulations/ask", post(question, pending.signal));
+        const response = await fetch("/api/regulations/ask", {
+          ...post(question, pending.signal), headers: { "Content-Type": "application/json", "X-Research-Request-Id": requestId },
+        });
+        const credits = response.headers.get("X-Trial-Remaining");
+        if (credits !== null) setTrialRemaining(Number(credits));
+        if (trial && response.status === 429 && !response.headers.has("Retry-After")) {
+          throw new Error("Kapasitas uji coba sudah habis.");
+        }
         const remaining = response.headers.get("X-Research-Remaining");
         const resetAt = response.headers.get("X-Research-Reset");
         if (remaining !== null && resetAt) setDailyQuota({ remaining: Number(remaining), resetAt });
         const limited = await readQuotaNotice(response);
+        if (trial && response.status === 429 && credits === "0") {
+          return null;
+        }
         if (limited) { quota.current = limited; throw new Error(limited.message); }
         if (response.status === 401 && canVerify) {
           const session = await readSession(pending.signal);
@@ -113,13 +134,14 @@ export function RegulationResearch({ product, products }: { product?: Product; p
           if (session.state === "verification_required") return { siteKey: session.siteKey };
           if (session.state === "ready") return { siteKey: null };
         }
-        if (!response.ok) throw new Error("Regulation search is temporarily unavailable. Try again.");
+        if (!response.ok) throw new Error(trial ? "Riset regulasi sementara tidak tersedia. Coba lagi nanti." : "Regulation search is temporarily unavailable. Try again.");
         return await response.json() as Answer;
       }, 2800, pending.signal);
+      if (!answer) return;
       if ("siteKey" in answer) {
-        if (answer.siteKey) setChallenge({ siteKey: answer.siteKey, question });
+        if (answer.siteKey) setChallenge({ siteKey: answer.siteKey, question, requestId });
         else {
-          await submit(question, false);
+          await submit(question, false, requestId);
         }
       } else {
         if (answer.researchContext) previous.current = answer.researchContext;
@@ -157,38 +179,50 @@ export function RegulationResearch({ product, products }: { product?: Product; p
       if (data.state !== "ready") return "Human verification is temporarily unavailable. Try again.";
       pending.signal.throwIfAborted();
       setDailyQuota(data.quota);
+      setTrialRemaining(data.trialRemaining);
       setChallenge(undefined);
-      await submit(challenge.question, false);
+      await submit(challenge.question, false, challenge.requestId);
     } finally {
       if (controller.current === pending) controller.current = null;
     }
   }
 
   const sources = new Map(result?.citations.map((citation) => [citation.id, citation]));
+  const answerMode = result?.evidenceStatus === "supported"
+    ? result.generation === "gemini" || result.generation === "cache" || result.interpretation === "gemini"
+      ? trial ? "Jawaban dengan bantuan AI" : "AI-assisted answer"
+      : result.generation === "direct" ? trial ? "Jawaban langsung dari peraturan" : "Direct regulatory evidence answer" : null
+    : result?.citations.length ? trial ? "Kutipan resmi" : "Official excerpts" : null;
+  const resultStatus = result?.evidenceStatus === "partial" && trial ? "Bukti sebagian"
+    : result ? statusLabels[result.evidenceStatus] : null;
   const warningText = (warning: string) => warning === "product_specific_evidence_unavailable" && !result?.citations.length
     ? "The corpus has no verified evidence for this product and question." : warningLabels[warning];
   return <>
     <search>
       <form ref={form} className="surface space-y-4 p-4 sm:p-6" action="/api/regulations/ask" method="post" onSubmit={ask}>
         <div className="space-y-2">
-          <label htmlFor="regulation-product-select" className="block font-semibold">Product (optional)</label>
+          <label htmlFor="regulation-product-select" className="block font-semibold">{trial ? "Produk (opsional)" : "Product (optional)"}</label>
           <select id="regulation-product-select" name="productHs" key={product?.hsCode} defaultValue={product?.hsCode ?? ""} disabled={Boolean(challenge)}
             className="min-h-12 w-full rounded-lg border border-line bg-background px-3 text-base focus-visible:ring-2 focus-visible:ring-ring">
-            <option value="">General export research</option>
+            <option value="">{trial ? "Riset ekspor umum" : "General export research"}</option>
             {products.map((item) => <option key={item.hsCode} value={item.hsCode}>{item.name} · HS {item.hsCode}</option>)}
           </select>
         </div>
         <div className="space-y-2">
-          <label htmlFor="regulation-question" className="block font-semibold">Your export question</label>
+          <label htmlFor="regulation-question" className="block font-semibold">{trial ? "Pertanyaan ekspor Anda" : "Your export question"}</label>
           <textarea id="regulation-question" name="query" required minLength={2} maxLength={360} rows={3}
-            readOnly={Boolean(challenge)} aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
-          <p id="question-help" className="text-sm text-secondary">Include a product name, HS code, or regulation number if you know it.</p>
+            placeholder={trial ? "Contoh: Dokumen apa saja yang diperlukan untuk ekspor?" : "Example: What basic documents do I need to start exporting?"}
+            readOnly={Boolean(challenge)} aria-describedby="question-help" className="w-full resize-y rounded-lg border border-line bg-background p-3 text-base placeholder:text-muted/75 focus-visible:ring-2 focus-visible:ring-ring" />
+          <p id="question-help" className="text-sm text-secondary">{trial ? "Untuk contoh di atas, pilih Riset ekspor umum. Jika perlu, sertakan produk, kode HS, atau nomor peraturan." : "Include a product name, HS code, or regulation number if you know it."}</p>
         </div>
         {signInRequired && <p className="text-sm text-secondary"><Link className="underline" href="/account">Sign in with Google</Link> to use AI research.</p>}
         {dailyQuota && !signInRequired && <p className="text-sm text-secondary" role="status">
           {dailyQuota.remaining} daily research {dailyQuota.remaining === 1 ? "request" : "requests"} remaining.
           Resets <time dateTime={dailyQuota.resetAt}>{formatJakartaTime(dailyQuota.resetAt)}</time>.
         </p>}
+        {trial && trialRemaining !== undefined && <p className="text-sm text-secondary" role="status">{trialRemaining === 0
+          ? "Kuota bersama hari ini habis. Coba lagi pukul 00.00 WIB."
+          : `Sisa kuota bersama hari ini ${trialRemaining} dari 5 pertanyaan.`}</p>}
         {challenge && <>
           <RegulationVerification siteKey={challenge.siteKey} verify={verify} />
           <Button type="button" variant="outline" onClick={() => {
@@ -196,19 +230,21 @@ export function RegulationResearch({ product, products }: { product?: Product; p
             setChallenge(undefined);
           }}>Cancel verification</Button>
         </>}
-        <Button type="submit" size="lg" disabled={loading || Boolean(challenge)}>{loading ? "Checking sources…" : "Ask about regulations"}</Button>
+        <Button type="submit" size="lg" disabled={loading || Boolean(challenge) || (trial && trialRemaining === 0)}>{trial
+          ? loading ? "Memeriksa sumber…" : "Ajukan pertanyaan"
+          : loading ? "Checking sources…" : "Ask about regulations"}</Button>
       </form>
     </search>
     <p role="status" aria-live="polite" className={loading ? "text-sm text-secondary" : "sr-only"}>
       {loading ? "Retrieving official sources and checking their status." : result
-        ? `${statusLabels[result.evidenceStatus]}${result.generation === "evidence" && result.citations.length ? ". Official excerpts available." : ""}` : ""}
+        ? [resultStatus, answerMode].filter(Boolean).join(". ") : ""}
     </p>
     {error && <p role="alert" className="surface p-4">{error}</p>}
     {result && <section aria-labelledby="regulation-result" className="space-y-5">
       <div className="surface space-y-3 p-4 sm:p-6">
-        <h2 id="regulation-result" className="section-title">{statusLabels[result.evidenceStatus]}</h2>
+        <h2 id="regulation-result" className="section-title">{resultStatus}</h2>
         <p>{result.answer}</p>
-        {result.generation === "evidence" && result.citations.length > 0 && <p className="text-sm font-semibold">Official excerpts</p>}
+        {answerMode && <p className="text-sm font-semibold">{answerMode}</p>}
         {result.missingInformation?.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-secondary">
           {result.missingInformation.map((missing) => <li key={missing}>{missing}</li>)}
         </ul>}

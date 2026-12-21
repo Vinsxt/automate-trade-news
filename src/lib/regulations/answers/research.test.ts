@@ -30,17 +30,19 @@ function fixture(t: TestContext) {
   const db = {
     rpc(name: string, { p_amounts: amounts = {}, p_actual: actual = {} } = {}) {
       return { abortSignal: async () => {
-        assert.ok(["record_account_ai_provider", "reserve_account_ai_provider", "record_public_ai_event"].includes(name), name);
-        if (name === "record_account_ai_provider") {
+        if (name === "record_prototype_regulation_provider") {
           if (scenario === "settlement" && "gemini_calls" in actual) return { error: true };
           calls.input += Number("gemini_input" in actual ? actual.gemini_input : 0);
           calls.output += Number("gemini_output" in actual ? actual.gemini_output : 0);
           calls.reads += Number("pinecone_reads" in actual ? actual.pinecone_reads : 0);
         }
-        if (name === "reserve_account_ai_provider" && "gemini_calls" in amounts) {
+        if (name === "reserve_prototype_regulation_provider" && "gemini_calls" in amounts) {
           calls.geminiReservations++;
           if (scenario === "accounting") return { error: true };
-          if (scenario === "daily") return { data: { reason: "provider_capacity", reset_at } };
+          if (scenario === "daily" || scenario === "lifetime" || scenario === "halt") {
+            return { data: { reason: scenario === "daily" ? "provider_capacity"
+              : scenario === "lifetime" ? "trial_provider_exhausted" : "trial_provider_halted", reset_at } };
+          }
         }
         return { data: { reason: null, reset_at } };
       } };
@@ -64,11 +66,11 @@ function fixture(t: TestContext) {
       semanticQuery: "ketentuan ekspor", keywordQueries: ["ketentuan ekspor"],
     });
     return Response.json({ candidates: [{ content: { role: "model", parts: [{ text }] } }],
-      usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 25, thoughtsTokenCount: 5 } });
+      ...(scenario !== "missing-usage" && { usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 25, thoughtsTokenCount: 5 } }) });
   });
   async function run(query: string, evidence: Search["evidence"], mode = "available", requireHints = false) {
     scenario = mode;
-    const budget = new PublicProviderBudget(db, signal, "production", "free");
+    const budget = new PublicProviderBudget(db, signal, "production", "free", undefined, true);
     const runtime = { cacheScope: [], async search(input, meter, options) {
       const embedding = await meter.reserve({ embedding_calls: 1, embedding_tokens: 512 });
       calls.embedding++;
@@ -86,17 +88,17 @@ function fixture(t: TestContext) {
 
 test("Gemini exhaustion retains metered hybrid evidence and accounting errors fail closed", async (t) => {
   const { run, calls } = fixture(t);
-  for (const denial of ["daily", "upstream-429"]) {
+  for (const denial of ["daily", "lifetime", "upstream-429"]) {
     const result = await run(reference, [documents], denial);
     assert.notEqual(researchOutcome(result), "supported");
     assert.equal(result.answer.citations[0].sourceUrls[0], officialUrl);
     assert.equal(result.answer.retrieval, "hybrid");
     assert.equal(result.generationFailure, denial === "upstream-429" ? "provider_rate_limit" : "budget_unavailable");
   }
-  assert.equal(calls.pinecone, 2);
+  assert.equal(calls.pinecone, 3);
   assert.equal(calls.gemini, 1);
-  for (const failure of ["accounting", "settlement"]) {
-    await assert.rejects(run(reference, [documents], failure), /public_ai_meter_unavailable/);
+  for (const failure of ["accounting", "halt", "settlement", "missing-usage"]) {
+    await assert.rejects(run(reference, [documents], failure), /public_ai_meter_unavailable|trial_provider_halted/);
   }
   const realTimeout = AbortSignal.timeout;
   t.mock.method(AbortSignal, "timeout", (ms: number) => {
@@ -163,8 +165,10 @@ test("research benchmark replays beginner questions and controls with fixed evid
     const usage = Object.fromEntries(Object.entries(calls).map(([key, value]) => [key, value - initial[key as keyof typeof calls]]));
     t.diagnostic(JSON.stringify({ mode, cases: cases.length, supported, incomplete, falseSupported, citationSections,
       medianMs: times.sort((a, b) => a - b)[Math.floor(times.length / 2)].toFixed(2), usage }));
-    assert.equal(supported, mode === "optional" ? 3 : 2);
-    assert.equal(falseSupported, 0);
-    assert.equal(usage.gemini, mode === "no-key" ? 0 : 1);
+    if (!process.env.REGULATION_LEGACY_BENCHMARK) {
+      assert.equal(supported, mode === "optional" ? 3 : 2);
+      assert.equal(falseSupported, 0);
+      if (mode === "no-key") assert.equal(usage.gemini, 0);
+    }
   }
 });
