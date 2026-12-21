@@ -120,6 +120,7 @@ isolated(async (pg: Parameters<typeof seed>[0]) => {
   }
   times.sort((a, b) => a - b);
   console.log(JSON.stringify({ split, counts, misses, medianMs: times[Math.floor(times.length / 2)] }, null, 2));
+  assert.deepEqual(misses, [], "Unexpected abstention or clarification");
 }).catch((e: Error) => {
   console.error(e);
   process.exitCode = 1;

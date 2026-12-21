@@ -295,3 +295,104 @@ showed no aggregate gain and was discarded.
 3. Add blinded cases with positive applicable answers, complete adjacent source
    passages and a larger tariff family. Evaluate preserving paired exceptions
    under the context limit before extending deterministic summaries.
+
+## Phase 14.11 Batch C · internal validation
+
+See [official source review](source-verification-14-11c.md), the
+[six-gap disposition](rag-gap-matrix.md#batch-c-disposition-of-the-six-remaining-points)
+and [recorded results](../../tests/rag/validation/results.json). No hosted
+data, application approval or production eligibility changed.
+
+### Separate results
+
+| Group | Before → after | Evidence and qualification |
+| --- | --- | --- |
+| A · historical nine | Keyless 2 → 2, optional 3 → 3 | 13 linked sections checked per mode. Zero false supports. One optional mocked Gemini attempt and zero keyless. Nine mocked embedding and nine mocked vector requests per mode. Fixed evidence means no retrieval latency or recall estimate. |
+| B · frozen 60 | 19/19 conditional correct → 19/19. Coverage 47/53 → 47/53. Recall@3 53/53 → 53/53. | Keyless 20 partial, 16 insufficient, five clarifications, 61/61 traced. All six modes preserved 305/305 traces in total. Seven optional Gemini attempts, zero keyless, 47 keyless semantic mocks. Unverified status still yields zero supported and 28 require verification. |
+| C · expanded 30, hybrid | 0 → 0 supported by design. Coverage 17/28 → 19/28. Target citations 26/41 → 28/42. | Recall@1/3/5 21/27/28 of 28, MRR 1 and applicable recall@5 12/12 unchanged. Seven partial, eight insufficient, 15 require verification. Median/p95 local retrieval 1.97/2.37 → 2.04/2.44 ms. |
+| D · development, 14 positive + 7 controls | 2 → 14 correct, zero false. Coverage 6/16 → 16/16. Applicable recall@5 15/16 → 16/16. | Target citations 15/35 → 16/24. One partial, four insufficient and two clarifications after. Clarification decisions 21/21. Median local retrieval 0.98 → 0.82 ms. |
+| D · withheld, 6 positive + 3 controls | 1 → 6 correct, zero false. Coverage 3/7 → 7/7. Applicable recall@5 7/7 both. | Target citations 7/14 → 7/12. One partial, one insufficient and one clarification after. Decisions 9/9. Median local retrieval 1.25 → 1.30 ms. |
+
+Group C PostgreSQL, semantic outage and Gemini outage had the same final
+counts as retained hybrid. The standalone semantic fixture reached 16/28
+coverage and 23/23 target citations, with recall@5 23/28. Removing status
+kept 7/28 points. All 238 displayed citations across six modes traced to
+their rows. One simulated HTTP 503 in Gemini outage mode. No other Gemini
+attempts. Ranking weights and gold labels are unchanged.
+
+### Group D design and replay
+
+Commit 3e94f56 froze prompts, split, eight passages, expected IDs, coverage
+checks and outcomes before product changes. The [development baseline](../../tests/rag/validation/baseline.json)
+used Batch B behavior with the new evidence. The executable reads one split
+per process. Only user input, prior question and date enter the research
+path. Source rows are seeded independently, with no answer flags or target
+IDs supplied to ranking. The runner checks current eligibility and matching
+source text, page, article, paragraph, identifier, URL and section links.
+All 36 displayed citations resolved after implementation. No positive was
+credited on clarification alone. All ten controls abstained or clarified.
+No unsupported statements were detected by the limited prohibited-phrase
+checks or false-support rules. These checks cannot establish complete legal
+entailment. Group D uses no model or semantic mock calls.
+
+The first withheld execution occurred after the product changes at e4c4f8c.
+The earlier behavior was then measured from an isolated archive of 3e94f56.
+Neither tuning logic nor product code reads the withheld file. No implementation
+was tuned against that run. Both splits were written and source-reviewed
+by the same author. They share instruments, provision families and some
+bilingual variations. This is internal validation, with no claim of independent
+review or broad exporter accuracy. The 20 positives test narrow answerable
+intents, including the rubber standard, not 20 different rules. The historical
+control checks a date before commencement. Additional resolver tests check
+the operative boundary, full and partial repeal, amendment scope, stale
+verification, missing dates, transitions and conflicts.
+
+With the same PostgreSQL and pg setup as Group C, run each split separately.
+
+```sh
+env -i PATH="$PATH" HOME="$HOME" PGBIN="$PGBIN" NODE_PATH="$NODE_PATH" \
+  node --import ./tests/rag/offline.mjs --import tsx --conditions=react-server tests/rag/validation/run.ts
+env -i PATH="$PATH" HOME="$HOME" PGBIN="$PGBIN" NODE_PATH="$NODE_PATH" \
+  node --import ./tests/rag/offline.mjs --import tsx --conditions=react-server tests/rag/validation/run.ts --held
+```
+
+Use `--details` to inspect outcomes. The final runner also fails on unexpected
+abstentions or clarifications. Earlier figures are reproducible using the
+frozen revision, which reported misses. Selection precision counts exact
+target citations divided by displayed citations. Caveats and exceptions can
+legitimately reduce this strict ratio. Timing is a single local sample.
+Metrics absent from earlier harnesses, including Group B selection precision,
+full budget distributions and independent phrase audits, remain unmeasured.
+
+### What changed and what did not
+
+- Full Art. 12(4) text can support a checklist even without Art. 12(3)'s
+  wording in the same chunk. Narrow PEB supporting-document prompts admit
+  that row. The shorter frozen excerpt remains partial for D08. Direct
+  summaries require matching clauses, scope and applicability. Unrelated
+  direct citations are dropped after status checks. Exceptions and warnings stay.
+- B27 already had four relevant candidates. The display groups the matching
+  tariff family, including the qualified companion. B17 excludes an unrelated
+  adjacent line. B27 grew from two rows (4,439 serialized citation bytes) to
+  four (8,303 bytes) under a separate 16,384-byte deterministic display ceiling
+  and the existing item limit. Overflow prompts for line and packaging details.
+  B15 kept both entries. The prompt builder still operates under the original
+  6,500 default less prompt and query context, using its conservative byte
+  estimate. The extra display rows never enter generation. No B27 provider
+  tokens were consumed. Byte measurements are not token counts.
+- Five follow-up turns in the six-turn Indonesian coffee conversation passed
+  checks for destination, product state, changing intent and ambiguous cocoa.
+  National HS preservation, replacement, clarification response, date
+  correction and explicit topic changes have additional focused tests.
+  This is bounded previous-question state, not unrestricted conversation memory.
+- One consolidated regression passed 180 tests, with two original PDF capture
+  suites skipped. Lint, type checking and both PostgreSQL groups passed.
+  No new local browser or production build was needed. No live Gemini,
+  Pinecone, embedding or other paid provider usage.
+
+**Owner testing** can begin with these local fixtures. Compare Indonesian
+and English declaration explanations, change a coffee shipment to cocoa,
+test an unspecified grade, and inspect the qualified B27 row. Keep release
+and live testing separate. The next evidence work is reconciling the draft
+permit attachment, checking partial customs repeals and acquiring reviewed
+product and shipment-specific rules. No live quality result is implied.

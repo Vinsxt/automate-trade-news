@@ -1,0 +1,213 @@
+{
+  "beforeHeld": {
+    "split": "held",
+    "counts": {
+      "supported": 1,
+      "citations": 14,
+      "relevant": 7,
+      "points": 7,
+      "recall": 7,
+      "covered": 3,
+      "clarificationCorrect": 9,
+      "correct": 1,
+      "partial": 6,
+      "clarify": 1,
+      "clarificationDecisions": 1,
+      "insufficient": 1
+    },
+    "misses": [
+      "H02",
+      "H03",
+      "H04",
+      "H05",
+      "H06"
+    ],
+    "medianMs": 1.2456670000001395
+  },
+  "afterDev": {
+    "split": "dev",
+    "counts": {
+      "supported": 14,
+      "citations": 24,
+      "relevant": 16,
+      "points": 16,
+      "recall": 16,
+      "covered": 16,
+      "clarificationCorrect": 21,
+      "correct": 14,
+      "clarify": 2,
+      "clarificationDecisions": 2,
+      "insufficient": 4,
+      "partial": 1
+    },
+    "misses": [],
+    "medianMs": 0.8232920000000377
+  },
+  "afterHeld": {
+    "split": "held",
+    "counts": {
+      "supported": 6,
+      "citations": 12,
+      "relevant": 7,
+      "points": 7,
+      "recall": 7,
+      "covered": 7,
+      "clarificationCorrect": 9,
+      "correct": 6,
+      "clarify": 1,
+      "clarificationDecisions": 1,
+      "insufficient": 1,
+      "partial": 1
+    },
+    "misses": [],
+    "medianMs": 1.297832999999855
+  },
+  "afterExpanded": [
+    {
+      "mode": "postgres",
+      "counts": {
+        "requires_verification": 15,
+        "traced": 42,
+        "selected": 28,
+        "sql1": 19,
+        "sql3": 25,
+        "sql5": 26,
+        "wide": 23,
+        "queries": 21,
+        "rr": 21,
+        "targets": 28,
+        "r1": 21,
+        "r3": 27,
+        "r5": 28,
+        "covered": 19,
+        "insufficient": 8,
+        "partial": 7,
+        "applicable": 12,
+        "appHit": 12
+      },
+      "ms": [
+        1.9,
+        2.54
+      ]
+    },
+    {
+      "mode": "semantic",
+      "counts": {
+        "requires_verification": 11,
+        "traced": 23,
+        "selected": 23,
+        "wide": 29,
+        "queries": 21,
+        "rr": 17,
+        "targets": 28,
+        "r1": 17,
+        "r3": 22,
+        "r5": 23,
+        "covered": 16,
+        "insufficient": 13,
+        "partial": 6,
+        "applicable": 12,
+        "appHit": 11
+      },
+      "ms": [
+        0.86,
+        1.89
+      ]
+    },
+    {
+      "mode": "hybrid",
+      "counts": {
+        "requires_verification": 15,
+        "traced": 42,
+        "selected": 28,
+        "wide": 29,
+        "queries": 21,
+        "rr": 21,
+        "targets": 28,
+        "r1": 21,
+        "r3": 27,
+        "r5": 28,
+        "covered": 19,
+        "insufficient": 8,
+        "partial": 7,
+        "applicable": 12,
+        "appHit": 12
+      },
+      "ms": [
+        2.04,
+        2.44
+      ]
+    },
+    {
+      "mode": "semanticDown",
+      "counts": {
+        "requires_verification": 15,
+        "traced": 42,
+        "selected": 28,
+        "wide": 23,
+        "queries": 21,
+        "rr": 21,
+        "targets": 28,
+        "r1": 21,
+        "r3": 27,
+        "r5": 28,
+        "covered": 19,
+        "insufficient": 8,
+        "partial": 7,
+        "applicable": 12,
+        "appHit": 12
+      },
+      "ms": [
+        1.56,
+        1.88
+      ]
+    },
+    {
+      "mode": "geminiDown",
+      "counts": {
+        "requires_verification": 15,
+        "traced": 42,
+        "selected": 28,
+        "wide": 29,
+        "queries": 21,
+        "rr": 21,
+        "targets": 28,
+        "r1": 21,
+        "r3": 27,
+        "r5": 28,
+        "covered": 19,
+        "insufficient": 8,
+        "partial": 7,
+        "applicable": 12,
+        "appHit": 12,
+        "mock503": 1
+      },
+      "ms": [
+        1.81,
+        2.38
+      ]
+    },
+    {
+      "mode": "noStatus",
+      "counts": {
+        "requires_verification": 24,
+        "traced": 47,
+        "selected": 26,
+        "wide": 29,
+        "queries": 21,
+        "rr": 21,
+        "targets": 28,
+        "r1": 21,
+        "r3": 27,
+        "r5": 28,
+        "covered": 7,
+        "insufficient": 5,
+        "partial": 1
+      },
+      "ms": [
+        1.99,
+        2.89
+      ]
+    }
+  ]
+}

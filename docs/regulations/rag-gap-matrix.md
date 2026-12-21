@@ -87,3 +87,24 @@ The larger corpus tests product evidence separately.
 | R05 | L | 0 → 1 | Resolved through implementation | The licensing clause keeps its certain-goods limitation. Transition review remains open. |
 | R06 | D | 0 → 1 | Resolved through implementation | The article's filing step retains its exception caveat. |
 | F05 | D | 0 → 1 | Resolved through implementation | The product switch keeps the customs context only. Verify the powder line separately. |
+
+## Batch C disposition of the six remaining points
+
+The original questions, targets and three-row corpus remain frozen at 47/53.
+None of these six gained a scored point. There is one new explanatory source
+and two narrower product findings. The other three still need evidence or
+the correct scope. No inference of permission follows from a missing row.
+See the [official evidence review](source-verification-14-11c.md).
+
+| ID | What changed | Remaining decision |
+| --- | --- | --- |
+| D05 | **New evidence and composition**. Aceh Customs describes invoicing and physical packing details separately. A focused bilingual guidance check requires both functions and cites the supporting row. | A checklist alone cannot support the comparison. Guidance is local and unapproved for publication. |
+| C02 | **New source check**. Rechecked powder row 505, HS 1805.00.00, against the official export quarantine annex. | It does not decide licensing. Obtain applicable permit schedule and shipment details. |
+| C03 | **Applicability and amendment review**. Checked SIR grades, registration, SNI, exceptions, transition dates and amended Art. 13. Group D can explain Art. 4(2). | HS 400122 alone cannot select a grade or adjudicate exceptions. Ask about national line and purpose. |
+| C06 | **New source check**. Rechecked cocoa butter row 504, HS 1804.00.00, separately from beans and powder. | Quarantine alternatives do not establish a trade permit or duty. |
+| C07 | **Scope exclusion**. An Australian preference rule and a wood-component row are different from general footwear requirements. | Obtain national subdivision and destination before choosing the instrument. |
+| C08 | **Scope exclusion**. An origin rule for cotton apparel was located. | No applicable export inspection requirement established. Request the governing inspection provision. |
+
+D06 and D07 were insufficient outcomes outside the six points. The NPE term
+is confirmed. Partial repeals and route-specific checks preclude an automatic
+issuance time. SKA questions similarly need the current agreement and office.
