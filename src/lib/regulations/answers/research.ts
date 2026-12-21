@@ -76,6 +76,9 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     if (clarify === "reference") answer.answer = en ? "Which document or requirement are you asking about?" : "Dokumen atau persyaratan mana yang Anda maksud?";
     if (clarify === "product") answer.answer = en ? "Which form of the product are you exporting? Give the product description or HS code if you know it."
       : "Produk dalam bentuk apa yang akan Anda ekspor? Sebutkan deskripsi produk atau kode HS jika diketahui.";
+    if (clarify === "product" && /\b(?:cocoa|kakao)\b/i.test(search.query)) answer.answer = en
+      ? "Is it cocoa butter, unsweetened powder or another form of cocoa? A tariff code also works."
+      : "Apakah produknya lemak kakao, bubuk kakao tanpa pemanis, atau bentuk lain? Kode HS juga bisa digunakan.";
     if (contextualTopic && answer.evidenceStatus === "supported") {
       answer.evidenceStatus = "partial";
       answer.answer = en ? "These official excerpts provide context for your follow-up. They do not establish a complete answer."
@@ -89,7 +92,7 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
         : "Aturan kepabeanan yang dirujuk menunjukkan tempat penyampaian PEB. Sumber tersebut belum menjelaskan tempat memperoleh setiap dokumen pelengkap.";
     }
     return { ...answer, query: original,
-      ...(!clarify && { researchContext: { query: search.query, productHs: effective.productHs, asOf: effective.asOf } }),
+      ...(clarify !== "reference" && { researchContext: { query: search.query, productHs: effective.productHs, asOf: effective.asOf } }),
       interpretation,
       ...(interpreted && { interpretationUsage: { inputTokens: interpreted.inputTokens, outputTokens: interpreted.outputTokens } }),
     };

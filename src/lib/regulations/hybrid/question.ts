@@ -43,6 +43,13 @@ const contextReference = /\b(?:it|that|those|these|them|instead|itu|tersebut|tad
 const replaceProduct = /\b(?:instead|kalau|kalo|bagaimana jika|what if|ganti)\b/i;
 const presentDay = /\b(?:today|currently|now|sekarang|saat ini|hari ini)\b/i;
 
+// Retain explicit shipment facts only. Never re-use an answer as a source or
+// treat a planned shipment date as a request to search future law.
+const shipmentDate = /\b(?:tanggal pengiriman|shipment date|dikirim pada|shipping on)\s*:?\s*(\d{4}-\d{2}-\d{2})\b/i;
+const shortRequest = /^(?:(?:what|which) (?:documents|permits)(?: do i need)?|(?:apakah )?(?:perlu )?(?:izin|dokumen)(?: tambahan| apa saja)?(?: yang saya butuhkan)?|do i need additional permits)[?.!]*$/i;
+const correction = /\b(?:actually|correction|maksud saya|koreksi|diganti menjadi|ganti ke|instead)\b/i;
+const rawCoffee = /\b(?:kopi(?:nya)? (?:belum|tidak) disangrai|unroasted coffee|green coffee|kopi hijau)\b/i;
+
 export function prepareQuestion(input: AskInput) {
   const { previous, ...request } = input;
   const original = input.query;
@@ -59,14 +66,25 @@ export function prepareQuestion(input: AskInput) {
     ? /english|inggris/i.test(languagePreference) ? "en" : "id"
     : detectedLanguage ?? (previous && languageOf(previous.query)) ?? (parsed.language === "en" ? "en" : "id");
   const definition = /^apa itu\s+/i.test(current) && (!!parsed.procedure || parsed.intent === "export_restrictions");
-  const usePrevious = !!(!definition && previous && prior && contextReference.test(current) && !parsed.law && !parsed.article && !parsed.foreignImportOnly);
+  const shipment = shipmentDate.exec(current)?.[1];
+  const previousShipment = previous && shipmentDate.exec(previous.query)?.[1];
+  const destinationOnly = !!parsed.destination && /^(?:(?:actually|maksud saya|koreksi)[,:]?\s+)?(?:ke|to|tujuan|destination:?)\s+/i.test(current);
+  const processing = !!prior?.commodity && /\b(?:belum disangrai|sudah disangrai|roasted|unroasted)\b/i.test(current);
   const newProduct = inferProduct(current);
-  const switching = usePrevious && replaceProduct.test(current) && (newProduct || parsed.commodity ||
-    /\b(?:export(?:ing)?|ekspor|mengekspor|produk|product)\b/i.test(current));
+  const refinement = !!prior?.commodity && /^(?:bubuk kakao|kakao bubuk|mentega kakao|lemak kakao|cocoa butter|cocoa powder|green coffee|kopi hijau|hs [\d. ]+)[?.!]*$/i.test(current);
+  const changed = refinement || correction.test(current) && !!(parsed.commodity || parsed.hsRaw || newProduct);
+  const followUp = !!(prior?.commodity || prior?.hsCode || previous?.productHs) &&
+    (destinationOnly || processing || changed || shortRequest.test(current) || !!shipment);
+  const usePrevious = !!(!definition && previous && prior && (contextReference.test(current) || followUp) &&
+    !parsed.law && !parsed.article && !parsed.foreignImportOnly);
+  const switching = usePrevious && (changed || processing || replaceProduct.test(current) && !!(newProduct || parsed.commodity ||
+    /\b(?:export(?:ing)?|ekspor|mengekspor|produk|product)\b/i.test(current)));
   const hsCode = request.hsCode ?? (usePrevious && !switching && !parsed.hsRaw && !parsed.commodity
     ? prior?.hsCode && prior.hsCode.length >= 6 ? prior.hsCode : undefined : undefined);
-  const productHs = switching ? newProduct ?? (request.productHs !== previous?.productHs ? request.productHs : undefined)
-    : newProduct ?? request.productHs ?? (usePrevious && !hsCode && !parsed.commodity ? previous?.productHs : undefined);
+  const productHs = parsed.hsRaw ? undefined : switching ? newProduct ??
+    (request.productHs !== previous?.productHs ? request.productHs : undefined)
+    : newProduct ?? request.productHs ?? (usePrevious && !hsCode && !parsed.commodity
+      ? previous?.productHs ?? (previous ? inferProduct(previous.query) : undefined) : undefined);
   const oldDate = usePrevious ? previous?.asOf ?? prior?.asOf : undefined;
   const asOf = request.asOf ?? parsed.asOf ??
     (!presentDay.test(current) && oldDate && oldDate <= jakartaDate(new Date()) ? oldDate : undefined);
@@ -83,7 +101,15 @@ export function prepareQuestion(input: AskInput) {
     else contextualTopic = "continuation";
     const destination = parsed.destination ?? prior?.destination;
     const where = destination ? ` ke ${destination}` : "";
-    if (switching) {
+    if (followUp) {
+      const task = questionRequirements(current).length ? "" : priorRequirements.includes("documents") ? "dokumen " :
+        priorRequirements.includes("licensing") ? "perizinan " : priorRequirements.includes("duties") ? "bea keluar " : "";
+      const commodity = (!switching || processing) && !parsed.commodity ? prior?.commodity ?? "" : "";
+      const state = !switching && previous && rawCoffee.test(previous.query) ? " belum disangrai" : "";
+      const code = hsCode && !parsed.hsRaw ? ` HS ${hsCode}` : "";
+      const date = !shipment && previousShipment ? ` tanggal pengiriman ${previousShipment}` : "";
+      query = `${task}ekspor ${commodity}${state}${code}${parsed.destination ? "" : where}${date} — ${query}`;
+    } else if (switching) {
       const requirements = priorRequirements.includes("documents") ? "dokumen" : priorRequirements.includes("licensing") ? "perizinan" :
         priorRequirements.includes("duties") ? "bea keluar" : "persyaratan";
       query = `${requirements} ${query}${parsed.destination ? "" : where}`;
@@ -99,15 +125,16 @@ export function prepareQuestion(input: AskInput) {
   }
   const missingContext = !definition && contextReference.test(current) && !parsed.law && !parsed.procedure && !parsed.commodity &&
     !parsed.hsRaw && !hsCode && (!usePrevious || !anchor && !prior?.law) && !parsed.generalExport && !parsed.foreignImportOnly;
-  const ambiguousProduct = switching && !productHs && !hsCode;
-  const effective = searchInput.parse({ ...request, query: query.slice(0, 480), productHs, hsCode, asOf });
+  const ambiguousProduct = switching && !productHs && !hsCode && !parsed.hsRaw && !rawCoffee.test(current);
+  // Preserve the current request in full if the carried context would exceed the API limit.
+  const effective = searchInput.parse({ ...request, query: query.length > 480 ? current : query, productHs, hsCode, asOf });
   const requirements = questionRequirements(effective.query);
   const deterministic = understandQuery(effective.query);
   const lookup = parsed.law || parsed.article || parsed.hsRaw || parsed.historical || request.hsCode || request.asOf || request.mode === "historical";
   return { original, effective, answerLanguage, contextualTopic,
-    contextualDocuments: !!(usePrevious && generalPaperwork && !switching && contextualTopic !== "cost"),
+    contextualDocuments: !!(usePrevious && generalPaperwork && !switching && !followUp && contextualTopic !== "cost"),
     clarify: missingContext ? "reference" as const : ambiguousProduct ? "product" as const : null,
-    interpret: !deterministic.termDefinition && !lookup && !parsed.foreignImportOnly && (usePrevious || requirements.length > 1 ||
+    interpret: !followUp && !deterministic.termDefinition && !lookup && !parsed.foreignImportOnly && (usePrevious || requirements.length > 1 ||
       !deterministic.generalExport && !parsed.procedure && (informal.test(current) ||
         detectedLanguage === "id" && /\b(?:export|permit|shipment|taxes|paperwork)\b/i.test(current) ||
         requirements.length === 0 && /\b(?:export(?:ing)?|ekspor|mengekspor)\b/i.test(current))),

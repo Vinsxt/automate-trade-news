@@ -114,6 +114,7 @@ export function understandQuery(original: string) {
     .replace(/\b(?:surat keterangan asal|certificate of origin)\b/g, "ska")
     .replace(/\blarangan dan pembatasan\b/g, "lartas")
     .replace(/\bbea (?:dan )?cukai\b/g, "customs")
+    .replace(/\bkopinya\b/g, "kopi")
     .replace(/\bapa aja\b/g, "apa saja")
     .replace(/\bbuat (?=ekspor\b|export\b)/g, "untuk ");
   const { law, article, paragraph, documentList, explainProvision, commencement } = parseReference(normalized);
