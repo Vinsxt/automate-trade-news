@@ -243,3 +243,17 @@ test("display grouping keeps narrower tariff qualifiers out of the provider prom
   search.evidence[1].usableForCurrentLaw = false;
   assert.equal(dutyDisplay(search, prompt, "en", 6), undefined);
 });
+
+test("customs guidance can explain two document functions but a list alone cannot", () => {
+  const row = { ...base.evidence[0], binding: false, category: "guidance" as const,
+    sourceUrls: ["https://kanwilaceh.beacukai.go.id/mandatory/invoice-packing-list.html"],
+    text: "Invoice adalah dokumen komersial ... rincian transaksi ... harga barang dan syarat pembayaran. " +
+      "Packing List adalah dokumen ... barang yang dikemas ... jumlah, berat, dan volume." };
+  const query = "Apa perbedaan invoice dan packing list?";
+  for (const include of [true, false]) {
+    const search = { ...base, query, evidence: include ? [row, ...paperwork] : paperwork };
+    const answer = answerFromEvidence(search, buildEvidence(search, 6000, 5, "id"), undefined, "evidence", "id");
+    assert.equal(answer.evidenceStatus, "partial");
+    assert.equal(answer.sections.some((s) => s.content?.includes("harga") && s.evidenceIds.includes("S1")), include);
+  }
+});

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { hybridSearch } from "../hybrid/engine";
-import { understandQuery } from "../hybrid/query";
+import { explainsPaperwork, understandQuery } from "../hybrid/query";
 import { matchesParagraph } from "../hybrid/reference";
 import { questionRequirements } from "../hybrid/question";
 import { quarantineDocumentCodes } from "../documents/product-evidence";
@@ -323,17 +323,31 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   const missingInformation = specific && !scoped && !understood.foreignImportOnly
     ? [lang === "en" ? "Verified product-specific requirements for this question."
       : "Ketentuan khusus produk yang terverifikasi untuk pertanyaan ini."] : [];
-  if (understood.invoiceComparison) missingInformation.push(lang === "en"
-    ? "The cited clause lists both documents separately. The corpus does not define the difference between them."
-    : "Pasal yang dirujuk mencantumkan keduanya secara terpisah. Kumpulan sumber ini belum menjelaskan perbedaannya.");
+  const guide = understood.invoiceComparison && !conflict && search.mode === "current" && evidence.find((item) =>
+    !item.binding && !item.warnings.includes("guidance_cites_changed_law") && explainsPaperwork(item.text));
+  if (understood.invoiceComparison && !guide) missingInformation.push(lang === "en"
+    ? "The available evidence does not explain how the two documents differ."
+    : "Sumber yang tersedia belum menjelaskan perbedaan kedua dokumen ini.");
   if (understood.companyEligibility && !evidence.length) missingInformation.push(lang === "en"
     ? "The available sources do not establish whether your export activity requires a company."
     : "Sumber yang tersedia belum menetapkan apakah kegiatan ekspor Anda memerlukan perusahaan.");
+  if (!conflict && understood.procedure === "NPE" && !evidence.length) {
+    missingInformation.push(lang === "en"
+      ? "No verified procedure is available for this shipment. Check the declaration status and any inspection or restriction notices with Customs."
+      : "Prosedur untuk kiriman ini belum terverifikasi. Periksa status pemberitahuan ekspor dan pemberitahuan pemeriksaan atau pembatasan ke Bea Cukai.");
+  }
   const requirements = questionRequirements(search.query);
   if (search.mode === "current" && (requirements.includes("duties") || /\b(?:tarif|rates?)\b/.test(understood.normalized)) &&
     evidence.some((item) => item.productEvidence?.requirement === "duties")) {
-    missingInformation.push(lang === "en" ? "Provide the exact national tariff line and shipment date to check the applicable schedule."
-      : "Berikan pos tarif nasional yang tepat dan tanggal pengiriman untuk memeriksa tarif yang berlaku.");
+    const needsLine = !understood.hsCode || understood.hsCode.length < 8;
+    const needsDate = !/\b(?:tanggal pengiriman|shipment date|dikirim pada|shipping on)\s*:?\s*\d{4}-\d{2}-\d{2}\b/i.test(search.query);
+    const facts = [needsLine && (lang === "en" ? "national tariff line" : "pos tarif nasional"),
+      needsDate && (lang === "en" ? "shipment date" : "tanggal pengiriman")].filter(Boolean).join(lang === "en" ? " and " : " dan ");
+    missingInformation.push(facts ? (lang === "en" ? `Provide the ${facts} to check the applicable schedule.`
+      : `Berikan ${facts} untuk memeriksa tarif yang berlaku.`) : (lang === "en"
+      ? "Confirm the applicable reference price and any special conditions before calculating duty."
+      : "Konfirmasikan harga referensi dan ketentuan khusus yang berlaku sebelum menghitung bea keluar."));
+
   }
   const selected = chosen?.flatMap((group) => group.evidenceIds).map((id) => evidence.find((item) => item.id === id));
   const bindingSelected = selected?.some((item) => item?.binding && applicableAt(item, search));
@@ -373,6 +387,11 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   const dates = evidence.flatMap((item) => item.verifiedOn ?? []).sort();
   const general = evidence.find((item) => item.applicability === "general_export");
   const groups = chosen ? [...chosen] : [];
+  if (guide && !chosen) {
+    groups.push({ kind: "documents", evidenceIds: [guide.id], takeaway: lang === "en"
+      ? "The invoice records the sale, including prices and payment terms. The packing list describes the shipment, including quantities, weights and volume."
+      : "Invoice mencatat transaksi, termasuk harga dan syarat pembayaran. Packing list merinci isi kiriman, termasuk jumlah, berat, dan volume." });
+  }
   const overview = !conflict && ((understood.generalExport && !specific) || contextualDocuments ||
     (multipart && (requirements.includes("documents") || requirements.includes("licensing"))));
   if (overview) {
@@ -384,7 +403,9 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
     ];
     for (const [identifier, article, kind] of articles) {
       const item = evidence.find((item) => item.applicability === "general_export" && item.article === article &&
-        item.identifier?.startsWith(identifier) && item.takeaway !== genericTakeaway(lang));
+        item.identifier?.startsWith(identifier) && item.takeaway !== genericTakeaway(lang) &&
+        (kind !== "procedure" || /wajib diberitahukan ke Kantor Pabean/i.test(item.text)) &&
+        (kind !== "documents" || !item.paragraph || matchesParagraph(item.paragraph, "4")));
       if (item && !groups.some((group) => group.evidenceIds.includes(item.id))) {
         groups.push({ kind, evidenceIds: [item.id], takeaway: item.takeaway });
       }

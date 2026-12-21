@@ -7,7 +7,7 @@ import { loadRegulationValidity, validityOptions } from "../validity/retrieval";
 import { instrumentKey } from "../validity/relationships";
 import { hydrate, read } from "../vectors/store";
 import { productionNamespace } from "../vectors/pinecone";
-import { supportsQuery, understandQuery, type SearchInput } from "./query";
+import { explainsPaperwork, supportsQuery, understandQuery, type SearchInput } from "./query";
 import { hasProvisionHeading, matchesParagraph } from "./reference";
 import { questionRequirements, type RetrievalHints } from "./question";
 
@@ -195,10 +195,12 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
         (requirements.includes("documents") && (row.requirement === "certification" ||
           (row.requirement === "inspection" && !!quarantineDocumentCodes(chunk.original_text))))) ? row : undefined;
     const generalEvidence = general.has(chunk.id);
-    if (query.invoiceComparison && (!generalEvidence || chunk.article !== "12")) return [];
+    const comparisonGuide = query.invoiceComparison && doc.category !== "legislation" &&
+      explainsPaperwork(chunk.original_text) && !validity.warnings.includes("guidance_cites_changed_law");
+    if (query.invoiceComparison && !comparisonGuide && (!generalEvidence || chunk.article !== "12")) return [];
     if (incompleteHs && !generalEvidence) return [];
     if (lookupHs && !productEvidence && !generalEvidence && (!exactHs || row)) return [];
-    if (!query.law && !query.article && !lookupHs && !(generalEvidence && (overview || documentsOverview || licensingOverview ||
+    if (!query.law && !query.article && !lookupHs && !comparisonGuide && !(generalEvidence && (overview || documentsOverview || licensingOverview ||
         (query.supportingDocuments && chunk.article === "12" && /dokumen pelengkap pabean/i.test(chunk.original_text)))) &&
       !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) return [];
     const title = doc.title.normalize("NFKC").toLowerCase();

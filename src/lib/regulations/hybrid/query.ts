@@ -81,6 +81,13 @@ function evidenceText(text: string) {
   return " " + text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
 }
 
+// A document list is not a definition. Require both functions in the source.
+export function explainsPaperwork(text: string) {
+  const normalized = text.replace(/\s+/g, " ");
+  return /invoice adalah dokumen komersial.*rincian transaksi.*harga barang.*syarat pembayaran/i.test(normalized) &&
+    /packing list adalah dokumen.*barang yang dikemas.*jumlah, berat, dan volume/i.test(normalized);
+}
+
 export function supportsQuery(query: ReturnType<typeof understandQuery>, excerpt: string) {
   const question = evidenceText(query.normalized);
   const evidence = evidenceText(excerpt);
