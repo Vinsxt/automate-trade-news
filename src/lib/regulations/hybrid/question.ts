@@ -8,7 +8,7 @@ export const requirementTerms = {
   documents: /\b(?:dokumen|berkas|paperwork|documents?)\b/i,
   licensing: /\b(?:izin|perizinan|persetujuan ekspor|permits?|licen[cs]\w+)\b/i,
   duties: /\b(?:bea keluar|export tax(?:es)?|dut(?:y|ies)|tax(?:es)?|pajak)\b/i,
-  restrictions: /\b(?:larangan|dilarang|pembatasan|restriction\w*|prohibited)\b/i,
+  restrictions: /\b(?:lartas|larangan|dilarang|pembatasan|restriction\w*|prohibited)\b/i,
   inspection: /\b(?:pemeriksaan|inspections?|surveyor|karantina|quarantine)\b/i,
   certification: /\b(?:sertifikasi|sertifikat|certificat\w*|sni)\b/i,
 } as const;
@@ -35,7 +35,7 @@ function normalizeInformal(text: string) {
     .replace(/\b(?:nggak|enggak|gak|ga)\b/gi, "tidak")
     .replace(/\b(?:udah)\b/gi, "sudah")
     .replace(/\b(?:dokumennya)\b/gi, "dokumen")
-    .replace(/\b(?:export|exporting)\b/gi, "ekspor")
+    .replace(/\b(?:export|exporting)\b(?!\s+(?:declaration|duties|duty|approval|permit))/gi, "ekspor")
     .replace(/\s+/g, " ").trim();
 }
 
@@ -58,7 +58,8 @@ export function prepareQuestion(input: AskInput) {
   const answerLanguage: "en" | "id" = languagePreference
     ? /english|inggris/i.test(languagePreference) ? "en" : "id"
     : detectedLanguage ?? (previous && languageOf(previous.query)) ?? (parsed.language === "en" ? "en" : "id");
-  const usePrevious = !!(previous && prior && contextReference.test(current) && !parsed.law && !parsed.article && !parsed.foreignImportOnly);
+  const definition = /^apa itu\s+/i.test(current) && (!!parsed.procedure || parsed.intent === "export_restrictions");
+  const usePrevious = !!(!definition && previous && prior && contextReference.test(current) && !parsed.law && !parsed.article && !parsed.foreignImportOnly);
   const newProduct = inferProduct(current);
   const switching = usePrevious && replaceProduct.test(current) && (newProduct || parsed.commodity ||
     /\b(?:export(?:ing)?|ekspor|mengekspor|produk|product)\b/i.test(current));
@@ -96,7 +97,7 @@ export function prepareQuestion(input: AskInput) {
       query = `${query} — ${type} ${number} tahun ${year}${prior.article ? ` Pasal ${prior.article}` : ""}`;
     }
   }
-  const missingContext = contextReference.test(current) && !parsed.law && !parsed.procedure && !parsed.commodity &&
+  const missingContext = !definition && contextReference.test(current) && !parsed.law && !parsed.procedure && !parsed.commodity &&
     !parsed.hsRaw && !hsCode && (!usePrevious || !anchor && !prior?.law) && !parsed.generalExport && !parsed.foreignImportOnly;
   const ambiguousProduct = switching && !productHs && !hsCode;
   const effective = searchInput.parse({ ...request, query: query.slice(0, 480), productHs, hsCode, asOf });

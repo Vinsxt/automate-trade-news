@@ -63,3 +63,30 @@ test("compound intent recognition keeps authorization and retrieval controls out
   }
   assert.equal(researchInput.safeParse({ ...documents, previous: documents }).success, false);
 });
+
+test("beginner aliases keep separate procedures, qualifications and direction", () => {
+  for (const [name, alias] of [
+    ["P.E.B.", "Pemberitahuan Ekspor Barang"], ["PEB", "export declaration"],
+    ["N P E", "Nota Pelayanan Ekspor"], ["S.K.A.", "Certificate of Origin"],
+    ["SKA", "Surat Keterangan Asal"], ["bea cukai", "customs"], ["LARTAS", "larangan dan pembatasan"],
+  ]) assert.equal(understandQuery(name).normalized, understandQuery(alias).normalized);
+  assert.equal(understandQuery("Apa itu NPE?").procedure, "NPE");
+  assert.equal(understandQuery("Lartas ekspor").intent, "export_restrictions");
+  assert.equal(understandQuery("Export documents untuk pemula").generalExport, "documents");
+  assert.equal(understandQuery("Dokumen ekspor tidak wajib kecuali untuk kopi").generalExport, null);
+  const parsed = understandQuery("Persyaratan impor di Jepang, kecuali kopi HS 0901.11 per tanggal 2023-10-17");
+  assert.equal(parsed.foreignImportOnly, true);
+  assert.equal(parsed.hsCode, "090111");
+  assert.equal(parsed.destination, "jepang");
+  assert.equal(parsed.asOf, "2023-10-17");
+  assert.match(parsed.normalized, /kecuali kopi/);
+  assert.equal(prepareQuestion(askInput.parse({ query: "Apa itu NPE?", previous: documents })).contextualTopic, null);
+});
+
+test("an export declaration and a foreign import clause keep their distinct scopes", () => {
+  const mixed = understandQuery("Export declaration and import requirements in Japan");
+  assert.equal(mixed.importRules, true);
+  assert.equal(mixed.foreignImportOnly, false);
+  assert.equal(mixed.procedure, "PEB");
+  assert.equal(understandQuery("Export declaration").language, "en");
+});

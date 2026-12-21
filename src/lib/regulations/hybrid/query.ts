@@ -38,6 +38,10 @@ export const researchInput = selectors.refine(validResearchDate, { path: ["asOf"
 
 const stop = new Set("apa apakah saja yang untuk pada dalam dari dan atau dengan bagaimana cara saya the what how are does do i is of from to in an a s please tentang tahun nomor nom no pasal hs code kode export ekspor indonesia indonesian".split(" "));
 const synonyms: Record<string, string[]> = {
+  persyaratan: ["syarat", "requirements"],
+  izin: ["perizinan", "permit"], perizinan: ["izin", "licensing"], dokumen: ["documents"],
+  ska: ["surat keterangan asal"], peb: ["pemberitahuan pabean ekspor", "pemberitahuan ekspor barang"],
+  npe: ["nota pelayanan ekspor"], lartas: ["larangan", "pembatasan"],
   license: ["perizinan", "izin"], licensing: ["perizinan", "izin"], permit: ["izin", "persetujuan"], permits: ["izin", "persetujuan"],
   requirements: ["persyaratan", "ketentuan"], documents: ["dokumen"], document: ["dokumen"], customs: ["kepabeanan", "pabean"],
   declaration: ["pemberitahuan", "peb"], duty: ["bea", "keluar"], duties: ["bea", "keluar"],
@@ -53,10 +57,12 @@ const overviewWords = new Set(
 );
 const requiredEvidenceGroups = [
   ["pemberitahuan ekspor barang", "pemberitahuan pabean ekspor", "peb", "export declaration"],
+  ["nota pelayanan ekspor", "npe"],
+  ["lartas", "larangan dan pembatasan"],
   ["surat keterangan asal", "certificate of origin", "ska"],
   ["persetujuan ekspor", "export approval", "export permit"],
   ["bea keluar", "export duty", "export duties"],
-  ["dilarang", "larangan", "prohibited", "prohibition"],
+  ["dilarang", "larangan", "lartas", "prohibited", "prohibition"],
   ["tata laksana ekspor", "prosedur ekspor", "export procedures", "kepabeanan di bidang ekspor", "pemberitahuan pabean ekspor"],
 ] as const;
 const destinationPattern = new RegExp(`\\b(?:tujuan|ke|destination:?|to|in|di)\\s+(${[
@@ -84,6 +90,9 @@ export function supportsQuery(query: ReturnType<typeof understandQuery>, excerpt
   const concepts = requiredEvidenceGroups.filter((group) => group.some(asked));
   if (concepts.some((group) => !group.some(found))) return false;
   const conceptWords = new Set(concepts.flatMap((group) => group.flatMap((alias) => alias.split(" "))));
+  if (query.procedure === "PEB" && /^(?:where (?:do i|should i) file|di mana (?:saya )?menyampaikan) (?:the )?peb[?!.]*$/.test(query.normalized)) {
+    return /\bkantor pabean\b/.test(evidence);
+  }
   const terms = [...new Set(question.trim().split(" "))].filter((word) =>
     word.length >= 3 && /\p{L}/u.test(word) && !stop.has(word) && !conceptWords.has(word) && !genericEvidenceWords.has(word));
   const matched = terms.filter((term) =>
@@ -96,7 +105,17 @@ export function supportsQuery(query: ReturnType<typeof understandQuery>, excerpt
 }
 
 export function understandQuery(original: string) {
-  const normalized = original.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  // Only collapse equivalent names. Keep negation, dates, tariff codes and exceptions intact.
+  const surface = original.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  const normalized = surface
+    .replace(/\b(?:p[. ]+e[. ]+b|n[. ]+p[. ]+e|s[. ]+k[. ]+a)\b\.?/g, value => value.replace(/[. ]/g, ""))
+    .replace(/\b(?:pemberitahuan (?:ekspor barang|pabean ekspor)|export declaration)\b/g, "peb")
+    .replace(/\bnota pelayanan ekspor\b/g, "npe")
+    .replace(/\b(?:surat keterangan asal|certificate of origin)\b/g, "ska")
+    .replace(/\blarangan dan pembatasan\b/g, "lartas")
+    .replace(/\bbea (?:dan )?cukai\b/g, "customs")
+    .replace(/\bapa aja\b/g, "apa saja")
+    .replace(/\bbuat (?=ekspor\b|export\b)/g, "untuk ");
   const law = instrumentKey(normalized);
   const article = /\b(?:pasal|article)\s+(\d+[a-z]?|[ivxlcdm]+)\b/i.exec(normalized)?.[1].toUpperCase() ?? null;
   const hsRaw = /\b(?:kode\s+)?hs(?:\s+code)?\s*:?\s*((?:\d{4}(?:[. ]\d{2}){1,3}|\d{2}(?:[. ]\d{2}){1,4}|\d{2,10})(?:\.xx)*)\b/i.exec(normalized)?.[1]
@@ -106,19 +125,19 @@ export function understandQuery(original: string) {
   const inferredDate = /\b(?:as of|pada tanggal|per tanggal)\s+(\d{4}-\d{2}-\d{2}|\d{1,2} [a-z]+ \d{4})\b/.exec(normalized)?.[1];
   const asOf = parseLegalDate(inferredDate);
   const historical = !!asOf || /\b(?:historis|historical|formerly|sebelumnya)\b/.test(normalized);
-  const procedure = /\b(?:peb|pemberitahuan (?:ekspor barang|pabean ekspor)|export declaration)\b/.test(normalized) ? "PEB"
-    : /\b(?:ska|certificate of origin|surat keterangan asal)\b/.test(normalized) ? "SKA" : null;
+  const procedure = /\bpeb\b/.test(normalized) ? "PEB" : /\bska\b/.test(normalized) ? "SKA"
+    : /\bnpe\b/.test(normalized) ? "NPE" : null;
   const commodity = /\b(kayu|timber|kopi|coffee|kakao|cocoa|batubara|coal|kratom|beras|rice|nikel|nickel|kelapa sawit|palm oil|rubber|karet)\b/.exec(normalized)?.[1] ?? null;
   const destination = destinationPattern.exec(normalized)?.[1] ?? null;
   const importRules = /\b(?:import (?:rules|requirements)|rules for importing|(?:aturan|ketentuan|persyaratan) impor)\b/.test(normalized);
-  const foreignImportOnly = importRules && !/\b(?:ekspor|export|exporting)\b/.test(normalized);
+  const foreignImportOnly = importRules && !/\b(?:ekspor|export|exporting)\b/.test(surface);
   const companyEligibility = /\b(?:perlu|harus|wajib) (?:memiliki|mendirikan) (?:perusahaan|badan usaha)\b.*\bekspor\b/.test(normalized);
   const invoiceComparison = /\bperbedaan invoice dan packing list\b|\b(?:difference|different)\b.*\binvoice\b.*\bpacking list\b/.test(normalized);
   const licensing = /\b(?:izin|perizinan|licen[cs]\w+|permits?|approvals?)\b/.test(normalized);
   const documents = /\b(?:dokumen|berkas|paperwork|forms?|documents?)\b/.test(normalized);
   const intent = historical ? "historical_lookup" : /\b(?:perubahan|mengubah|diubah|amended|amendments?|dicabut|repeal)\b/.test(normalized) ? "regulatory_changes"
     : law || article ? "regulation_lookup" : /\b(?:bea keluar|export dut(?:y|ies))\b/.test(normalized) ? "export_duties"
-      : /\b(?:larangan|dilarang|pembatasan|restrictions?|prohibited)\b/.test(normalized) ? "export_restrictions"
+      : /\b(?:lartas|larangan|dilarang|pembatasan|restrictions?|prohibited)\b/.test(normalized) ? "export_restrictions"
         : hsCode || commodity ? "commodity_requirements" : licensing ? "export_licensing"
           : documents ? "required_documents" : "general_guidance";
   const words = (normalized.match(/[\p{L}]{2,}/gu) ?? []).filter((word) => !stop.has(word));
@@ -134,6 +153,6 @@ export function understandQuery(original: string) {
   return { normalized, law, article, hsCode, hsRaw, asOf, historical, procedure, commodity, destination, foreignImportOnly,
     importRules, companyEligibility, invoiceComparison, generalExport, intent, terms,
     origin: /\b(?:origin:?|from|asal|dari)\s+indonesia\b|\bindonesia's\b/.test(normalized) ? "Indonesia" : null,
-    language: /\b(?:what|how|where|when|which|requirements|documents|licensing|export|from|historical)\b/.test(normalized)
-      ? "en" : /\b(?:apa|bagaimana|ekspor|izin|persyaratan|dokumen|pasal)\b/.test(normalized) ? "id" : "und" };
+    language: /\b(?:what|how|where|when|which|requirements|documents|licensing|export|from|historical)\b/.test(surface)
+      ? "en" : /\b(?:apa|bagaimana|ekspor|izin|persyaratan|dokumen|pasal)\b/.test(surface) ? "id" : "und" };
 }
