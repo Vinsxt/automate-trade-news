@@ -328,6 +328,28 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
       groups.push({ kind: "documents", evidenceIds: [item.id], takeaway: item.takeaway });
     }
   }
+  // Add grounded context after classification. A customs step cannot resolve a
+  // product permit, and a tariff schedule alone cannot establish a payable rate.
+  if (!chosen && evidenceStatus === "partial" && !destinations) {
+    for (const item of evidence) {
+      if (!item.binding || !applicableAt(item, search) || !hasConcreteTakeaway(item.takeaway) ||
+        groups.some((group) => group.evidenceIds.includes(item.id))) continue;
+      const exact = understood.intent === "regulation_lookup" && understood.law && understood.article &&
+        instrumentKey(item.identifier ?? "") === understood.law && item.article === understood.article &&
+        (!understood.paragraph || matchesParagraph(item.paragraph, understood.paragraph));
+      const customs = item.applicability === "general_export" && !understood.law && !understood.article;
+      const declaration = customs && specific && requirements.includes("documents") && item.article === "2" &&
+        instrumentKey(item.identifier ?? "") === "pmk:155/pmk.04:2022";
+      const checklist = customs && understood.procedure === "PEB" && requirements.includes("documents") &&
+        isCustomsChecklist(item);
+      const duty = requirements.includes("duties") && item.productEvidence?.requirement === "duties";
+      if (!exact && !declaration && !checklist && !duty) continue;
+      const context = declaration ? (lang === "en" ? "General customs procedure only. " : "Hanya prosedur pabean umum. ") :
+        duty ? (lang === "en" ? "Tariff line " : "Pos tarif ") + item.productEvidence!.original + ". " : "";
+      groups.push({ kind: declaration ? "procedure" : checklist ? "documents" : "regulations",
+        evidenceIds: [item.id], takeaway: context + item.takeaway });
+    }
+  }
   return {
     query: search.query, answer, evidenceStatus, mode: search.mode, asOf: search.asOf, warnings,
     generation, retrieval: search.retrieval,

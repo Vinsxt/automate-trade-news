@@ -205,3 +205,15 @@ test("duty selection keeps a qualified companion line ahead of adjacent lines an
   assert.deepEqual(selected.map((row) => row.productEvidence?.qualified), [false, true]);
   assert.ok(selected.every((row) => row.productEvidence?.code === "15119036"));
 });
+
+test("partial product paperwork labels the declaration as general and leaves the product gap open", () => {
+  const search = { ...base, query: "What documents do I need for coffee?", evidence: paperwork };
+  const items = buildEvidence(search, 6000, 5);
+  const answer = answerFromEvidence(search, items);
+  assert.equal(answer.evidenceStatus, "partial");
+  assert.ok(answer.missingInformation.length);
+  const step = answer.sections.find((s) => s.content?.startsWith("General customs"));
+  assert.deepEqual(step?.evidenceIds, [items.find((r) => r.article === "2")?.id]);
+  const uncertain = answerFromEvidence(search, items.map((r) => ({ ...r, current: false })));
+  assert.ok(!uncertain.sections.some((s) => s.content?.startsWith("General customs")));
+});
