@@ -161,6 +161,8 @@ export class PublicProviderBudget {
       if (optionalCapacity && error instanceof RateLimit && (error.reason === "provider_capacity" ||
         this.trial && error.reason === "trial_provider_exhausted")) {
         logRejection(error.reason, this.pool);
+        // Optional generation shares one capacity fallback in the research core.
+        if (error.reason === "trial_provider_exhausted") throw new Error("provider_capacity");
         throw error;
       }
       this.blocked = error instanceof Error ? error : new Error("public_ai_meter_unavailable");

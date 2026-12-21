@@ -9,7 +9,7 @@ import { verifyTurnstile } from "../auth/turnstile";
 import { merchantTrialEnabled } from "../merchant-prototype";
 import { createPrototypeTrialClient } from "../supabase/public-ai";
 import { EXPLANATION_MODEL } from "../trade/ranked-explanation";
-import type { TrialOutcome } from "../regulations/answers/trial-outcome";
+import type { ResearchOutcome } from "../regulations/answers/outcome";
 import { decisionSchema, productionGuestContext, PublicProviderBudget, recordProviderFailure } from "./public-limits";
 import { securityEvent } from "./security-events";
 
@@ -41,7 +41,7 @@ function fail(status: number, code: string, resetAt?: string | null, remaining?:
 }
 
 async function credit(db: Db, action: "status" | "admit" | "settle", ip: string, guest: string,
-  id: string | null, signal?: AbortSignal, outcome?: TrialOutcome) {
+  id: string | null, signal?: AbortSignal, outcome?: ResearchOutcome) {
   const timeout = AbortSignal.timeout(2_000);
   const result = await db.rpc("prototype_regulation_credit", {
     p_action: action, p_id: id, p_ip: ip, p_guest: guest, ...(outcome && { p_outcome: outcome }),
@@ -100,7 +100,7 @@ export async function prototypeTrialSession(request: NextRequest) {
 }
 
 export async function withPrototypeTrial(request: NextRequest, signal: AbortSignal,
-  run: (budget: PublicProviderBudget) => Promise<{ response: Response; outcome: TrialOutcome }>, preflight?: Response) {
+  run: (budget: PublicProviderBudget) => Promise<{ response: Response; outcome: ResearchOutcome }>, preflight?: Response) {
   const access = context(request);
   if (access.denied !== null) return fail(access.denied, access.code);
   if (!access.session) return fail(401, "verification_required");
@@ -115,7 +115,7 @@ export async function withPrototypeTrial(request: NextRequest, signal: AbortSign
     if (admit.reason) return fail(admit.reason === "trial_duplicate" ? 409 : 429, admit.reason, admit.reset_at, admit.remaining);
 
     let response: Response;
-    let outcome: TrialOutcome;
+    let outcome: ResearchOutcome;
     const budget = new PublicProviderBudget(db, signal, "production", "free", undefined, true);
     try {
       signal.throwIfAborted();

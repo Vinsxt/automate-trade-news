@@ -3,14 +3,14 @@ import { understandQuery } from "../hybrid/query";
 import { instrumentKey } from "../validity/relationships";
 import { hasConcreteTakeaway, isCustomsChecklist, type answerFromEvidence } from "./answer";
 
-export type TrialOutcome = "supported" | "missing_evidence" | "incomplete" | "conflicting" | "clarification"
+export type ResearchOutcome = "supported" | "missing_evidence" | "incomplete" | "conflicting" | "clarification"
   | "invalid_grounding" | "provider_failure" | "invalid_request" | "internal_failure";
 
-export function researchTrialOutcome(result: {
+export function researchOutcome(result: {
   answer: ReturnType<typeof answerFromEvidence> & { interpretation: string; researchContext?: { query: string } };
   clarification?: boolean;
   generationFailure?: string;
-}): TrialOutcome {
+}): ResearchOutcome {
   const { answer } = result;
   if (result.clarification) return "clarification";
   if (result.generationFailure === "invalid_grounding" || result.generationFailure === "invalid_model_output") return "invalid_grounding";

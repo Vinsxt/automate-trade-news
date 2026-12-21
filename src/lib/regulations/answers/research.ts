@@ -6,7 +6,7 @@ import { prepareQuestion, questionRequirements } from "../hybrid/question";
 import type { regulationSearchRuntime } from "../hybrid/runtime";
 import { answerFromEvidence, buildEvidence, hasConcreteTakeaway, regulatoryPrompt, selectDirectEvidence, validateSelection } from "./answer";
 import { answerModel, interpretRegulationQuestion, selectRegulationEvidence } from "./gemini";
-import { researchTrialOutcome } from "./trial-outcome";
+import { researchOutcome } from "./outcome";
 
 export function regulationAnswerSetting(value: string | undefined, fallback: number, min: number, max: number) {
   const n = Number(value);
@@ -37,7 +37,6 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     }
     finally { timings.interpretation = performance.now() - began; }
   }
-  if (!budget.trial && question.interpret && !clarify && geminiEnabled) await interpret(apiKey);
   const dbBefore = timings.postgres ?? 0;
   const contextFocus = contextualTopic === "cost" || contextualTopic === "issuer" ? contextualTopic : undefined;
   async function retrieve() {
@@ -51,7 +50,7 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
   }
   let search = await retrieve();
   let interpretationFailure: string | undefined;
-  if (budget.trial && question.interpret && !clarify && geminiEnabled && !search.evidence.length &&
+  if (question.interpret && !clarify && geminiEnabled && !search.evidence.length &&
     !search.warnings.includes("semantic_search_unavailable")) {
     interpretationFailure = await interpret(apiKey);
     if (interpreted) search = await retrieve();
@@ -72,7 +71,7 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     if (clarify === "reference") answer.answer = en ? "Which document or requirement are you asking about?" : "Dokumen atau persyaratan mana yang Anda maksud?";
     if (clarify === "product") answer.answer = en ? "Which form of the product are you exporting? Give the product description or HS code if you know it."
       : "Produk dalam bentuk apa yang akan Anda ekspor? Sebutkan deskripsi produk atau kode HS jika diketahui.";
-    if (budget.trial && contextualTopic && answer.evidenceStatus === "supported") {
+    if (contextualTopic && answer.evidenceStatus === "supported") {
       answer.evidenceStatus = "partial";
       answer.answer = en ? "These official excerpts provide context for your follow-up. They do not establish a complete answer."
         : "Kutipan resmi ini memberi konteks untuk pertanyaan lanjutan Anda. Sumber tersebut belum memberi jawaban lengkap.";
@@ -91,11 +90,15 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     };
   };
   const fallback = render();
-  if (budget.trial && !clarify && !input.previous && !contextualTopic && !effective.product && !effective.productCategory) {
+  function groundedAnswer(chosen: ReturnType<typeof validateSelection>, generation: "cache" | "gemini") {
+    const answer = render(chosen, generation);
+    return answer.evidenceStatus === "supported" && researchOutcome({ answer }) !== "supported" ? fallback : answer;
+  }
+  if (!clarify && !input.previous && !contextualTopic && !effective.product && !effective.productCategory) {
     const selection = selectDirectEvidence(search, evidence, effective.hsCode);
     if (selection) {
       const answer = render(selection, "direct");
-      if (researchTrialOutcome({ answer }) === "supported") {
+      if (researchOutcome({ answer }) === "supported") {
         timings.context = performance.now() - started;
         return { answer };
       }
@@ -103,9 +106,9 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
   }
   timings.context = performance.now() - started;
   if (!evidence.length || clarify || fallback.evidenceStatus === "conflicting" || !geminiEnabled ||
-    (budget.trial && (fallback.evidenceStatus === "requires_verification" || fallback.missingInformation.length ||
-      understood.importRules || understood.destination || understood.generalExport === "licensing" ||
-      !questionRequirements(search.query).length || !evidence.some((item) => hasConcreteTakeaway(item.takeaway))))) {
+    fallback.evidenceStatus === "requires_verification" || fallback.missingInformation.length ||
+    understood.importRules || understood.destination || understood.generalExport === "licensing" ||
+    !questionRequirements(search.query).length || !evidence.some((item) => hasConcreteTakeaway(item.takeaway))) {
     return { answer: fallback, clarification: Boolean(clarify), generationFailure: interpretationFailure };
   }
 
@@ -122,7 +125,7 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
           const validation = performance.now();
           const chosen = validateSelection(cached.data, evidence, search.query);
           timings.grounding = performance.now() - validation;
-          return { answer: render(chosen, "cache") };
+          return { answer: groundedAnswer(chosen, "cache") };
         } catch { /* Revalidate current sources if the saved selection is invalid. */ }
       }
       const reservation = await runtime.db.rpc("reserve_regulation_answer", {
@@ -140,7 +143,7 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     let generationFailure: string | undefined;
     const validation = performance.now();
     try {
-      chosen = validateSelection(result.text, evidence, search.query, !budget.trial);
+      chosen = validateSelection(result.text, evidence, search.query);
     } catch (error) {
       generationFailure = error instanceof ZodError || error instanceof SyntaxError ? "invalid_model_output" : "invalid_grounding";
     }
@@ -148,9 +151,9 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     if (key) await runtime.db.rpc("finish_regulation_answer", {
       key, selected: chosen ? JSON.stringify({ sections: chosen }) : null, prompt_tokens: result.input, completion_tokens: result.output,
     });
-    const answer = chosen ? render(chosen, "gemini") : fallback;
+    const answer = chosen ? groundedAnswer(chosen, "gemini") : fallback;
     return {
-      answer: budget.trial && answer.evidenceStatus === "supported" && researchTrialOutcome({ answer }) !== "supported" ? fallback : answer,
+      answer,
       usage: { inputTokens: result.input, outputTokens: result.output },
       generationFailure,
     };
@@ -163,6 +166,6 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
 
 function generationError(error: unknown, timedOut?: boolean) {
   const status = typeof error === "object" && error && "status" in error ? error.status : undefined;
-  return error instanceof Error && ["provider_capacity", "trial_provider_exhausted"].includes(error.message) ? "budget_unavailable"
+  return error instanceof Error && error.message === "provider_capacity" ? "budget_unavailable"
     : timedOut ? "provider_timeout" : status === 429 ? "provider_rate_limit" : "generation_unavailable";
 }

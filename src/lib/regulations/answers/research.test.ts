@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 import { PublicProviderBudget } from "../../ai/public-limits";
 import { askInput } from "../hybrid/query";
 import { researchRegulation } from "./research";
-import { researchTrialOutcome } from "./trial-outcome";
+import { researchOutcome } from "./outcome";
 
 type Runtime = Parameters<typeof researchRegulation>[1];
 type Search = Awaited<ReturnType<Runtime["search"]>>;
@@ -90,7 +90,7 @@ test("Gemini exhaustion retains metered hybrid evidence and accounting errors fa
   const { run, calls } = fixture(t);
   for (const denial of ["daily", "lifetime", "upstream-429"]) {
     const result = await run(reference, [documents], denial);
-    assert.notEqual(researchTrialOutcome(result), "supported");
+    assert.notEqual(researchOutcome(result), "supported");
     assert.equal(result.answer.citations[0].sourceUrls[0], officialUrl);
     assert.equal(result.answer.retrieval, "hybrid");
     assert.equal(result.generationFailure, denial === "upstream-429" ? "provider_rate_limit" : "budget_unavailable");
@@ -147,14 +147,14 @@ test("research benchmark replays beginner questions and controls with fixed evid
     let supported = 0;
     let falseSupported = 0;
     let citationSections = 0;
-    let restored = 0;
+    let incomplete = 0;
     for (const row of cases) {
       const started = performance.now();
       const result = await run(row.query, row.rows);
       times.push(performance.now() - started);
-      const outcome = researchTrialOutcome(result);
+      const outcome = researchOutcome(result);
       if (outcome === "supported") supported++;
-      else restored++;
+      else incomplete++;
       if (!row.complete && outcome === "supported") falseSupported++;
       for (const id of result.answer.sections.flatMap((section) => section.evidenceIds)) {
         const citation = result.answer.citations.find((item) => item.id === id);
@@ -163,7 +163,7 @@ test("research benchmark replays beginner questions and controls with fixed evid
       }
     }
     const usage = Object.fromEntries(Object.entries(calls).map(([key, value]) => [key, value - initial[key as keyof typeof calls]]));
-    t.diagnostic(JSON.stringify({ mode, cases: cases.length, supported, restored, falseSupported, citationSections,
+    t.diagnostic(JSON.stringify({ mode, cases: cases.length, supported, incomplete, falseSupported, citationSections,
       medianMs: times.sort((a, b) => a - b)[Math.floor(times.length / 2)].toFixed(2), usage }));
     if (!process.env.REGULATION_LEGACY_BENCHMARK) {
       assert.equal(supported, mode === "optional" ? 3 : 2);

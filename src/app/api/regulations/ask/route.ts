@@ -2,7 +2,7 @@ import { readApiJson } from "@/lib/api/request";
 import { withPublicAi, type PublicProviderBudget } from "@/lib/ai/public-limits";
 import { withPrototypeTrial } from "@/lib/ai/prototype-trial";
 import { merchantTrialEnabled } from "@/lib/merchant-prototype";
-import { researchTrialOutcome, type TrialOutcome } from "@/lib/regulations/answers/trial-outcome";
+import { researchOutcome, type ResearchOutcome } from "@/lib/regulations/answers/outcome";
 import type { NextRequest } from "next/server";
 import { regulationAnswerSetting, researchRegulation } from "@/lib/regulations/answers/research";
 import { askInput } from "@/lib/regulations/hybrid/query";
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]);
   const runtime = regulationSearchRuntime(request, signal, timings);
   const preflight = runtime.denied === null ? undefined : failure(runtime.denied, runtime.denied === 403 ? "regulation_ask_cross_origin" : "regulation_ask_not_configured");
-  const run = async (budget: PublicProviderBudget): Promise<{ response: Response; outcome: TrialOutcome }> => {
+  const run = async (budget: PublicProviderBudget): Promise<{ response: Response; outcome: ResearchOutcome }> => {
     if (runtime.denied !== null) throw new Error("regulation_runtime_unavailable");
     const invalid = (status: number, code: string) => ({ response: failure(status, code), outcome: "invalid_request" as const });
     try {
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
       if (budget.trial) await runtime.ensureProductionPublication();
       const result = await researchRegulation(parsed.data, runtime, signal, timings, budget);
       if (!budget.trial) budget.noUsableResult = !result.answer.citations.length && result.answer.warnings.includes("semantic_search_unavailable");
-      return { outcome: researchTrialOutcome(result), response: Response.json({ ...result.answer,
+      return { outcome: researchOutcome(result), response: Response.json({ ...result.answer,
         canRetryGeneration: Boolean(result.generationFailure && result.generationFailure !== "budget_unavailable"),
         usage: result.usage, generationFailure: result.generationFailure }, { headers }) };
     } catch { return { outcome: "internal_failure", response: failure(signal.aborted ? 504 : 503, "regulation_ask_unavailable") }; }

@@ -122,7 +122,7 @@ test("verified guests share five daily questions, including failed research atte
     async () => ({ response: Response.json({ evidenceStatus: "supported" }), outcome: "supported" }));
   assert.equal(supported.headers.get("X-Trial-Remaining"), "3");
   const excerpts = await withPrototypeTrial(ask(), signal, async (budget) => {
-    await assert.rejects(budget.reserve({ gemini_calls: 1 }, true), /trial_provider_exhausted/);
+    await assert.rejects(budget.reserve({ gemini_calls: 1 }, true), /provider_capacity/);
     await budget.reserve({ pinecone_queries: 1, pinecone_reads: 25 });
     return { response: Response.json({ evidenceStatus: "partial" }), outcome: "incomplete" };
   });

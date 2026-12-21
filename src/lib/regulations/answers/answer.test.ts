@@ -117,8 +117,8 @@ test("compound answers keep customs paperwork and conditional licensing distinct
   assert.ok(result.missingInformation.some((gap) => gap.includes("duties")));
 });
 
-test("trial credit requires a specific grounded answer to the example paperwork question", async () => {
-  const { researchTrialOutcome } = await import("./trial-outcome");
+test("a complete answer requires a specific grounded answer to the example paperwork question", async () => {
+  const { researchOutcome } = await import("./outcome");
   const query = "Dokumen apa saja yang diperlukan untuk ekspor?";
   const search = { ...base, query, evidence: paperwork };
   const evidence = buildEvidence(search, 5500, 6);
@@ -126,17 +126,17 @@ test("trial credit requires a specific grounded answer to the example paperwork 
     kind: "documents", evidenceIds: ["S1"], takeaway: evidence[0].takeaway,
   }] }), evidence, query);
   const answer = { ...answerFromEvidence(search, evidence, chosen, "gemini"), interpretation: "deterministic" as const };
-  assert.equal(researchTrialOutcome({ answer }), "supported");
-  assert.equal(researchTrialOutcome({ answer, clarification: true }), "clarification");
-  assert.equal(researchTrialOutcome({ answer, generationFailure: "invalid_grounding" }), "invalid_grounding");
-  assert.equal(researchTrialOutcome({ answer, generationFailure: "provider_timeout" }), "provider_failure");
-  assert.equal(researchTrialOutcome({ answer: { ...answer, warnings: ["semantic_search_unavailable"] } }), "provider_failure");
-  assert.equal(researchTrialOutcome({ answer: { ...answer, evidenceStatus: "conflicting" } }), "conflicting");
-  assert.equal(researchTrialOutcome({ answer: { ...answer, evidenceStatus: "insufficient" } }), "missing_evidence");
-  assert.equal(researchTrialOutcome({ answer: { ...answer, missingInformation: ["essential evidence"] } }), "incomplete");
-  assert.equal(researchTrialOutcome({ answer: { ...answer, sections: [{ ...answer.sections[0], evidenceIds: ["S99"] }] } }), "incomplete");
-  assert.equal(researchTrialOutcome({ answer: { ...answer, query: query + " Apakah ada izin?" } }), "incomplete");
-  assert.equal(researchTrialOutcome({ answer: { ...answer, citations: [{ ...evidence[0], current: false }] } }), "incomplete");
+  assert.equal(researchOutcome({ answer }), "supported");
+  assert.equal(researchOutcome({ answer, clarification: true }), "clarification");
+  assert.equal(researchOutcome({ answer, generationFailure: "invalid_grounding" }), "invalid_grounding");
+  assert.equal(researchOutcome({ answer, generationFailure: "provider_timeout" }), "provider_failure");
+  assert.equal(researchOutcome({ answer: { ...answer, warnings: ["semantic_search_unavailable"] } }), "provider_failure");
+  assert.equal(researchOutcome({ answer: { ...answer, evidenceStatus: "conflicting" } }), "conflicting");
+  assert.equal(researchOutcome({ answer: { ...answer, evidenceStatus: "insufficient" } }), "missing_evidence");
+  assert.equal(researchOutcome({ answer: { ...answer, missingInformation: ["essential evidence"] } }), "incomplete");
+  assert.equal(researchOutcome({ answer: { ...answer, sections: [{ ...answer.sections[0], evidenceIds: ["S99"] }] } }), "incomplete");
+  assert.equal(researchOutcome({ answer: { ...answer, query: query + " Apakah ada izin?" } }), "incomplete");
+  assert.equal(researchOutcome({ answer: { ...answer, citations: [{ ...evidence[0], current: false }] } }), "incomplete");
 });
 
 test("direct selection requires a complete applicable provision set", () => {
