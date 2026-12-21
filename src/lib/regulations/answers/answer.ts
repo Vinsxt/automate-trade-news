@@ -144,6 +144,14 @@ export function buildEvidence(search: Search, budget: number, limit: number, ans
 }
 
 type Evidence = ReturnType<typeof buildEvidence>;
+
+// Historical search can return context even when status at the requested date is unknown.
+export function applicableAt(item: Evidence[number], search: Pick<Search, "mode" | "asOf">) {
+  if (search.mode === "current") return item.current;
+  return item.legalStatus === "ACTIVE" && !!item.effectiveDate && item.effectiveDate <= search.asOf &&
+    !!item.verifiedOn && item.verifiedOn <= search.asOf && !item.warnings.length;
+}
+
 export function validateSelection(raw: string, evidence: Evidence, query?: string, discardInvalidSections = false) {
   const parsed = selection.parse(JSON.parse(raw));
   const byId = new Map(evidence.map((row) => [row.id, row]));
@@ -176,7 +184,7 @@ export function selectDirectEvidence(search: Search, evidence: Evidence, explici
   const query = understandQuery(search.query);
   if (query.destination || query.importRules || search.warnings.some((warning) =>
     ["incomplete_hs_code", "product_context_unresolved", "historical_date_unspecified"].includes(warning))) return;
-  const eligible = evidence.filter((item) => item.binding && (search.mode === "historical" || item.current) && hasConcreteTakeaway(item.takeaway));
+  const eligible = evidence.filter((item) => item.binding && applicableAt(item, search) && hasConcreteTakeaway(item.takeaway));
   const pmk = (article: string) => eligible.find((item) => item.applicability === "general_export" && item.article === article &&
     instrumentKey(item.identifier ?? "") === "pmk:155/pmk.04:2022");
   const documentList = eligible.find(isCustomsChecklist);
@@ -227,7 +235,7 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
     (search.productCoverage ? !!row.productEvidence || row.applicability === "exact_hs"
       : understood.hsCode ? row.hsCodes.includes(understood.hsCode) : !!commodity && row.text.toLowerCase().includes(commodity.toLowerCase())));
   const conflict = search.evidence.some((item) => item.warnings.includes("conflicting_official_metadata"));
-  const unverified = evidence.some((item) => item.binding && !item.current) && search.mode === "current";
+  const unverified = evidence.some((item) => item.binding && !applicableAt(item, search));
   const warnings = [...new Set([...search.warnings, ...evidence.flatMap((item) => item.warnings),
     ...(specific && !scoped && !understood.foreignImportOnly ? ["commodity_evidence_missing"] : []),
     ...(!chosen && evidence.length ? ["evidence_only"] : [])])];
@@ -246,7 +254,7 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
       : "Tarif terkini yang terverifikasi untuk pos tarif dan tanggal pengiriman.");
   }
   const selected = chosen?.flatMap((group) => group.evidenceIds).map((id) => evidence.find((item) => item.id === id));
-  const bindingSelected = selected?.some((item) => item?.binding && (search.mode === "historical" || item.current));
+  const bindingSelected = selected?.some((item) => item?.binding && applicableAt(item, search));
   const requirements = questionRequirements(search.query);
   const multipart = requirements.length > 1;
   const missingRequirements = multipart ? requirements.filter((kind) => !evidence.some((item) =>

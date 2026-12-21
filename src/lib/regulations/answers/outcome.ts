@@ -2,7 +2,7 @@ import { matchesParagraph } from "../hybrid/reference";
 import { questionRequirements } from "../hybrid/question";
 import { understandQuery } from "../hybrid/query";
 import { instrumentKey } from "../validity/relationships";
-import { hasConcreteTakeaway, isCustomsChecklist, type answerFromEvidence } from "./answer";
+import { applicableAt, hasConcreteTakeaway, isCustomsChecklist, type answerFromEvidence } from "./answer";
 
 export type ResearchOutcome = "supported" | "missing_evidence" | "incomplete" | "conflicting" | "clarification"
   | "invalid_grounding" | "provider_failure" | "invalid_request" | "internal_failure";
@@ -21,7 +21,7 @@ export function researchOutcome(result: {
   if (answer.evidenceStatus === "insufficient") return "missing_evidence";
   const selected = new Set(answer.sections.flatMap((section) => section.content?.trim() ? section.evidenceIds : []));
   const evidence = answer.citations.filter((item) => selected.has(item.id) && item.binding &&
-    (answer.mode === "historical" || item.current) && hasConcreteTakeaway(item.takeaway));
+    applicableAt(item, answer) && hasConcreteTakeaway(item.takeaway));
   const question = answer.researchContext?.query ?? answer.query;
   const query = understandQuery(question);
   if (query.law && query.article && evidence.some(item =>

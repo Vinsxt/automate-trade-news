@@ -177,3 +177,19 @@ test("direct licensing is conditional and HS claims require an exact unqualified
   const otherHs = { ...exact, query: "Does HS 9403.60.10 require a V-Legal document?" };
   assert.equal(selectDirectEvidence(otherHs, buildEvidence(otherHs, 5000, 6)), undefined);
 });
+
+test("historical selection requires evidence of applicability on the requested date", () => {
+  const search = { ...base, mode: "historical" as const, evidence: paperwork };
+  const items = buildEvidence(search, 6000, 5).map((item) => ({
+    ...item, current: false, legalStatus: "ACTIVE" as const, effectiveDate: "2025-01-01",
+  }));
+  const chosen = selectDirectEvidence(search, items);
+  assert.ok(chosen);
+  assert.equal(answerFromEvidence(search, items, chosen).evidenceStatus, "supported");
+  for (const patch of [{ effectiveDate: null }, { effectiveDate: "2027-01-01" },
+    { verifiedOn: "2027-01-01" }, { warnings: ["transitional_rules_require_review"] }]) {
+    const uncertain = items.map((item) => ({ ...item, ...patch }));
+    assert.equal(selectDirectEvidence(search, uncertain), undefined);
+    assert.equal(answerFromEvidence(search, uncertain, chosen).evidenceStatus, "requires_verification");
+  }
+});

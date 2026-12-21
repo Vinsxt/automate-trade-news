@@ -142,3 +142,18 @@ test("reports the official Permendag 23/2023 date discrepancy and records the si
   const uncertain = resolveRegulationCorpus({ documents, observations, extracted, asOf: "2023-07-13", freshnessDays: 30, historical: true });
   assert.notEqual(uncertain.applicability("predecessor")?.status, "REPEALED");
 });
+
+test("a transition review keeps otherwise active law contextual and later checks cannot refresh history", () => {
+  const documents = [doc("boundary", "1", 2000)];
+  const observations = [evidence("boundary")];
+  const snapshot = { asOf, freshnessDays: 30, documents, observations };
+  const review = resolveRegulationCorpus({ ...snapshot, extracted: [{
+    documentId: "boundary", url: observations[0].sourceUrl, starts: [], relationships: [],
+    review: [{ operation: "transition" }],
+  }] }).applicability("boundary");
+  assert.equal(review?.excluded, false);
+  assert.equal(review?.usableForCurrentLaw, false);
+  assert.ok(review?.warnings.includes("transitional_rules_require_review"));
+  const earlier = resolveRegulationCorpus({ ...snapshot, historical: true, asOf: "2025-01-01" });
+  assert.equal(earlier.applicability("boundary")?.lastVerifiedOn, null);
+});
