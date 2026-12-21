@@ -54,3 +54,20 @@ test("noisy candidates cannot replace an exact instrument or paragraph", async (
     assert.deepEqual(await find(query), [], query);
   }
 });
+
+test("controlled definitions use lexical aliases without provider work or outage warnings", async () => {
+  let calls = 0;
+  for (const query of ["Apa itu P.E.B.?", "Apa itu Nota Pelayanan Ekspor?", "Apa itu lartas ekspor?"]) {
+    const prepared = prepareQuestion(askInput.parse({ query }));
+    assert.equal(prepared.interpret, false);
+    const result = await hybridSearch(prepared.effective, corpus(false), {
+      index: "fixture",
+      namespace: "fixture",
+      semantic: async () => { calls++; return []; },
+    });
+    assert.equal(result.retrieval, "keyword");
+    assert.ok(!result.warnings.includes("semantic_search_unavailable"));
+  }
+  assert.equal(calls, 0);
+  assert.equal(understandQuery("Apa itu lartas ekspor kopi?").termDefinition, false);
+});

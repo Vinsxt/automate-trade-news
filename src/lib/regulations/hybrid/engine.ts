@@ -98,7 +98,8 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     overview !== "licensing" && (product || generalProcedure || documentsOverview) ? generalIds(false) : [],
     licensingOverview ? generalIds(true) : [],
   ]).then((rows) => rows.flat());
-  const semantic = options.mode === "current" && settings.semantic;
+  // Definitions with an explicit controlled term can use lexical aliases alone.
+  const semantic = options.mode === "current" && !query.termDefinition && settings.semantic;
   const semanticWork = semantic ? semantic(settings.hints?.semantic ?? query.normalized, input.topK).then((hits) => ({ hits, available: true }))
     .catch(() => ({ hits: [], available: false })) : Promise.resolve({ hits: [], available: false });
   const [keyword, semanticResult, corpus, productRows, generalRows, hinted] = await Promise.all([
@@ -106,7 +107,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     Promise.all((settings.hints?.keywords ?? []).slice(0, 2).map((phrase) =>
       lexical({ terms: [phrase], candidate_limit: Math.min(input.topK, 12) }).catch(() => []))),
   ]).finally(() => semanticWork);
-  if (options.mode === "current" && !semanticResult.available) warnings.push("semantic_search_unavailable");
+  if (options.mode === "current" && !query.termDefinition && !semanticResult.available) warnings.push("semantic_search_unavailable");
   const semanticHits = semanticResult.hits;
   const vectorScores = new Map(semanticHits.map(({ id, score }) => [id, score]));
   const keywordHits = [...hinted.flat(), ...keyword];

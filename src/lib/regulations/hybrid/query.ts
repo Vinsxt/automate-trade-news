@@ -126,6 +126,7 @@ export function understandQuery(original: string) {
   const historical = !!asOf || /\b(?:historis|historical|formerly|sebelumnya)\b/.test(normalized);
   const procedure = /\bpeb\b/.test(normalized) ? "PEB" : /\bska\b/.test(normalized) ? "SKA"
     : /\bnpe\b/.test(normalized) ? "NPE" : null;
+  const termDefinition = /^apa itu (?:peb|npe|ska|lartas)(?: ekspor)?[?!.]*$/.test(normalized);
   const commodity = /\b(kayu|timber|kopi|coffee|kakao|cocoa|batubara|coal|kratom|beras|rice|nikel|nickel|kelapa sawit|palm oil|rubber|karet)\b/.exec(normalized)?.[1] ?? null;
   const destination = destinationPattern.exec(normalized)?.[1] ?? null;
   const importRules = /\b(?:import (?:rules|requirements)|rules for importing|(?:aturan|ketentuan|persyaratan) impor)\b/.test(normalized);
@@ -149,7 +150,7 @@ export function understandQuery(original: string) {
   const terms = [...new Set([...words.flatMap((word) => [word, ...(synonyms[word] ?? [])]), ...(procedure ? [procedure.toLowerCase()] : [])])].slice(0, 24);
   if (generalExport && !terms.includes("ekspor")) terms.unshift("ekspor");
   if (!terms.length && !law && !article && !hsCode && /\b(?:ekspor|export)\b/.test(normalized)) terms.push("ekspor", "export");
-  return { normalized, law, article, paragraph, documentList, hsCode, hsRaw, asOf, historical, procedure, commodity, destination, foreignImportOnly,
+  return { normalized, law, article, paragraph, documentList, hsCode, hsRaw, asOf, historical, procedure, termDefinition, commodity, destination, foreignImportOnly,
     importRules, companyEligibility, invoiceComparison, generalExport, intent, terms,
     origin: /\b(?:origin:?|from|asal|dari)\s+indonesia\b|\bindonesia's\b/.test(normalized) ? "Indonesia" : null,
     language: /\b(?:what|how|where|when|which|requirements|documents|licensing|export|from|historical)\b/.test(surface)

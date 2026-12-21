@@ -107,7 +107,7 @@ export function prepareQuestion(input: AskInput) {
   return { original, effective, answerLanguage, contextualTopic,
     contextualDocuments: !!(usePrevious && generalPaperwork && !switching && contextualTopic !== "cost"),
     clarify: missingContext ? "reference" as const : ambiguousProduct ? "product" as const : null,
-    interpret: !lookup && !parsed.foreignImportOnly && (usePrevious || requirements.length > 1 ||
+    interpret: !deterministic.termDefinition && !lookup && !parsed.foreignImportOnly && (usePrevious || requirements.length > 1 ||
       !deterministic.generalExport && !parsed.procedure && (informal.test(current) ||
         detectedLanguage === "id" && /\b(?:export|permit|shipment|taxes|paperwork)\b/i.test(current) ||
         requirements.length === 0 && /\b(?:export(?:ing)?|ekspor|mengekspor)\b/i.test(current))),
