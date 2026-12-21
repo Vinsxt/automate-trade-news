@@ -2,8 +2,8 @@
 
 ## Cakupan
 
-Branch `codex/merchant-public-prototype` berasal dari commit pricing
-`efff8b2`. Gunakan branch ini khusus untuk prototipe. Branch dan PR produk
+Branch `codex/merchant-public-prototype` sudah disinkronkan dengan kandidat
+produk #30 pada `1226767`. Gunakan branch ini khusus untuk prototipe. Branch dan PR produk
 tetap terpisah.
 
 Prototipe menampilkan katalog 12 produk, statistik dan peringkat ekspor BPS,
@@ -14,10 +14,14 @@ Supabase. Jika periode berjalan belum ditetapkan, situs memberi label pada
 harga terakhir yang terverifikasi. Jika belum ada harga, situs menampilkan
 status belum tersedia. Harga final Desember 2026 adalah Rp92.000 per 30 hari.
 
-Daftar rute yang diizinkan ditetapkan di server untuk branch ini. API AI,
-riset regulasi, autentikasi, API administrasi, dan dokumen privat berada di
-luar daftar. Koleksi data dan layanan pembayaran tidak dijalankan. Tidak ada
-jadwal baru atau perubahan basis data untuk prototipe.
+Secara bawaan, server memblokir riset, autentikasi akun, API AI, administrasi
+dan dokumen privat. Pembayaran dan pembaruan harga otomatis tetap nonaktif.
+Jika disetujui dan diaktifkan secara terpisah, [uji coba regulasi](regulations/prototype-trial.md)
+hanya membuka halaman riset, pemeriksaan sesi tamu dan pengajuan pertanyaan.
+Preview tetap diblokir. Turnstile memverifikasi tamu. Semua tamu berbagi
+lima pertanyaan per hari dengan reset pukul 00.00 WIB. Satu tamu boleh
+memakai semuanya. Tidak ada kuota jawaban per orang. Hasil sebagian dan
+kegagalan tetap dihitung. Pencarian sumber tidak memerlukan Gemini.
 
 ## Pemeriksaan merchant
 
@@ -101,7 +105,7 @@ Domain Production yang terverifikasi adalah `gti-preview.vercel.app`.
    pilih `codex/merchant-public-prototype` sebagai branch Production. Pertahankan
    pengaturan **Don't build anything** serta `git.deploymentEnabled: false`
    di `vercel.json` agar Git tidak memicu deployment otomatis.
-2. Di [Environment Variables](https://vercel.com/vins6/global-trade-intelligence/settings/environment-variables),
+2. Untuk katalog tanpa uji coba, di [Environment Variables](https://vercel.com/vins6/global-trade-intelligence/settings/environment-variables),
    pilih lingkungan Production lalu isi hanya `NEXT_PUBLIC_SUPABASE_URL` dan
    `NEXT_PUBLIC_SUPABASE_ANON_KEY` dari proyek yang memiliki snapshot BPS
    publik serta harga Pro terverifikasi. Gunakan kunci publik/publishable
@@ -120,7 +124,7 @@ Domain Production yang terverifikasi adalah `gti-preview.vercel.app`.
    URL, katalog, peringkat, harga dan kebijakan dapat dibuka. Gunakan satu
    produk untuk mengecek periode, nilai FOB, berat, peringkat dan sumber.
    Cek tautan email dukungan, lalu pastikan rute AI dan admin tetap
-   mengembalikan HTTP 404. Kirim URL publik kepada Midtrans setelah cek ini.
+   mengembalikan HTTP 404. Minta persetujuan pemilik sebelum mengirim URL ke Midtrans.
 
 [Vercel Next.js](https://vercel.com/docs/frameworks/full-stack/nextjs) ·
 [Pengaturan deployment Git](https://vercel.com/docs/project-configuration/git-configuration) ·

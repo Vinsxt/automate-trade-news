@@ -198,9 +198,9 @@ and observed usage after the smoke test, leave the counters intact, and set
 
 [Ketentuan Gemini API](https://ai.google.dev/gemini-api/terms)
 
-## Follow-up for registered Free and Pro plans
+## Separate proposal for registered Free and Pro plans
 
-Before commercial launch, extend outcome-based accounting to registered
+This proposal is outside the trial and has not been adopted. Evaluate whether to extend outcome-based accounting to registered
 research. Reserve account credits atomically and settle only sufficiently
 complete, grounded answers. Restore credits for incomplete or failed results
 while keeping rate-limit attempts and actual provider usage. Cover retries,
@@ -208,7 +208,7 @@ disconnects and ambiguous settlement before releasing the change.
 
 ## Retrieval-first evaluation, 13 December 2026
 
-The previous trial required a Gemini key at admission. For eligible ambiguous
+Earlier experiments used generation before retrieval. For eligible ambiguous
 questions it could call Gemini once before search for hints. On an uncached
 answer with evidence it could call again to select already validated excerpts.
 Query ideas are optional and ranking, legal filters, evidence construction,
@@ -223,10 +223,11 @@ versus selection. The overlapping Free rollup is excluded from those totals.
 
 Replay of nine existing beginner, reference, scope and coverage questions used
 fixed evidence and metered provider fixtures. The baseline ran from `e4c1f29`.
-Timings measure local orchestration with mocked latency. Credit releases below refer to the historical
-per-guest model. The shared five-question trial counts partial responses.
+Timings measure local orchestration with mocked latency. Unsupported results
+still count toward the five shared questions. The benchmark measures evidence
+quality independently of admission.
 
-| Mode | Supported | Correctly supported | False supported | Credit releases | Citation references checked | Gemini calls and input/output tokens | Pinecone embeddings, queries, RU | Median local time |
+| Mode | Supported | Correctly supported | False supported | Not supported | Citation references checked | Gemini calls and input/output tokens | Pinecone embeddings, queries, RU | Median local time |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | Baseline | 6/9 | 3/9 | 3/9 | 3/9 | 13/13 | 8, 960/240 | 9/9/9 | 1.17 ms |
 | Retrieval-first, optional Gemini | 3/9 | 3/9 | 0/9 | 6/9 | 12/12 | 1, 120/30 | 9/9/9 | 0.44 ms |

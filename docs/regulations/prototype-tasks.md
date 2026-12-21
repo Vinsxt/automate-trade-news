@@ -1,6 +1,6 @@
 # GTI • Task implementasi prototipe RAG
 
-Urutan kerja untuk branch `codex/merchant-public-prototype`. Mulai dari 14.9B.9A.
+Urutan kerja untuk branch `codex/merchant-public-prototype`. Setelah konsolidasi, lanjutkan 14.9B.9A.
 Gunakan [runbook trial](prototype-trial.md) untuk konfigurasi dan prosedur rilis.
 
 ## Aturan pengujian
