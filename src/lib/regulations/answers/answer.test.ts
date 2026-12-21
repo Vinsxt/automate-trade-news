@@ -193,3 +193,15 @@ test("historical selection requires evidence of applicability on the requested d
     assert.equal(answerFromEvidence(search, uncertain, chosen).evidenceStatus, "requires_verification");
   }
 });
+
+test("duty selection keeps a qualified companion line ahead of adjacent lines and generic paperwork", () => {
+  const duty = (code: string, qualified = false) => ({
+    ...base.evidence[0], text: "TARIF BEA KELUAR " + (qualified ? "ex " : "") + code,
+    productEvidence: { requirement: "duties", qualified, code },
+  } as Result["evidence"][number]);
+  const search = { ...base, query: "What export duties apply to HS 151190?",
+    evidence: [duty("15119036"), duty("15119037"), duty("15119036", true), ...paperwork] };
+  const selected = buildEvidence(search, 6000, 2);
+  assert.deepEqual(selected.map((row) => row.productEvidence?.qualified), [false, true]);
+  assert.ok(selected.every((row) => row.productEvidence?.code === "15119036"));
+});

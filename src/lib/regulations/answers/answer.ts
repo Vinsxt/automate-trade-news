@@ -118,7 +118,16 @@ export function buildEvidence(search: Search, budget: number, limit: number, ans
     requested.includes("licensing") && generalRows.find((row) => row.identifier?.startsWith("Permendag 23 Tahun 2023") && takeawayFor(row, language)),
     ...requested.map((kind) => search.evidence.find((row) => row.productEvidence?.requirement === kind)),
   ].filter((row) => !!row) : [];
-  const rows = priorities.length ? [...new Set([...priorities, ...search.evidence])] : general && search.evidence[0] !== general
+  // A generic declaration cannot substantiate a duty. Reserve the budget for
+  // the line and its qualifications when the question only asks about duties.
+  const query = understandQuery(search.query);
+  const dutyRows = requested.length === 1 && requested[0] === "duties" && !query.procedure
+    ? search.evidence.filter((row) => row.productEvidence?.requirement === "duties") : [];
+  // Keep the leading tariff line and any qualified entry together before
+  // spending the remaining context budget on adjacent national lines.
+  const leadingCode = dutyRows[0]?.productEvidence?.code;
+  dutyRows.sort((a, b) => Number(b.productEvidence?.code === leadingCode) - Number(a.productEvidence?.code === leadingCode));
+  const rows = dutyRows.length ? dutyRows : priorities.length ? [...new Set([...priorities, ...search.evidence])] : general && search.evidence[0] !== general
     ? [...search.evidence.slice(0, 1), general, ...search.evidence.slice(1).filter((row) => row !== general)]
     : search.evidence;
   let remaining = budget;
