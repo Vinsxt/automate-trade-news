@@ -1,8 +1,8 @@
 # Phase 14.10 consolidation checklist
 
-Batch A local review, 20 December 2026. Product base `origin/main` at
+Batch A baseline, 20 December 2026. Product base `origin/main` at
 `7eb83a7`. The candidate on `codex/phase-14-10a` ends its code changes at
-`fc9020b`. Only documentation follows. No remote integration is approved.
+`fc9020b`. See the Batch B record below for subsequent changes. No main merge is approved.
 
 ## Release audit and proposed sequence
 
@@ -30,10 +30,9 @@ listed bases. Those results do not cover the combined tree.
   pricing, Supabase and workflows match #28. Offline npm ci resolved
   Supabase SSR 0.12.7 and the css-what override together. #27 removes the
   guest_day configuration in favor of database account limits.
-- [ ] After owner approval, fetch and compare all tips again. Push this
-  candidate for **one draft PR to main** and run CI on the combined tree.
-  Stop on drift. Preserve merge ancestry. Review and obtain separate approval
-  before merging. Recheck and reconcile #24–28 only after confirming inclusion.
+- [x] Published [draft #30](https://github.com/Vinsxt/automate-trade-news/pull/30)
+  and verified the initial combined CI run. Preserve merge ancestry.
+  Obtain separate approval before merging. Recheck #24–28 after integration.
   Prevent automatic deletion of branches used as bases, especially #28.
 - [ ] Keep main stable. Start future product features from updated main,
   preferably one active product PR at a time. Document any unavoidable stack.
@@ -57,23 +56,23 @@ deployment records surfaced. The pricing workflow runs on days 1–3 at
 SUBSCRIPTION_PRICING_ENABLED set to true. The repository variable check was
 false. Recheck effective settings before merging. Do not enable or dispatch.
 The merchant runbook documents codex/merchant-public-prototype as Vercel
-Production and its vercel.json disables Git deployments. Live Vercel settings
-were not independently verified. Confirm them before publishing or pruning.
+Production and its vercel.json disables Git deployments. The signed-in Vercel dashboard confirmed the branch, linked repository, no
+deploy hooks and “Don’t build anything” on 20 December. Recheck before release.
 
 ## Batch B isolation gates
 
-- [ ] Synchronize product into a temporary copy of the latest merchant tip.
+- [x] Synchronize product into a temporary copy of the latest merchant tip.
   Preserve its Vercel settings. Replace #29's outdated blanket research denial
   description with the disabled-by-default trial scope. Preserve preview denial.
-- [ ] Review retrieval-first evidence selection, citation checks and nine
+- [x] Review retrieval-first evidence selection, citation checks and nine
   offline cases in answers/{answer,research} separately. Port only tested
   reusable logic behind existing account admission and provider budgets.
-- [ ] Leave prototype-trial, trial-outcome, guest proof, credit SQL, trial
+- [x] Leave prototype admission, guest proof, credit SQL, trial
   metering and route exceptions isolated. Verify five questions **globally**
   per Jakarta day, reset at 00:00, one guest may use all five, no per-user
   answer cap. Check concurrent sixth-request denial before retrieval and
-  malformed-input refunds. The three-guest design was superseded by 249883f.
-- [ ] Keep merchant layout, footer, pricing presentation, static hero and
+  malformed-input refunds.
+- [x] Keep merchant layout, footer, pricing presentation, static hero and
   proxy restrictions separate. Exclude deployment config, trial grants,
   tokenizer and namespace configuration from any reusable patch.
 - [ ] Resume the prototype task list at 14.9B.9A after consolidation. Verify
@@ -100,7 +99,7 @@ confirmation. No unique abandoned work identified. Preserve main, #24–29
 and the candidate. Recheck remote tips, worktrees, PR bases, deployment
 dependencies and owner approval before any deletion.
 
-## Verification record
+## Batch A verification before publication
 
 - Focused suites passed for retrieval (26), auth (20 with one skip),
   entitlements (14 with one skip) and pricing (5). Counts overlap.
@@ -114,3 +113,66 @@ dependencies and owner approval before any deletion.
   states. Remaining browser flows and live integrations were outside this run.
 - Zero live Gemini or Pinecone calls. No pricing update, deployment, hosted
   mutation, publication, push, PR change or branch deletion.
+
+## Batch B audit and verification
+
+The initial [CI check](https://github.com/Vinsxt/automate-trade-news/actions/runs/50726882076)
+passed on d291d0c. Product 600124b and merchant synchronization 8aad863
+plus d90782e share the same answer, research and outcome implementations.
+The second merchant merge resolved overlapping research and test changes
+by using the shared implementation with independent meter fixtures.
+The original #29 diff from efff8b2 and the synchronized diff at 8aad863
+from d291d0c cover the same 45 paths. Mixed files are split by responsibility.
+
+| Class | Original paths and disposition |
+| --- | --- |
+| A – shared research | In src/lib/regulations/answers, answer.ts, research.ts and grounding checks from trial-outcome.ts (now outcome.ts). In public-gemini.ts, count thinking tokens and stop on settlement failure. Retrieve before optional hints, validate cached and generated selections, preserve citations on ordinary capacity denial. |
+| B – anonymous trial | Guest session and ask routes, ai/prototype-trial.ts, trial branches of ai/public-limits.ts and ai/public-gemini.ts, supabase/public-ai.ts, hybrid/runtime.ts publication preflight and conservative embedding reservation, regulations page and regulation-research.tsx quota handling, trial SQL migration. Keep on #29. |
+| C – merchant | All six (merchant) files, app layout, home, methodology, mulai/[hs6], pricing, regulations, merchant-footer, ranking-shell, research-plans, trade-header, regulation-research presentation, lib/merchant-prototype.ts and proxy.ts. Keep allowlist, legal pages and storefront separate. |
+| D – infrastructure | .env.example, next.config.ts, package.json and lockfile engine declaration, vercel.json. Leave trial CSP, tokenizer tracing and Git deployment suppression on the merchant branch. |
+| E – documentation and tests | merchant-prototype.md, prototype-tasks.md, prototype-trial.md, answer and research tests, prototype-trial and merchant-prototype tests, prototype_regulation_trial.sql test, merchant-footer and prototype-regulation-modes browser specs. Port only common evidence checks and adapt meter fixtures to accounts. |
+
+The nine fixed cases produced 2 complete without Gemini and 3 with mocked
+Gemini, zero false complete and 12 traceable citation references in each mode.
+The consolidated product run passed 161 tests with the same three fixture
+skips. Product focus passed 34 with one skip. Merchant focus passed 20.
+Both branches passed lint and typecheck. Twelve Chrome checks passed on
+phone, tablet and desktop for the footer, answer modes, quota and WIB reset. The trial SQL suite passed after
+the 31 product migrations on disposable PostgreSQL. With four questions
+consumed, ten concurrent attempts for the fifth gave one admission and
+nine global denials. No live Gemini or Pinecone operations occurred.
+
+Hosted migration listing timed out again. Current hosted versions, ordering,
+SQL definitions, grants, schema compatibility and whether the trial version
+has already been applied remain unverified. Compare against the live ledger
+when available, including the trial SQL revision. Use a forward migration
+for any applied version mismatch. Do not edit hosted history. The repository
+pricing enable flag did not evaluate true. No scheduled write was activated.
+
+## Batch C execution plan pending approval
+
+1. Fetch again. Verify main, #30 and #29 heads, branch rules, effective pricing
+   gate and deployment suppression. Resolve hosted ledger uncertainty before
+   release. Require green CI for the exact #30 head, owner review and explicit
+   approval. Keep automatic branch deletion off. Stop if any dependency moved.
+2. Use a merge commit for #30 so all source tips remain ancestors. Record the
+   pre-merge main SHA and merge SHA. Verify the merged tree, CI and route
+   authorization before considering further release steps.
+3. With separate approval, move #29's review base from #28 to updated main,
+   verify only merchant changes remain, and keep it draft. Never merge it
+   into main. Synchronize main into the merchant line via a reviewed worktree.
+4. For #24–28 check each head with git merge-base --is-ancestor against
+   updated main. Check GitHub state again. After closure approval, mark only
+   still-open included PRs superseded by #30, from #28 back through #24.
+   Leave unique changes open. Revalidate the cleanup shortlist above and
+   obtain branch-specific deletion approval. Preserve active worktrees.
+5. For rollback open a separate reviewed revert PR using git revert -m 1
+   on the recorded merge SHA. Validate against current database state and
+   keep research and pricing writes disabled. Revert merchant changes on
+   that line independently if needed. Never reset shared history or undo
+   hosted migrations automatically. Require separate operational approval
+   for deployment, database work, publishing vectors or enabling writes.
+6. Use main for stable product code, one active feature PR where practical,
+   and separate merchant review. Record fixture dependencies in CI planning.
+   Reconcile hosted records before resuming offline quality work and payment
+   development. Keep live owner checks and checkout behind independent gates.
