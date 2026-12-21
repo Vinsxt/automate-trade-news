@@ -2,7 +2,19 @@
 
 Batch A baseline, 20 December 2026. Product base `origin/main` at
 `7eb83a7`. The candidate on `codex/phase-14-10a` ends its code changes at
-`fc9020b`. See the Batch B record below for subsequent changes. No main merge is approved.
+`fc9020b`. See the Batch B record below for subsequent changes. Approval status in the Batch A and B notes is historical.
+
+## Batch C handoff
+
+Product development starts from fresh main after #30. Keep #29 as a separate
+draft against main for the Vercel merchant branch. The accepted product code
+is 1226767 and the pre-merge main is 7eb83a7. Batch C adds documentation
+only to the product. The first follow-up is an offline replay of the nine
+existing questions and citation checks. Keep the 2/9 keyless and 3/9 mocked
+baselines separate. Do not use live providers to fill gaps. Before deployment
+compare the 31 product migrations and the isolated trial version against
+the hosted ledger and review grants and definitions. No hosted change is
+part of consolidation.
 
 ## Release audit and proposed sequence
 
@@ -149,11 +161,12 @@ when available, including the trial SQL revision. Use a forward migration
 for any applied version mismatch. Do not edit hosted history. The repository
 pricing enable flag did not evaluate true. No scheduled write was activated.
 
-## Batch C execution plan pending approval
+## Batch C procedure
 
 1. Fetch again. Verify main, #30 and #29 heads, branch rules, effective pricing
    gate and deployment suppression. Resolve hosted ledger uncertainty before
-   release. Require green CI for the exact #30 head, owner review and explicit
+   deployment. Batch C read-only inspection timed out again. This is a
+   connectivity gap, with no conclusion about hosted schema drift. Require green CI for the exact #30 head, owner review and explicit
    approval. Keep automatic branch deletion off. Stop if any dependency moved.
 2. Use a merge commit for #30 so all source tips remain ancestors. Record the
    pre-merge main SHA and merge SHA. Verify the merged tree, CI and route
