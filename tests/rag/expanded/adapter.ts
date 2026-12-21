@@ -3,8 +3,11 @@ import { asOf, documents, rows } from "./inventory";
 
 type Row = Record<string, unknown>;
 type Client = { query: (sql: string, values?: unknown[]) => Promise<{ rows: Row[] }> };
-export async function seed(pg: Client) {
-  for (const [table, records] of Object.entries({ regulation_documents: documents, regulation_chunks: rows })) {
+export async function seed(pg: Client, source: Record<string, Row[]> = tables) {
+  for (const [table, records] of Object.entries({
+    regulation_documents: source.regulation_documents,
+    regulation_chunks: source.regulation_chunks,
+  })) {
     const fields =
       table === "regulation_chunks"
         ? "id,document_id,document_version_id,extraction_id,chunker_version,article,hs_codes,original_text,cleaned_text,section_heading"
@@ -66,10 +69,16 @@ const tables: Record<string, Row[]> = {
   })),
 };
 
-export function adapter(pg: Client, semanticOnly: boolean, candidates: Set<string>, noStatus: boolean) {
+export function adapter(
+  pg: Client,
+  semanticOnly: boolean,
+  candidates: Set<string>,
+  noStatus: boolean,
+  source = tables,
+) {
   return {
     from(table: string) {
-      let data = noStatus && table === "regulation_status_observations" ? [] : tables[table];
+      let data = noStatus && table === "regulation_status_observations" ? [] : source[table];
       if (!data) throw Error(table);
       return {
         select() {
@@ -94,7 +103,13 @@ export function adapter(pg: Client, semanticOnly: boolean, candidates: Set<strin
           return this;
         },
         contains(_k: string, v: { productEvidence: { productCodes: string[] } }) {
-          data = semanticOnly ? [] : rows.filter((r) => r.product?.productCodes.includes(v.productEvidence.productCodes[0]));
+          data = semanticOnly
+            ? []
+            : data.filter((r) =>
+                (r.product as { productCodes: string[] } | undefined)?.productCodes.includes(
+                  v.productEvidence.productCodes[0],
+                ),
+              );
           return this;
         },
         limit(n: number) {
