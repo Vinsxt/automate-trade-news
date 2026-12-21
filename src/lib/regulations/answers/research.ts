@@ -4,7 +4,7 @@ import { ZodError } from "zod";
 import { understandQuery, type AskInput } from "../hybrid/query";
 import { prepareQuestion, questionRequirements } from "../hybrid/question";
 import type { regulationSearchRuntime } from "../hybrid/runtime";
-import { answerFromEvidence, buildEvidence, hasConcreteTakeaway, regulatoryPrompt, selectDirectEvidence, validateSelection } from "./answer";
+import { answerFromEvidence, buildEvidence, dutyDisplay, hasConcreteTakeaway, regulatoryPrompt, selectDirectEvidence, validateSelection } from "./answer";
 import { answerModel, interpretRegulationQuestion, selectRegulationEvidence } from "./gemini";
 import { researchOutcome } from "./outcome";
 
@@ -62,12 +62,17 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     ...(previousDefaultLanguage !== answerLanguage && { answerLanguage }),
   };
   let started = performance.now();
+  const limit = setting(process.env.REGULATION_ANSWER_EVIDENCE_LIMIT, 6, 1, 10);
   const evidence = buildEvidence(search,
     setting(process.env.REGULATION_ANSWER_CONTEXT_TOKENS, 6500, 1500, 12000) -
-      Buffer.byteLength(regulatoryPrompt + JSON.stringify(context)), setting(process.env.REGULATION_ANSWER_EVIDENCE_LIMIT, 6, 1, 10), answerLanguage);
+      Buffer.byteLength(regulatoryPrompt + JSON.stringify(context)), limit, answerLanguage);
   const render = (chosen?: ReturnType<typeof validateSelection>, generation?: "gemini" | "cache" | "direct") => {
-    const answer = answerFromEvidence(search, evidence, chosen, generation, answerLanguage, contextualDocuments);
+    const display = !chosen ? dutyDisplay(search, evidence, answerLanguage, limit) : undefined;
+    const answer = answerFromEvidence(search, display?.items ?? evidence, chosen, generation, answerLanguage, contextualDocuments);
     const en = answerLanguage === "en";
+    if (display?.incomplete) answer.missingInformation.push(en
+      ? "Some related tariff lines did not fit. Specify the national code and packaging."
+      : "Sebagian baris tarif terkait belum ditampilkan. Sebutkan kode nasional dan kemasan.");
     if (clarify === "reference") answer.answer = en ? "Which document or requirement are you asking about?" : "Dokumen atau persyaratan mana yang Anda maksud?";
     if (clarify === "product") answer.answer = en ? "Which form of the product are you exporting? Give the product description or HS code if you know it."
       : "Produk dalam bentuk apa yang akan Anda ekspor? Sebutkan deskripsi produk atau kode HS jika diketahui.";

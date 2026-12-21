@@ -184,6 +184,29 @@ export function buildEvidence(search: Search, budget: number, limit: number, ans
 
 type Evidence = ReturnType<typeof buildEvidence>;
 
+// Expand only the displayed fallback. The generation prompt, cache and provider
+// accounting continue to use the byte-bounded evidence from buildEvidence.
+export function dutyDisplay(search: Search, evidence: Evidence, language: "id" | "en", limit: number) {
+  if (search.mode !== "current" || !evidence.length || questionRequirements(search.query).join() !== "duties" ||
+      evidence.some((item) => !item.current || item.productEvidence?.requirement !== "duties")) return;
+  const normalized = search.normalizedQuery?.toLowerCase() ?? search.query.toLowerCase();
+  const schedule = search.evidence.filter((row) => row.productEvidence?.requirement === "duties");
+  const codes = new Set(schedule.flatMap(({ productEvidence: line }) => {
+    const name = line!.description.toLowerCase().split(" (")[0];
+    return name.split(/\s+/).length >= 2 && normalized.includes(name) ? [line!.code] : [];
+  }));
+  if (!codes.size) return;
+  // Include every matching national line, even qualified companions whose
+  // packaging description is more specific than the question.
+  const family = schedule.filter((row) => codes.has(row.productEvidence!.code));
+  if (family.some((row) => !row.binding || !row.usableForCurrentLaw || !row.sourceUrls.length ||
+    row.identifier !== family[0].identifier || row.annex !== family[0].annex)) return;
+  const distinct = [...new Map(family.map((row) => [row.text, row])).values()];
+  const items = distinct.map((row, i) => evidenceItem(row, "S" + (i + 1), language));
+  if (items.length > limit || Buffer.byteLength(JSON.stringify(items)) > 16384) return { items: evidence, incomplete: true };
+  return { items, incomplete: false };
+}
+
 // Historical search can return context even when status at the requested date is unknown.
 export function applicableAt(item: Evidence[number], search: Pick<Search, "mode" | "asOf">) {
   if (search.mode === "current") return item.current;
@@ -309,8 +332,8 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   const requirements = questionRequirements(search.query);
   if (search.mode === "current" && (requirements.includes("duties") || /\b(?:tarif|rates?)\b/.test(understood.normalized)) &&
     evidence.some((item) => item.productEvidence?.requirement === "duties")) {
-    missingInformation.push(lang === "en" ? "A verified current rate for the exact tariff line and shipment date."
-      : "Tarif terkini yang terverifikasi untuk pos tarif dan tanggal pengiriman.");
+    missingInformation.push(lang === "en" ? "Provide the exact national tariff line and shipment date to check the applicable schedule."
+      : "Berikan pos tarif nasional yang tepat dan tanggal pengiriman untuk memeriksa tarif yang berlaku.");
   }
   const selected = chosen?.flatMap((group) => group.evidenceIds).map((id) => evidence.find((item) => item.id === id));
   const bindingSelected = selected?.some((item) => item?.binding && applicableAt(item, search));
@@ -398,6 +421,24 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
       groups.push({ kind: declaration ? "procedure" : checklist ? "documents" : "regulations",
         evidenceIds: [item.id], takeaway: context + item.takeaway });
     }
+  }
+  const dutyGroup = groups.filter((group) => group.evidenceIds.every((id) =>
+    evidence.some((item) => item.id === id && item.productEvidence?.requirement === "duties")));
+  if (!chosen && dutyGroup.length > 1 && dutyGroup.length === groups.length) {
+    const lines = evidence.filter((row) => dutyGroup.some((g) => g.evidenceIds.includes(row.id)));
+    const labels = lines.map((row) => row.productEvidence!.original).join(", ");
+    const qualified = lines.filter((row) => row.productEvidence?.qualified);
+    const qualifier = qualified.length > 0;
+    const branded = qualified.some((row) => /kemasan bermerk dengan berat netto ≤25 kg/i.test(row.text) &&
+      /daftar mereknya ditentukan oleh Menteri Perdagangan/i.test(row.text));
+    const condition = qualifier ? lang === "en"
+      ? " Check the narrower conditions on each ex entry before choosing a line."
+      : " Periksa syarat khusus pada setiap baris ex sebelum memilih pos tarif." : "";
+    const packaging = branded ? lang === "en"
+      ? " For branded packs of 25 kg net or less, also verify the Trade Minister’s brand list."
+      : " Untuk kemasan bermerek dengan berat neto paling banyak 25 kg, periksa juga daftar merek dari Menteri Perdagangan." : "";
+    groups.splice(0, groups.length, { kind: "commodity", evidenceIds: lines.map((row) => row.id),
+      takeaway: (lang === "en" ? "The export duty schedule lists " : "Tabel bea keluar mencantumkan ") + labels + "." + condition + packaging });
   }
   return {
     query: search.query, answer, evidenceStatus, mode: search.mode, asOf: search.asOf, warnings,

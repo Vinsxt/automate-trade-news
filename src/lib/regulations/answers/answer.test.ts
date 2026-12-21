@@ -220,3 +220,26 @@ test("partial product paperwork labels the declaration as general and leaves the
   const uncertain = answerFromEvidence(search, items.map((r) => ({ ...r, current: false })));
   assert.ok(!uncertain.sections.some((s) => s.content?.startsWith("General customs")));
 });
+
+test("display grouping keeps narrower tariff qualifiers out of the provider prompt and flags overflow", async () => {
+  const { dutyDisplay } = await import("./answer");
+  const line = (code: string, qualified = false) => ({
+    ...base.evidence[0], text: "TARIF BEA KELUAR " + (qualified ? "ex " : "") + code,
+    productEvidence: { requirement: "duties", qualified, code, original: (qualified ? "ex " : "") + code,
+      description: qualified ? "Special packaging" : "Example fraction" },
+  } as Result["evidence"][number]);
+  const search = { ...base, query: "Export duties for example fraction",
+    evidence: [line("15119036"), line("15119036", true), line("15119037"), line("15119037")] };
+  const prompt = buildEvidence(search, 6000, 1);
+  const original = JSON.stringify(prompt);
+  assert.equal(dutyDisplay(search, prompt, "en", 2)?.incomplete, true);
+  const display = dutyDisplay(search, prompt, "en", 6)!;
+  assert.equal(display.items.length, 3);
+  const answer = answerFromEvidence(search, display.items);
+  assert.equal(answer.evidenceStatus, "partial");
+  assert.deepEqual(answer.sections[0].evidenceIds, ["S1", "S2", "S3"]);
+  assert.match(answer.sections[0].content!, /ex 15119036/);
+  assert.equal(JSON.stringify(prompt), original);
+  search.evidence[1].usableForCurrentLaw = false;
+  assert.equal(dutyDisplay(search, prompt, "en", 6), undefined);
+});
