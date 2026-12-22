@@ -2,7 +2,7 @@ import type { PublicProviderBudget } from "../../ai/public-limits";
 import { digest } from "../documents/chunk";
 import { ZodError } from "zod";
 import { understandQuery, type AskInput } from "../hybrid/query";
-import { prepareQuestion, questionRequirements } from "../hybrid/question";
+import { prepareQuestion, questionRequirements, shipmentFacts } from "../hybrid/question";
 import type { regulationSearchRuntime } from "../hybrid/runtime";
 import { answerFromEvidence, buildEvidence, dutyDisplay, hasConcreteTakeaway, regulatoryPrompt, selectDirectEvidence, validateSelection } from "./answer";
 import { answerModel, interpretRegulationQuestion, selectRegulationEvidence } from "./gemini";
@@ -91,7 +91,8 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
       answer.answer = en ? "The cited customs rules show where to file the PEB. They do not identify where to obtain each supporting document."
         : "Aturan kepabeanan yang dirujuk menunjukkan tempat penyampaian PEB. Sumber tersebut belum menjelaskan tempat memperoleh setiap dokumen pelengkap.";
     }
-    return { ...answer, query: original,
+    return { ...answer, query: original, answerLanguage, clarification: Boolean(clarify),
+      facts: shipmentFacts(search.query, effective.productHs),
       ...(clarify !== "reference" && { researchContext: { query: search.query, productHs: effective.productHs, asOf: effective.asOf } }),
       interpretation,
       ...(interpreted && { interpretationUsage: { inputTokens: interpreted.inputTokens, outputTokens: interpreted.outputTokens } }),

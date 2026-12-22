@@ -46,9 +46,17 @@ const presentDay = /\b(?:today|currently|now|sekarang|saat ini|hari ini)\b/i;
 // Retain explicit shipment facts only. Never re-use an answer as a source or
 // treat a planned shipment date as a request to search future law.
 const shipmentDate = /\b(?:tanggal pengiriman|shipment date|dikirim pada|shipping on)\s*:?\s*(\d{4}-\d{2}-\d{2})\b/i;
-const shortRequest = /^(?:(?:what|which) (?:documents|permits)(?: do i need)?|(?:apakah )?(?:perlu )?(?:izin|dokumen)(?: tambahan| apa saja)?(?: yang saya butuhkan)?|do i need additional permits)[?.!]*$/i;
-const correction = /\b(?:actually|correction|maksud saya|koreksi|diganti menjadi|ganti ke|instead)\b/i;
+const shortRequest = /^(?:(?:what|which) (?:documents|permits)(?: do i need)?|(?:apakah )?(?:perlu )?(?:izin|dokumen)(?: tambahan| apa saja)?(?: yang (?:saya butuhkan|dibutuhkan|diperlukan))?|do i need additional permits)[?.!]*$/i;
+const correction = /\b(?:actually|correction|maksud saya|koreksi|(?:di)?ganti (?:menjadi|ke)|instead)\b/i;
+const roastedCoffee = /\b(?:sudah disangrai|roasted coffee|roasted)\b/i;
 const rawCoffee = /\b(?:kopi(?:nya)? (?:belum|tidak) disangrai|unroasted coffee|green coffee|kopi hijau)\b/i;
+
+export function shipmentFacts(query: string, productHs?: string) {
+  const { commodity, destination, hsCode } = understandQuery(query);
+  return { commodity, destination, hsCode: hsCode ?? productHs,
+    processing: rawCoffee.test(query) ? "unroasted" : roastedCoffee.test(query) ? "roasted" : undefined,
+    shipmentDate: shipmentDate.exec(query)?.[1] };
+}
 
 export function prepareQuestion(input: AskInput) {
   const { previous, ...request } = input;
@@ -105,7 +113,8 @@ export function prepareQuestion(input: AskInput) {
       const task = questionRequirements(current).length ? "" : priorRequirements.includes("documents") ? "dokumen " :
         priorRequirements.includes("licensing") ? "perizinan " : priorRequirements.includes("duties") ? "bea keluar " : "";
       const commodity = (!switching || processing) && !parsed.commodity ? prior?.commodity ?? "" : "";
-      const state = !switching && previous && rawCoffee.test(previous.query) ? " belum disangrai" : "";
+      const state = !switching && previous ? rawCoffee.test(previous.query) ? " belum disangrai" :
+        roastedCoffee.test(previous.query) ? " sudah disangrai" : "" : "";
       const code = hsCode && !parsed.hsRaw ? ` HS ${hsCode}` : "";
       const date = !shipment && previousShipment ? ` tanggal pengiriman ${previousShipment}` : "";
       query = `${task}ekspor ${commodity}${state}${code}${parsed.destination ? "" : where}${date} — ${query}`;
@@ -125,7 +134,7 @@ export function prepareQuestion(input: AskInput) {
   }
   const missingContext = !definition && contextReference.test(current) && !parsed.law && !parsed.procedure && !parsed.commodity &&
     !parsed.hsRaw && !hsCode && (!usePrevious || !anchor && !prior?.law) && !parsed.generalExport && !parsed.foreignImportOnly;
-  const ambiguousProduct = switching && !productHs && !hsCode && !parsed.hsRaw && !rawCoffee.test(current);
+  const ambiguousProduct = switching && !productHs && !hsCode && !parsed.hsRaw && !rawCoffee.test(current) && !roastedCoffee.test(current);
   // Preserve the current request in full if the carried context would exceed the API limit.
   const effective = searchInput.parse({ ...request, query: query.length > 480 ? current : query, productHs, hsCode, asOf });
   const requirements = questionRequirements(effective.query);

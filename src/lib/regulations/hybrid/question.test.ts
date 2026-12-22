@@ -141,3 +141,15 @@ test("a clarification response restores the shipment without copying the prior c
   assert.doesNotMatch(correction.effective.query, /2026-12-01/);
   assert.equal(correction.effective.productHs, "180500");
 });
+
+test("short passive requests retain a shipment and switching products drops obsolete product details", () => {
+  const documents = prepareQuestion(askInput.parse({ query: "Dokumen apa saja yang dibutuhkan?",
+    previous: { query: "Ekspor kopi ke Jepang" } }));
+  assert.match(documents.effective.query, /kopi.*jepang/i);
+  const change = prepareQuestion(askInput.parse({ query: "Kalau saya ganti menjadi kakao?",
+    productHs: "090111", previous: { productHs: "090111", query: "izin ekspor kopi belum disangrai ke Jepang" } }));
+  assert.equal(change.clarify, "product");
+  assert.equal(change.effective.productHs, undefined);
+  assert.match(change.effective.query, /jepang/i);
+  assert.doesNotMatch(change.effective.query, /kopi|090111|disangrai/i);
+});
