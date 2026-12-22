@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import cases from "../rag/owner/cases.json";
 import AxeBuilder from "@axe-core/playwright";
 
 const origin = "http://127.0.0.1:3142";
@@ -38,6 +39,32 @@ test("local evidence, citations and bounded shipment corrections", async ({ page
   await expect(submit).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("main [role=alert]")).toContainText("letter or number");
+  await ask(cases[0][1]);
+  await expect(heading).toHaveText("Bukti sebagian");
+  await expect(page.getByText(/Produk apa yang ingin Anda ekspor/)).toBeVisible();
+  await ask("Kopi ke Jepang");
+  await expect(page.locator("form")).toContainText(/jepang/i);
+  await expect(page.getByText(/Sebutkan bentuk produk/)).toBeVisible();
+  await reset.click();
+  await ask(cases[1][1]);
+  await expect(heading).toHaveText("Perlu verifikasi");
+  await expect(page.getByRole("heading", { name: /^PEB ·/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^NPE ·/ })).toBeVisible();
+  await expect(page.getByText(/Konfirmasikan dampak pencabutan/)).toBeVisible();
+  const note = page.locator("article").filter({ hasText: "Tata Laksana Kepabeanan" });
+  await expect(note.getByRole("link", { name: "Sumber resmi" })).toHaveAttribute(
+    "href",
+    /^https:\/\/jdih.kemenkeu.go.id.*PER_9_BC_2023.pdf$/,
+  );
+  await note.locator("summary").press("Enter");
+  await expect(note.locator("blockquote")).toContainText("Nota Pelayanan Ekspor");
+  await checkWidth();
+  await reset.click();
+  await ask("Compare NPE vs PEB");
+  await expect(heading).toHaveText("Verification needed");
+  await expect(page.locator("h3").first()).toContainText("NPE");
+  await expect(page.getByText(/partial repeals/)).toBeVisible();
+  await reset.click();
   await ask("Where do I file the PEB?");
   await expect(heading).toHaveText("Supported by retrieved evidence");
   await expect(page.locator("form")).toContainText("Where do I file the PEB?");
