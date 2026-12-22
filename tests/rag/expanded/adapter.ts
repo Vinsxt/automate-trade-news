@@ -30,7 +30,7 @@ export async function seed(pg: Client, source: Record<string, Row[]> = tables) {
 
 // Status snapshot is reduced from the review ledger. Keep missing dates null.
 // The unresolved quarantine link withholds a current status assertion.
-const tables: Record<string, Row[]> = {
+export const tables: Record<string, Row[]> = {
   regulation_documents: documents,
   regulation_chunks: rows,
   regulation_embedding_queue: rows,
