@@ -7,7 +7,8 @@ import { loadRegulationValidity, validityOptions } from "../validity/retrieval";
 import { instrumentKey } from "../validity/relationships";
 import { hydrate, read } from "../vectors/store";
 import { productionNamespace } from "../vectors/pinecone";
-import { supportsQuery, understandQuery, type SearchInput } from "./query";
+import { describesEntity, explainsPaperwork, supportsQuery, understandQuery, type SearchInput } from "./query";
+import { hasProvisionHeading, matchesParagraph } from "./reference";
 import { questionRequirements, type RetrievalHints } from "./question";
 
 type Db = ReturnType<typeof createRegulationClient>;
@@ -52,8 +53,9 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     /\b(?:ekspor|export(?:ing)?)\b/.test(query.normalized));
   const licensingOverview = overview === "licensing" || (requirements.length > 1 && requirements.includes("licensing") &&
     /\b(?:ekspor|export(?:ing)?)\b/.test(query.normalized));
+  const explain = query.explainEntities && !lookupHs && !query.commodity && !query.destination && !query.supportingDocuments;
   const generalProcedure = !query.commodity && !lookupHs && !query.destination &&
-    (query.procedure === "PEB" || overview !== null || query.invoiceComparison);
+    (query.procedures.includes("PEB") || overview !== null || query.invoiceComparison);
   const customsDocuments = requirements.includes("documents") || documentsOverview || query.intent === "required_documents" ||
     overview === "procedure" || query.invoiceComparison || /\bdokumen pelengkap pabean\b/.test(query.normalized);
   const options = validityOptions.parse({ mode: input.mode ?? (query.historical || input.asOf ? "historical" : "current"),
@@ -66,7 +68,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
   const summary = {
     query: input.query, normalizedQuery: query.normalized, intent: query.intent,
     understood: { language: query.language, commodity: query.commodity, hsCode: lookupHs ?? null, hsInput: query.hsRaw,
-      law: query.law, article: query.article, procedure: query.procedure, origin: query.origin, destination: query.destination },
+      law: query.law, article: query.article, procedure: query.procedure, procedures: query.procedures, entities: query.requested, origin: query.origin, destination: query.destination },
     appliedFilters: input.filters, mode: options.mode, asOf: options.asOf,
   };
   if (settings.timings) settings.timings.query_processing = (settings.timings.query_processing ?? 0) + performance.now() - processing;
@@ -97,7 +99,8 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     overview !== "licensing" && (product || generalProcedure || documentsOverview) ? generalIds(false) : [],
     licensingOverview ? generalIds(true) : [],
   ]).then((rows) => rows.flat());
-  const semantic = options.mode === "current" && settings.semantic;
+  // Definitions with an explicit controlled term can use lexical aliases alone.
+  const semantic = options.mode === "current" && !query.termDefinition && settings.semantic;
   const semanticWork = semantic ? semantic(settings.hints?.semantic ?? query.normalized, input.topK).then((hits) => ({ hits, available: true }))
     .catch(() => ({ hits: [], available: false })) : Promise.resolve({ hits: [], available: false });
   const [keyword, semanticResult, corpus, productRows, generalRows, hinted] = await Promise.all([
@@ -105,7 +108,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     Promise.all((settings.hints?.keywords ?? []).slice(0, 2).map((phrase) =>
       lexical({ terms: [phrase], candidate_limit: Math.min(input.topK, 12) }).catch(() => []))),
   ]).finally(() => semanticWork);
-  if (options.mode === "current" && !semanticResult.available) warnings.push("semantic_search_unavailable");
+  if (options.mode === "current" && !query.termDefinition && !semanticResult.available) warnings.push("semantic_search_unavailable");
   const semanticHits = semanticResult.hits;
   const vectorScores = new Map(semanticHits.map(({ id, score }) => [id, score]));
   const keywordHits = [...hinted.flat(), ...keyword];
@@ -125,7 +128,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     for (const id of corpus.relatedIds(chunk.document_id)) linked.add(id);
     if (chunk.article) articles.add(chunk.article.toUpperCase());
   }
-  const expanded = linked.size ? await lexical({ related_docs: [...linked].slice(0, 40), linked_articles: [...articles].slice(0, 40),
+  const expanded = linked.size && (!query.law || query.intent === "regulatory_changes") ? await lexical({ related_docs: [...linked].slice(0, 40), linked_articles: [...articles].slice(0, 40),
     law_type: null, law_number: null, law_year: null,
     article_no: query.intent === "regulatory_changes" ? query.article ?? "I" : null, candidate_limit: Math.min(input.topK, 20) }) : [];
   for (const [i, row] of expanded.entries()) if (!fused.has(row.chunk_id)) fused.set(row.chunk_id, 0.65 / (input.rrfK + i + 1));
@@ -174,24 +177,40 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     if (!urls.length) return [];
     const identifier = [doc.regulation_type, doc.regulation_number, doc.regulation_year && `Tahun ${doc.regulation_year}`].filter(Boolean).join(" ");
     const exactLaw = !!query.law && instrumentKey(identifier) === query.law;
-    const related = linked.has(doc.id);
     const evidencedAmendment = query.intent === "regulatory_changes" && validity.related.some((edge) =>
       edge.from === doc.id && edge.kind === "amends" && instrumentKey(edge.identifier) === query.law &&
-      edge.provisions.length > 0 && (chunk.article === "I" || edge.provisions.some((change) => change.article === chunk.article)));
-    if (query.law && !exactLaw && !related && !evidencedAmendment) return [];
-    if (query.article && !related && chunk.article?.toUpperCase() !== query.article) return [];
-    const exactArticle = !!query.article && chunk.article?.toUpperCase() === query.article;
+      edge.provisions.length > 0 && (!query.article || edge.provisions.some(change => change.article === query.article)) &&
+      (chunk.article === "I" || edge.provisions.some((change) => change.article === chunk.article &&
+        (!query.article || query.article === chunk.article))));
+    // A relationship alone cannot satisfy an explicit citation. Amendment searches
+    // may still retrieve the operative change with its verified provision edge.
+    if (query.law && !exactLaw && !evidencedAmendment) return [];
+    if (query.article && chunk.article?.toUpperCase() !== query.article && !evidencedAmendment) return [];
     const row = readProductEvidence(chunk.locator);
+    if (query.paragraph && !matchesParagraph(chunk.paragraph, query.paragraph) &&
+      (chunk.paragraph || !row || !query.article || !hasProvisionHeading(chunk.original_text, query.article, query.paragraph))) return [];
+    const exactArticle = !!query.article && chunk.article?.toUpperCase() === query.article;
     const exactHs = !!requestedHs && chunk.hs_codes.includes(requestedHs) && !!chunk.hs_verified_on;
     const productEvidence = lookupHs && row?.productCodes.includes(lookupHs) &&
       (!requirements.length || requirements.includes(row.requirement) ||
         (requirements.includes("documents") && (row.requirement === "certification" ||
           (row.requirement === "inspection" && !!quarantineDocumentCodes(chunk.original_text))))) ? row : undefined;
     const generalEvidence = general.has(chunk.id);
-    if (query.invoiceComparison && (!generalEvidence || chunk.article !== "12")) return [];
+    const comparisonGuide = query.invoiceComparison && doc.category !== "legislation" &&
+      explainsPaperwork(chunk.original_text) && !validity.warnings.includes("guidance_cites_changed_law");
+    const entityMatch = explain && query.requested.some(name => describesEntity(name, {
+      text: chunk.original_text, identifier, article: chunk.article, binding: doc.category === "legislation",
+    }));
+    // Keep the exception clause and any checklist naming both papers as context.
+    // Only a definition can supply a function in the comparison.
+    const background = generalEvidence && (query.procedures.includes("PEB") && chunk.article === "5" ||
+      query.invoiceComparison && chunk.article === "12" && /invoice[\s\S]*packing list/i.test(chunk.original_text));
+    if (explain && !entityMatch && !background) return [];
+    if (!explain && query.invoiceComparison && !comparisonGuide && (!generalEvidence || chunk.article !== "12")) return [];
     if (incompleteHs && !generalEvidence) return [];
     if (lookupHs && !productEvidence && !generalEvidence && (!exactHs || row)) return [];
-    if (!query.law && !query.article && !lookupHs && !(generalEvidence && (overview || documentsOverview || licensingOverview)) &&
+    if (!explain && !query.law && !query.article && !lookupHs && !comparisonGuide && !(generalEvidence && (overview || documentsOverview || licensingOverview ||
+        (query.supportingDocuments && chunk.article === "12" && /dokumen pelengkap pabean/i.test(chunk.original_text)))) &&
       !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) return [];
     const title = doc.title.normalize("NFKC").toLowerCase();
     const titleMatch = query.terms.length > 0 && query.terms.length <= 5 && query.terms.every((term) => title.includes(term));
@@ -229,13 +248,21 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
       key: chunk.normalized_sha256 ?? chunk.content_sha256 }];
   });
   const seen = new Set<string>();
-  const ranked = candidates.sort((a, b) => Number(!!b.productEvidence) - Number(!!a.productEvidence) ||
+  const ranked = candidates.sort((a, b) =>
+    (query.intent === "regulation_lookup" ? Number(b.ranking.exactLaw) - Number(a.ranking.exactLaw) ||
+      Number(b.usableForCurrentLaw) - Number(a.usableForCurrentLaw) : 0) ||
+    Number(!!b.productEvidence) - Number(!!a.productEvidence) ||
     b.ranking.score - a.ranking.score || a.id.localeCompare(b.id)).filter((item) => {
     const key = `${item.documentId}:${item.article ?? item.section ?? ""}:${item.key}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+  // Reserve one slot per requested concept before filling with other hits.
+  if (explain) {
+    const first = query.requested.flatMap(name => ranked.find(item => describesEntity(name, item)) ?? []);
+    ranked.splice(0, ranked.length, ...new Set([...first, ...ranked]));
+  }
   const firstGeneral = product && ranked.find((item) => item.applicability === "general_export");
   const slice = ranked.slice(0, input.limit);
   if (firstGeneral && input.limit > 1 && !slice.includes(firstGeneral)) slice[input.limit - 1] = firstGeneral;
@@ -249,7 +276,8 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     .order("sequence_no").limit(200)) ?? [] : [];
   const evidence = selected.map((item) => {
     const anchor = anchors.get(item.id)!;
-    const context = neighbors.filter((nearby) => nearby.extraction_id === anchor.extraction_id &&
+    const context = neighbors.filter((nearby) => (!query.paragraph || matchesParagraph(nearby.paragraph, query.paragraph)) &&
+      nearby.extraction_id === anchor.extraction_id &&
       nearby.chunker_version === anchor.chunker_version && Math.abs(nearby.sequence_no - anchor.sequence_no) === 1 &&
       (anchor.article ? nearby.article === anchor.article : !!anchor.section_heading && nearby.section_heading === anchor.section_heading) &&
       nearby.annex === anchor.annex && !corpus.applicability(nearby.document_id, nearby)?.excluded)

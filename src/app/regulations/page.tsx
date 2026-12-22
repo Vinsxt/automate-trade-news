@@ -12,7 +12,8 @@ export const metadata: Metadata = {
 
 async function ProductResearch({ searchParams }: Pick<PageProps<"/regulations">, "searchParams">) {
   const { hs } = await searchParams;
-  return <RegulationResearch product={typeof hs === "string" && hasProduct(hs) ? catalogProduct(hs) : undefined}
+  return <RegulationResearch offline={process.env.NODE_ENV === "development" && process.env.TRADE_OWNER_OFFLINE === "1"}
+    product={typeof hs === "string" && hasProduct(hs) ? catalogProduct(hs) : undefined}
     products={Object.keys(PRODUCTS).sort().map(catalogProduct)} />;
 }
 

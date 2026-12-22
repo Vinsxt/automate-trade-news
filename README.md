@@ -30,6 +30,10 @@ Webpack.
 
 ## Local regulation research
 
+For [offline owner testing](docs/regulations/owner-manual-testing.md), run
+`npm run dev:rag-offline` in a prepared credential-free worktree and visit
+[local evaluation](http://127.0.0.1:3142/regulations).
+
 Use the [local research configuration](docs/regulations/hybrid.md#local-research)
 for Supabase and Pinecone, then open [localhost:3000/regulations](http://localhost:3000/regulations).
 The development server binds to loopback. Sign in on the [account page](http://localhost:3000/account)

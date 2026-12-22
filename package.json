@@ -10,11 +10,12 @@
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:rag-offline": "node tests/rag/owner/dev.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "tsx --conditions=react-server --test src/**/*.test.ts",
+    "test": "tsx --conditions=react-server --test 'src/**/*.test.ts'",
     "generate:explanations": "node --env-file-if-exists=.env.local --import tsx scripts/generate-explanations.ts",
     "ai:usage": "node --env-file-if-exists=.env.local --import tsx scripts/public-ai-usage.ts",
     "test:ui": "playwright test",

@@ -18,6 +18,12 @@ const types: Record<string, string> = {
   "peraturan badan karantina indonesia": "perbarantin", "peraturan badan karantina indonesia republik indonesia": "perbarantin",
 };
 
+export function instrumentReference(text: string) {
+  const match = instrument.exec(text);
+  if (!match || /[\w/]/.test(text.charAt(match.index + match[0].length))) return;
+  return match[0];
+}
+
 export function instrumentKey(identifier: string) {
   const match = instrument.exec(identifier);
   if (!match) return null;

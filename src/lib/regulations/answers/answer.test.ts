@@ -177,3 +177,113 @@ test("direct licensing is conditional and HS claims require an exact unqualified
   const otherHs = { ...exact, query: "Does HS 9403.60.10 require a V-Legal document?" };
   assert.equal(selectDirectEvidence(otherHs, buildEvidence(otherHs, 5000, 6)), undefined);
 });
+
+test("historical selection requires evidence of applicability on the requested date", () => {
+  const search = { ...base, mode: "historical" as const, evidence: paperwork };
+  const items = buildEvidence(search, 6000, 5).map((item) => ({
+    ...item, current: false, legalStatus: "ACTIVE" as const, effectiveDate: "2025-01-01",
+  }));
+  const chosen = selectDirectEvidence(search, items);
+  assert.ok(chosen);
+  assert.equal(answerFromEvidence(search, items, chosen).evidenceStatus, "supported");
+  for (const patch of [{ effectiveDate: null }, { effectiveDate: "2027-01-01" },
+    { verifiedOn: "2027-01-01" }, { warnings: ["transitional_rules_require_review"] }]) {
+    const uncertain = items.map((item) => ({ ...item, ...patch }));
+    assert.equal(selectDirectEvidence(search, uncertain), undefined);
+    assert.equal(answerFromEvidence(search, uncertain, chosen).evidenceStatus, "requires_verification");
+  }
+});
+
+test("duty selection keeps a qualified companion line ahead of adjacent lines and generic paperwork", () => {
+  const duty = (code: string, qualified = false) => ({
+    ...base.evidence[0], text: "TARIF BEA KELUAR " + (qualified ? "ex " : "") + code,
+    productEvidence: { requirement: "duties", qualified, code },
+  } as Result["evidence"][number]);
+  const search = { ...base, query: "What export duties apply to HS 151190?",
+    evidence: [duty("15119036"), duty("15119037"), duty("15119036", true), ...paperwork] };
+  const selected = buildEvidence(search, 6000, 2);
+  const result = answerFromEvidence(search, selected);
+  assert.equal(result.evidenceStatus, "partial");
+  assert.ok(result.missingInformation.some((gap) => gap.includes("shipment date")));
+  assert.deepEqual(selected.map((row) => row.productEvidence?.qualified), [false, true]);
+  assert.ok(selected.every((row) => row.productEvidence?.code === "15119036"));
+});
+
+test("partial product paperwork labels the declaration as general and leaves the product gap open", () => {
+  const search = { ...base, query: "What documents do I need for coffee?", evidence: paperwork };
+  const items = buildEvidence(search, 6000, 5);
+  const answer = answerFromEvidence(search, items);
+  assert.equal(answer.evidenceStatus, "partial");
+  assert.ok(answer.missingInformation.length);
+  const step = answer.sections.find((s) => s.content?.startsWith("General customs"));
+  assert.deepEqual(step?.evidenceIds, [items.find((r) => r.article === "2")?.id]);
+  const uncertain = answerFromEvidence(search, items.map((r) => ({ ...r, current: false })));
+  assert.ok(!uncertain.sections.some((s) => s.content?.startsWith("General customs")));
+});
+
+test("display grouping keeps narrower tariff qualifiers out of the provider prompt and flags overflow", async () => {
+  const { dutyDisplay } = await import("./answer");
+  const line = (code: string, qualified = false) => ({
+    ...base.evidence[0], text: "TARIF BEA KELUAR " + (qualified ? "ex " : "") + code,
+    productEvidence: { requirement: "duties", qualified, code, original: (qualified ? "ex " : "") + code,
+      description: qualified ? "Special packaging" : "Example fraction" },
+  } as Result["evidence"][number]);
+  const search = { ...base, query: "Export duties for example fraction",
+    evidence: [line("15119036"), line("15119036", true), line("15119037"), line("15119037")] };
+  const prompt = buildEvidence(search, 6000, 1);
+  const original = JSON.stringify(prompt);
+  assert.equal(dutyDisplay(search, prompt, "en", 2)?.incomplete, true);
+  const display = dutyDisplay(search, prompt, "en", 6)!;
+  assert.equal(display.items.length, 3);
+  const answer = answerFromEvidence(search, display.items);
+  assert.equal(answer.evidenceStatus, "partial");
+  assert.deepEqual(answer.sections[0].evidenceIds, ["S1", "S2", "S3"]);
+  assert.match(answer.sections[0].content!, /ex 15119036/);
+  assert.equal(JSON.stringify(prompt), original);
+  search.evidence[1].usableForCurrentLaw = false;
+  assert.equal(dutyDisplay(search, prompt, "en", 6), undefined);
+});
+
+test("customs guidance can explain two document functions but a list alone cannot", () => {
+  const row = { ...base.evidence[0], binding: false, category: "guidance" as const,
+    sourceUrls: ["https://kanwilaceh.beacukai.go.id/mandatory/invoice-packing-list.html"],
+    text: "Invoice adalah dokumen komersial ... rincian transaksi ... harga barang dan syarat pembayaran. " +
+      "Packing List adalah dokumen ... barang yang dikemas ... jumlah, berat, dan volume." };
+  const query = "Apa perbedaan invoice dan packing list?";
+  for (const include of [true, false]) {
+    const search = { ...base, query, evidence: include ? [row, ...paperwork] : paperwork };
+    const answer = answerFromEvidence(search, buildEvidence(search, 6000, 5, "id"), undefined, "evidence", "id");
+    assert.equal(answer.evidenceStatus, "partial");
+    assert.equal(answer.sections.some((s) => s.content?.includes("harga") && s.evidenceIds.includes("S1")), include);
+  }
+});
+
+test("a direct response omits unrelated hits but retains exceptions and unresolved warnings", () => {
+  const search = { ...base, query: "Where do I file the PEB?", evidence: [paperwork[1], base.evidence[0],
+    { ...base.evidence[0], text: "Unrelated background." },
+    { ...base.evidence[0], text: "Review date.", warnings: ["status_needs_reverification"] }] };
+  const items = buildEvidence(search, 6000, 6);
+  const selected = selectDirectEvidence(search, items);
+  assert.ok(selected);
+  const answer = answerFromEvidence(search, items, selected, "direct");
+  assert.deepEqual(answer.citations.map((c) => c.id), ["S1", "S2", "S4"]);
+});
+
+test("comparison keeps the available declaration without inferring the other procedure", async () => {
+  const { orient } = await import("./orientation");
+  const { understandQuery } = await import("../hybrid/query");
+  for (const query of ["PEB vs NPE", "NPE vs PEB"]) {
+    const search = { ...base, query, evidence: [paperwork[1]] };
+    const answer = answerFromEvidence(search, buildEvidence(search, 5000, 1));
+    orient(answer, understandQuery(query), false, false);
+    assert.equal(answer.evidenceStatus, "partial");
+    assert.match(answer.sections[0].title, /PEB/);
+    assert.match(answer.missingInformation.join(" "), /NPE/);
+    assert.deepEqual(answer.sections[0].evidenceIds, ["S1"]);
+    const conflict = { ...search, evidence: [{ ...paperwork[1], warnings: ["conflicting_official_metadata"] }] };
+    const blocked = answerFromEvidence(conflict, buildEvidence(conflict, 5000, 1));
+    orient(blocked, understandQuery(query), false, false);
+    assert.equal(blocked.evidenceStatus, "conflicting");
+    assert.ok(!blocked.sections.some(section => section.content));
+  }
+});

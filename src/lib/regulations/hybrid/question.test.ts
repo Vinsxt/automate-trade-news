@@ -63,3 +63,119 @@ test("compound intent recognition keeps authorization and retrieval controls out
   }
   assert.equal(researchInput.safeParse({ ...documents, previous: documents }).success, false);
 });
+
+test("beginner aliases keep separate procedures, qualifications and direction", () => {
+  for (const [name, alias] of [
+    ["P.E.B.", "Pemberitahuan Ekspor Barang"], ["PEB", "export declaration"],
+    ["N P E", "Nota Pelayanan Ekspor"], ["S.K.A.", "Certificate of Origin"],
+    ["SKA", "Surat Keterangan Asal"], ["bea cukai", "customs"], ["LARTAS", "larangan dan pembatasan"],
+  ]) assert.equal(understandQuery(name).normalized, understandQuery(alias).normalized);
+  assert.equal(understandQuery("Apa itu NPE?").procedure, "NPE");
+  assert.equal(understandQuery("Lartas ekspor").intent, "export_restrictions");
+  assert.equal(understandQuery("Export documents untuk pemula").generalExport, "documents");
+  assert.equal(understandQuery("Dokumen ekspor tidak wajib kecuali untuk kopi").generalExport, null);
+  const parsed = understandQuery("Persyaratan impor di Jepang, kecuali kopi HS 0901.11 per tanggal 2023-10-17");
+  assert.equal(parsed.foreignImportOnly, true);
+  assert.equal(parsed.hsCode, "090111");
+  assert.equal(parsed.destination, "jepang");
+  assert.equal(parsed.asOf, "2023-10-17");
+  assert.match(parsed.normalized, /kecuali kopi/);
+  assert.equal(prepareQuestion(askInput.parse({ query: "Apa itu NPE?", previous: documents })).contextualTopic, null);
+});
+
+test("an export declaration and a foreign import clause keep their distinct scopes", () => {
+  const mixed = understandQuery("Export declaration and import requirements in Japan");
+  assert.equal(mixed.importRules, true);
+  assert.equal(mixed.foreignImportOnly, false);
+  assert.equal(mixed.procedure, "PEB");
+  assert.equal(understandQuery("Export declaration").language, "en");
+});
+
+test("a shipment conversation keeps the destination and state without assuming a coffee tariff line", () => {
+  let previous = { query: "Saya mau ekspor kopi." };
+  for (const query of ["Ke Jepang.", "Dokumen apa saja yang saya butuhkan?",
+    "Kalau kopinya belum disangrai bagaimana?", "Apakah perlu izin tambahan?", "Kalau diganti menjadi kakao bagaimana?"]) {
+    const result = prepareQuestion(askInput.parse({ query, previous }));
+    const parsed = understandQuery(result.effective.query);
+    assert.equal(parsed.destination, "jepang", query);
+    assert.equal(result.interpret, false);
+    assert.equal(result.effective.productHs, undefined);
+    if (query.includes("kakao")) {
+      assert.equal(result.clarify, "product");
+      assert.doesNotMatch(parsed.normalized, /kopi|disangrai/);
+    } else {
+      assert.equal(result.clarify, null);
+      assert.equal(parsed.commodity, "kopi");
+      if (query.includes("izin")) {
+        assert.match(parsed.normalized, /belum disangrai/);
+        assert.doesNotMatch(parsed.normalized, /dokumen/);
+      }
+    }
+    previous = { query: result.effective.query };
+  }
+});
+
+test("national HS and shipment date survive short requests but corrections retire obsolete facts", () => {
+  const previous = { query: "Green coffee HS 0901.11.30 to Japan shipment date 2026-10-12" };
+  const move = prepareQuestion(askInput.parse({ query: "To Australia.", previous }));
+  assert.equal(move.effective.hsCode, "09011130");
+  assert.equal(move.effective.asOf, undefined);
+  assert.doesNotMatch(move.effective.query, /japan/i);
+  const docs = prepareQuestion(askInput.parse({ query: "What documents do I need?", previous: { query: move.effective.query } }));
+  assert.match(docs.effective.query, /09011130.*australia.*2026-10-12/i);
+  const change = prepareQuestion(askInput.parse({ query: "Actually, cocoa powder instead.", previous }));
+  assert.equal(change.effective.productHs, "180500");
+  assert.doesNotMatch(change.effective.query, /coffee|090111/i);
+  const topic = prepareQuestion(askInput.parse({ query: "Pasal 12 PMK 155/PMK.04/2022", previous }));
+  assert.doesNotMatch(topic.effective.query, /japan|coffee|090111/i);
+});
+
+test("a clarification response restores the shipment without copying the prior commodity", () => {
+  const previous = { query: "izin ekspor kakao ke Jepang tanggal pengiriman 2026-12-01" };
+  const refined = prepareQuestion(askInput.parse({ query: "Bubuk kakao.", previous }));
+  assert.equal(refined.effective.productHs, "180500");
+  assert.match(refined.effective.query, /perizinan.*jepang.*2026-12-01/i);
+  const correction = prepareQuestion(askInput.parse({ query: "Shipment date 2026-12-14", previous: {
+    query: refined.effective.query, productHs: refined.effective.productHs,
+  } }));
+  assert.doesNotMatch(correction.effective.query, /2026-12-01/);
+  assert.equal(correction.effective.productHs, "180500");
+});
+
+test("short passive requests retain a shipment and switching products drops obsolete product details", () => {
+  const documents = prepareQuestion(askInput.parse({ query: "Dokumen apa saja yang dibutuhkan?",
+    previous: { query: "Ekspor kopi ke Jepang" } }));
+  assert.match(documents.effective.query, /kopi.*jepang/i);
+  const change = prepareQuestion(askInput.parse({ query: "Kalau saya ganti menjadi kakao?",
+    productHs: "090111", previous: { productHs: "090111", query: "izin ekspor kopi belum disangrai ke Jepang" } }));
+  assert.equal(change.clarify, "product");
+  assert.equal(change.effective.productHs, undefined);
+  assert.match(change.effective.query, /jepang/i);
+  assert.doesNotMatch(change.effective.query, /kopi|090111|disangrai/i);
+});
+
+test("personal experience, ordered entities and costs are separate from legal history", () => {
+  for (const query of ["Saya belum pernah melakukan ekspor sebelumnya.", "Gmn caranya mulai export utk pemula?",
+    "How can I prepare before exporting?", "Saya ingin menjual barang ke luar negeri"]) {
+    const q = understandQuery(prepareQuestion(askInput.parse({ query })).effective.query);
+    assert.equal(q.historical, false);
+    assert.equal(q.generalExport, "procedure", query);
+  }
+  assert.equal(understandQuery("Apa aturan ekspor sebelumnya?").historical, true);
+  assert.deepEqual(understandQuery("N.P.E. vs PEB dan SKA").procedures, ["NPE", "PEB", "SKA"]);
+  assert.deepEqual(understandQuery("Certificate of Origin and export declaration").requested, ["SKA", "PEB"]);
+  assert.deepEqual(understandQuery("Packing list dan invoice").requested, ["packing", "invoice"]);
+  assert.deepEqual(understandQuery("PEB dan dokumen pelengkap pabean").requested, ["PEB", "checklist"]);
+  const fees = understandQuery("Biaya ekspor kopi berapa dan berapa hari?");
+  assert.ok(fees.cost && fees.timing && !fees.generalExport);
+});
+
+test("follow-ups carry quantities and correct the commodity without reusing its HS code", () => {
+  const previous = { query: "Dokumen dan perizinan ekspor kopi 500 kg belum disangrai ke Jepang", productHs: "090111" };
+  const follow = prepareQuestion(askInput.parse({ previous, query: "Dokumen apa saja?" }));
+  assert.match(follow.effective.query, /500 kg/);
+  const change = prepareQuestion(askInput.parse({ previous, query: "Saya ganti produknya menjadi bubuk kakao" }));
+  assert.match(change.effective.query, /dokumen dan perizinan.*jepang/i);
+  assert.doesNotMatch(change.effective.query, /kopi|disangrai|090111/i);
+  assert.equal(change.effective.productHs, "180500");
+});

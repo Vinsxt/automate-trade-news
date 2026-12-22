@@ -127,7 +127,8 @@ export function resolveRegulationCorpus(input: {
           [{ value: reportsInapplicable(row.reportedStatus) ? "INACTIVE_UNSPECIFIED" as const : value, url: row.sourceUrl }] : [];
       });
     const statusValues = uniq(statuses.map(({ value }) => value));
-    const lastVerifiedOn = history.flatMap((row) => row.verifiedOn ?? []).sort().at(-1) ?? null;
+    const lastVerifiedOn = history.filter((row) => !historical ||
+      (jakartaDate(row.observedAt) <= asOf && row.verifiedOn && row.verifiedOn <= asOf)).flatMap((row) => row.verifiedOn ?? []).sort().at(-1) ?? null;
     const stale = !lastVerifiedOn || (Date.parse(asOf) - Date.parse(lastVerifiedOn)) / 86_400_000 > freshnessDays;
     const startsAfterAsOf = dates.effectiveOn ? dates.effectiveOn > asOf
       : historical && [dates.enactedOn, dates.promulgatedOn].some((date) => date && date > asOf);
@@ -218,7 +219,7 @@ export function resolveRegulationCorpus(input: {
     const excluded = negative(item.status) || !!blocked.length || warnings.includes("provision_expired") || item.inactive;
     const usableForCurrentLaw = !historical && !guidance && !excluded && item.status === "ACTIVE" &&
       !item.stale && !item.conflicts.length && !!item.dates.effectiveOn &&
-      !warnings.some((warning) => ["unresolved_relationship", "relationship_effective_date_unknown", "provision_scope_requires_review"].includes(warning));
+      !warnings.some((warning) => ["unresolved_relationship", "relationship_effective_date_unknown", "provision_scope_requires_review", "transitional_rules_require_review"].includes(warning));
     return { status: item.status, asOf, firstDiscoveredAt: item.document.firstDiscoveredAt, lastCheckedAt: item.document.lastCheckedAt,
       lastVerifiedOn: item.lastVerifiedOn, dates: item.dates, evidence: item.latest, effectiveDateEvidence: item.effectiveDateEvidence, signedDateEvidence: item.signedDateEvidence,
       excluded, usableForCurrentLaw, warnings: uniq(warnings), conflicts: item.conflicts, related, localProvisionEvidence };

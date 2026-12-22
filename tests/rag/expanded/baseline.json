@@ -1,0 +1,145 @@
+[
+  {
+    "mode": "postgres",
+    "counts": {
+      "requires_verification": 17,
+      "traced": 42,
+      "selected": 21,
+      "wide": 23,
+      "queries": 21,
+      "rr": 17,
+      "targets": 28,
+      "r1": 17,
+      "r3": 23,
+      "r5": 24,
+      "covered": 7,
+      "insufficient": 12,
+      "applicable": 12,
+      "appHit": 12,
+      "partial": 1
+    },
+    "ms": [
+      1.71,
+      2.78
+    ]
+  },
+  {
+    "mode": "semantic",
+    "counts": {
+      "requires_verification": 7,
+      "traced": 18,
+      "selected": 17,
+      "wide": 29,
+      "queries": 21,
+      "rr": 13,
+      "targets": 28,
+      "r1": 13,
+      "r3": 18,
+      "r5": 19,
+      "covered": 5,
+      "insufficient": 17,
+      "partial": 6,
+      "applicable": 12,
+      "appHit": 11
+    },
+    "ms": [
+      0.85,
+      1.08
+    ]
+  },
+  {
+    "mode": "hybrid",
+    "counts": {
+      "requires_verification": 17,
+      "traced": 42,
+      "selected": 21,
+      "wide": 29,
+      "queries": 21,
+      "rr": 17,
+      "targets": 28,
+      "r1": 17,
+      "r3": 23,
+      "r5": 24,
+      "covered": 7,
+      "insufficient": 12,
+      "applicable": 12,
+      "appHit": 12,
+      "partial": 1
+    },
+    "ms": [
+      1.97,
+      2.57
+    ]
+  },
+  {
+    "mode": "semanticDown",
+    "counts": {
+      "requires_verification": 17,
+      "traced": 42,
+      "selected": 21,
+      "wide": 23,
+      "queries": 21,
+      "rr": 17,
+      "targets": 28,
+      "r1": 17,
+      "r3": 23,
+      "r5": 24,
+      "covered": 7,
+      "insufficient": 12,
+      "applicable": 12,
+      "appHit": 12,
+      "partial": 1
+    },
+    "ms": [
+      1.45,
+      1.8
+    ]
+  },
+  {
+    "mode": "geminiDown",
+    "counts": {
+      "requires_verification": 17,
+      "traced": 42,
+      "selected": 21,
+      "wide": 29,
+      "queries": 21,
+      "rr": 17,
+      "targets": 28,
+      "r1": 17,
+      "r3": 23,
+      "r5": 24,
+      "covered": 7,
+      "insufficient": 12,
+      "applicable": 12,
+      "appHit": 12,
+      "partial": 1,
+      "mock503": 1
+    },
+    "ms": [
+      1.85,
+      2.46
+    ]
+  },
+  {
+    "mode": "noStatus",
+    "counts": {
+      "requires_verification": 20,
+      "traced": 48,
+      "selected": 22,
+      "wide": 29,
+      "queries": 21,
+      "rr": 17,
+      "targets": 28,
+      "r1": 17,
+      "r3": 23,
+      "r5": 24,
+      "covered": 7,
+      "insufficient": 9,
+      "partial": 1
+    },
+    "ms": [
+      1.91,
+      3.14
+    ]
+  }
+]

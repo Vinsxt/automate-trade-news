@@ -142,3 +142,58 @@ test("reports the official Permendag 23/2023 date discrepancy and records the si
   const uncertain = resolveRegulationCorpus({ documents, observations, extracted, asOf: "2023-07-13", freshnessDays: 30, historical: true });
   assert.notEqual(uncertain.applicability("predecessor")?.status, "REPEALED");
 });
+
+test("a transition review keeps otherwise active law contextual and later checks cannot refresh history", () => {
+  const documents = [doc("boundary", "1", 2000)];
+  const observations = [evidence("boundary")];
+  const snapshot = { asOf, freshnessDays: 30, documents, observations };
+  const review = resolveRegulationCorpus({ ...snapshot, extracted: [{
+    documentId: "boundary", url: observations[0].sourceUrl, starts: [], relationships: [],
+    review: [{ operation: "transition" }],
+  }] }).applicability("boundary");
+  assert.equal(review?.excluded, false);
+  assert.equal(review?.usableForCurrentLaw, false);
+  assert.ok(review?.warnings.includes("transitional_rules_require_review"));
+  const earlier = resolveRegulationCorpus({ ...snapshot, historical: true, asOf: "2025-01-01" });
+  assert.equal(earlier.applicability("boundary")?.lastVerifiedOn, null);
+});
+
+test("PMK 155 commencement and partial repeal are separate from consolidator transition review", () => {
+  // Dates and affected articles from PMK 155 pp. 26–27 and the JDIH history.
+  // Status observations below are synthetic boundary controls.
+  const customs = { ...doc("customs", "155/PMK.04/2022", 2022), type: "PMK" };
+  const pipeline = { ...doc("pipeline", "27/PMK.04/2008", 2008), type: "PMK" };
+  const old = { ...doc("old", "145/PMK.04/2007", 2007), type: "PMK" };
+  const boundary = (date: string) => resolveRegulationCorpus({
+    asOf: date, freshnessDays: 30, historical: true, documents: [customs, pipeline, old],
+    observations: [evidence("customs", { promulgatedOn: "2022-11-03", effectiveOn: "2023-01-02",
+      relationships: [
+        { type: "revokes", identifier: "PMK 145/PMK.04/2007", locator: "Pasal 38 a", scope: "document" },
+        { type: "revokes", identifier: "PMK 27/PMK.04/2008", locator: "Pasal 38 b", scope: "partial",
+          provisions: ["2", "3", "4"].map((article) => ({ operation: "remove", article })) },
+      ] })],
+  });
+  const before = boundary("2023-01-01");
+  assert.equal(before.applicability("customs")?.excluded, true);
+  assert.equal(before.applicability("old")?.excluded, false);
+  assert.equal(before.applicability("pipeline", { article: "2" })?.excluded, false);
+  const after = boundary("2023-01-02");
+  assert.equal(after.applicability("customs")?.excluded, false);
+  assert.equal(after.applicability("old")?.excluded, true);
+  assert.equal(after.applicability("pipeline", { article: "2" })?.excluded, true);
+  assert.equal(after.applicability("pipeline", { article: "5" })?.excluded, false);
+  assert.equal(after.applicability("customs")?.usableForCurrentLaw, false);
+});
+
+test("amended rubber exceptions do not replace the separate standard clause", () => {
+  const graph = (date: string) => resolveRegulationCorpus({
+    documents: [doc("sir", "1", 2026), doc("amendment", "26", 2026)],
+    observations: [evidence("sir", { effectiveOn: "2026-01-28" }), evidence("amendment", {
+      effectiveOn: "2026-11-12", relationships: [{ type: "amends", identifier: "Permendag 1/2026",
+        locator: "Pasal I", scope: "partial", provisions: [{ operation: "insert", article: "13", paragraph: "2a" }] }],
+    })], asOf: date, freshnessDays: 30, historical: true,
+  });
+  assert.ok(!graph("2026-11-11").applicability("sir", { article: "13" })?.warnings.includes("provision_scope_requires_review"));
+  assert.ok(graph("2026-11-12").applicability("sir", { article: "13" })?.warnings.includes("provision_scope_requires_review"));
+  assert.ok(!graph("2026-11-12").applicability("sir", { article: "4" })?.warnings.includes("provision_scope_requires_review"));
+});

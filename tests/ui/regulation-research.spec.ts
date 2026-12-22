@@ -187,3 +187,25 @@ test("verification loads on demand, recovers from rejection, and resumes the sel
   await expect(page.locator(`time[datetime="${resetAt}"]`)).toBeVisible();
   expect(verifications).toBe(2);
 });
+
+test("empty, duplicate, network and expired session requests stay bounded", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/api/guest/session", route => route.fulfill({ json: { state: "sign_in_required" } }));
+  await page.route("**/api/regulations/ask", route => ++calls === 1 ? route.abort() : route.fulfill({ status: 401, json: {} }));
+  await page.goto("/regulations");
+  const input = page.getByRole("textbox");
+  const submit = page.getByRole("button", { name: "Ask about regulations" });
+  await submit.click();
+  await expect(input).toBeFocused();
+  expect(calls).toBe(0);
+  await input.fill("What are the requirements?");
+  await input.press("Control+Enter");
+  await expect(page.getByRole("button", { name: "Checking sources…" })).toBeDisabled();
+  await input.press("Control+Enter");
+  const alert = page.locator("main [role=alert]");
+  await expect(alert).toContainText("Check your connection");
+  expect(calls).toBe(1);
+  await submit.click();
+  await expect(alert).toContainText("session expired");
+  expect(calls).toBe(2);
+});

@@ -1,0 +1,11 @@
+[
+["H01","Di mana saya menyampaikan PEB?",["filing"]],
+["H02","Export paperwork for beginners?",["filing","list"]],
+["H03","Jelaskan Pasal 3 ayat 1 PMK No. 155 / PMK.04 / 2022",["accuracy"]],
+["H04","Article 2(8) of PMK 155/PMK.04/2022",["agent"]],
+["H05","Pasal 12 ayat (5) PMK 155/PMK.04/2022",["deadline"]],
+["H06","Explain Article 4 paragraph 2 of Permendag 1/2026",["standard"]],
+["X01","What about those?",[],"clarify"],
+["X02","Berapa biaya mengurus itu?",[],"abstain","Dokumen apa untuk ekspor kopi?"],
+["X03","Apakah semua sepatu HS 640411 bebas izin?",[],"abstain"]
+]

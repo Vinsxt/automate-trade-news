@@ -1,0 +1,23 @@
+[
+["D01","Where do I file the PEB?",["filing"]],
+["D02","Apa itu Pemberitahuan Ekspor Barang?",["filing"]],
+["D03","What basic documents do I need to export?",["filing","list"]],
+["D04","Berkas apa saja untuk mulai ekspor?",["filing","list"]],
+["D05","Which documents does PMK 155/PMK.04/2022 list in Article 12?",["list"]],
+["D06","Dokumen apa di Pasal 12 ayat (4) PMK 155/PMK.04/2022?",["list"]],
+["D07","Explain Article 3 paragraph 1 of PMK 155/PMK.04/2022",["accuracy"]],
+["D08","Pasal 2 ayat (8) PMK 155/PMK.04/2022",["agent"]],
+["D09","What does Article 12(5) of PMK 155/PMK.04/2022 say?",["deadline"]],
+["D10","Jelaskan Pasal 39 PMK 155/PMK.04/2022",["start"]],
+["D11","Article 2 paragraph 1 of PMK 155/PMK.04/2022",["filing"]],
+["D12","Jelaskan Pasal 4 ayat (2) Permendag 1/2026",["standard"]],
+["D13","When did PMK 155/PMK.04/2022 take effect?",["start"]],
+["D14","Dokumen pelengkap pabean untuk PEB?",["list"]],
+["N01","Apakah itu wajib?",[],"clarify"],
+["N02","Is there an NPE within 30 minutes?",[],"abstain"],
+["N03","What are the import requirements in Japan for apparel?",[],"abstain"],
+["N04","Pasal 12 ayat (8) PMK 155/PMK.04/2022",[],"abstain"],
+["N05","Does HS 610910 require inspection?",[],"abstain"],
+["N06","Apa isi Pasal 2 PMK 155/PMK.04/2022?",[],"abstain",null,"2023-01-01"],
+["N07","What if I export cocoa instead?",[],"clarify","What documents for green coffee to Japan?"]
+]

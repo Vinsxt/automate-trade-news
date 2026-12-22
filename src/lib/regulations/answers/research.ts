@@ -1,10 +1,11 @@
+import { orient } from "./orientation";
 import type { PublicProviderBudget } from "../../ai/public-limits";
 import { digest } from "../documents/chunk";
 import { ZodError } from "zod";
 import { understandQuery, type AskInput } from "../hybrid/query";
-import { prepareQuestion, questionRequirements } from "../hybrid/question";
+import { prepareQuestion, questionRequirements, shipmentFacts } from "../hybrid/question";
 import type { regulationSearchRuntime } from "../hybrid/runtime";
-import { answerFromEvidence, buildEvidence, hasConcreteTakeaway, regulatoryPrompt, selectDirectEvidence, validateSelection } from "./answer";
+import { answerFromEvidence, buildEvidence, dutyDisplay, hasConcreteTakeaway, regulatoryPrompt, selectDirectEvidence, validateSelection } from "./answer";
 import { answerModel, interpretRegulationQuestion, selectRegulationEvidence } from "./gemini";
 import { researchOutcome } from "./outcome";
 
@@ -62,15 +63,24 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     ...(previousDefaultLanguage !== answerLanguage && { answerLanguage }),
   };
   let started = performance.now();
+  const limit = setting(process.env.REGULATION_ANSWER_EVIDENCE_LIMIT, 6, 1, 10);
   const evidence = buildEvidence(search,
     setting(process.env.REGULATION_ANSWER_CONTEXT_TOKENS, 6500, 1500, 12000) -
-      Buffer.byteLength(regulatoryPrompt + JSON.stringify(context)), setting(process.env.REGULATION_ANSWER_EVIDENCE_LIMIT, 6, 1, 10), answerLanguage);
+      Buffer.byteLength(regulatoryPrompt + JSON.stringify(context)), limit, answerLanguage);
   const render = (chosen?: ReturnType<typeof validateSelection>, generation?: "gemini" | "cache" | "direct") => {
-    const answer = answerFromEvidence(search, evidence, chosen, generation, answerLanguage, contextualDocuments);
+    const display = !chosen ? dutyDisplay(search, evidence, answerLanguage, limit) : undefined;
+    const answer = answerFromEvidence(search, display?.items ?? evidence, chosen, generation, answerLanguage, contextualDocuments);
     const en = answerLanguage === "en";
+    if (!clarify && !chosen) orient(answer, understood, en, !!search.product);
+    if (display?.incomplete) answer.missingInformation.push(en
+      ? "Some related tariff lines did not fit. Specify the national code and packaging."
+      : "Sebagian baris tarif terkait belum ditampilkan. Sebutkan kode nasional dan kemasan.");
     if (clarify === "reference") answer.answer = en ? "Which document or requirement are you asking about?" : "Dokumen atau persyaratan mana yang Anda maksud?";
     if (clarify === "product") answer.answer = en ? "Which form of the product are you exporting? Give the product description or HS code if you know it."
       : "Produk dalam bentuk apa yang akan Anda ekspor? Sebutkan deskripsi produk atau kode HS jika diketahui.";
+    if (clarify === "product" && /\b(?:cocoa|kakao)\b/i.test(search.query)) answer.answer = en
+      ? "Is it cocoa butter, unsweetened powder or another form of cocoa? A tariff code also works."
+      : "Apakah produknya lemak kakao, bubuk kakao tanpa pemanis, atau bentuk lain? Kode HS juga bisa digunakan.";
     if (contextualTopic && answer.evidenceStatus === "supported") {
       answer.evidenceStatus = "partial";
       answer.answer = en ? "These official excerpts provide context for your follow-up. They do not establish a complete answer."
@@ -83,8 +93,9 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
       answer.answer = en ? "The cited customs rules show where to file the PEB. They do not identify where to obtain each supporting document."
         : "Aturan kepabeanan yang dirujuk menunjukkan tempat penyampaian PEB. Sumber tersebut belum menjelaskan tempat memperoleh setiap dokumen pelengkap.";
     }
-    return { ...answer, query: original,
-      ...(!clarify && { researchContext: { query: search.query, productHs: effective.productHs, asOf: effective.asOf } }),
+    return { ...answer, query: original, answerLanguage, clarification: Boolean(clarify),
+      facts: shipmentFacts(search.query, effective.productHs),
+      ...(clarify !== "reference" && { researchContext: { query: search.query, productHs: effective.productHs, asOf: effective.asOf } }),
       interpretation,
       ...(interpreted && { interpretationUsage: { inputTokens: interpreted.inputTokens, outputTokens: interpreted.outputTokens } }),
     };
@@ -105,7 +116,7 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     }
   }
   timings.context = performance.now() - started;
-  if (!evidence.length || clarify || fallback.evidenceStatus === "conflicting" || !geminiEnabled ||
+  if (understood.explainEntities || !evidence.length || clarify || fallback.evidenceStatus === "conflicting" || !geminiEnabled ||
     fallback.evidenceStatus === "requires_verification" || fallback.missingInformation.length ||
     understood.importRules || understood.destination || understood.generalExport === "licensing" ||
     !questionRequirements(search.query).length || !evidence.some((item) => hasConcreteTakeaway(item.takeaway))) {

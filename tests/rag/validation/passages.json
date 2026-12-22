@@ -1,0 +1,58 @@
+[
+  [
+    "filing",
+    4,
+    "2",
+    "(1)",
+    "Barang yang akan diekspor wajib diberitahukan ke Kantor Pabean dengan menggunakan Pemberitahuan Pabean Ekspor."
+  ],
+  [
+    "agent",
+    4,
+    "2",
+    "(8)",
+    "Dalam hal pengurusan Pemberitahuan Pabean Ekspor sebagaimana dimaksud pada ayat (1) tidak dilakukan sendiri, Eksportir dapat menguasakannya kepada PPJK."
+  ],
+  [
+    "accuracy",
+    5,
+    "3",
+    "(1)",
+    "Eksportir wajib mengisi Pemberitahuan Pabean Ekspor dengan lengkap dan benar, dan bertanggung jawab atas kebenaran data yang diberitahukan dalam Pemberitahuan Pabean Ekspor."
+  ],
+  [
+    "exception",
+    5,
+    "5",
+    null,
+    "Pasal 5 (1) Kewajiban untuk menyampaikan Pemberitahuan Pabean Ekspor sebagaimana dimaksud dalam Pasal 2 ayat (1) tidak berlaku atas Ekspor berupa: a. barang pribadi penumpang; b. barang awak sarana pengangkut; c. barang pelintas batas; atau d. barang kiriman dengan berat tidak melebihi 30 (tiga puluh) kilogram. (2) Tata cara penyampaian Pemberitahuan Pabean Ekspor untuk barang yang dikenakan Bea Keluar, dilaksanakan sesuai dengan ketentuan peraturan perundang-undangan mengenai pemungutan Bea Keluar. (3) Tata cara penyampaian Pemberitahuan Pabean Ekspor untuk barang kiriman, dilaksanakan sesuai dengan ketentuan peraturan perundang-undangan mengenai barang kiriman."
+  ],
+  [
+    "list",
+    11,
+    "12",
+    "(4)",
+    "(4) Dokumen pelengkap pabean sebagaimana dimaksud pada ayat (3) huruf a berupa: a. invoice; b. packing list; c. bill of lading/airway bill; dan d. dokumen pelengkap lainnya, yang diwajibkan sebagai pemenuhan ketentuan di bidang Ekspor."
+  ],
+  [
+    "deadline",
+    11,
+    "12",
+    "(5)",
+    "(5) Eksportir harus melengkapi data bill of lading/airway bill pada Pemberitahuan Pabean Ekspor paling lama 3 (tiga) hari sejak keberangkatan sarana pengangkut menuju ke luar Daerah Pabean."
+  ],
+  [
+    "start",
+    26,
+    "39",
+    null,
+    "Pasal 39 Peraturan Menteri ini mulai berlaku setelah 60 (enam puluh) hari terhitung sejak tanggal diundangkan."
+  ],
+  [
+    "standard",
+    4,
+    "4",
+    "(2)",
+    "(2) SIR sebagaimana dimaksud pada ayat (1) harus memenuhi SNI 1903:2017."
+  ]
+]
