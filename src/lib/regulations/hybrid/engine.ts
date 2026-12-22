@@ -204,7 +204,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     // Keep the exception clause and any checklist naming both papers as context.
     // Only a definition can supply a function in the comparison.
     const background = generalEvidence && (query.procedures.includes("PEB") && chunk.article === "5" ||
-      query.invoiceComparison && chunk.article === "12" && /invoice.*packing list/is.test(chunk.original_text));
+      query.invoiceComparison && chunk.article === "12" && /invoice[\s\S]*packing list/i.test(chunk.original_text));
     if (explain && !entityMatch && !background) return [];
     if (!explain && query.invoiceComparison && !comparisonGuide && (!generalEvidence || chunk.article !== "12")) return [];
     if (incompleteHs && !generalEvidence) return [];
