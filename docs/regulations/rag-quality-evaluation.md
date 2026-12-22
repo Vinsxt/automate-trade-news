@@ -396,3 +396,27 @@ test an unspecified grade, and inspect the qualified B27 row. Keep release
 and live testing separate. The next evidence work is reconciling the draft
 permit attachment, checking partial customs repeals and acquiring reviewed
 product and shipment-specific rules. No live quality result is implied.
+
+## Phase 14.11 Batch D · Interactive checks
+
+The pre-change Chrome audit exposed inconsistent Tab focus as the session
+link appeared, no visible shipment context or reset, English-only status labels,
+duplicated excerpts and collapsed amendment warnings. Seven of nine initial
+checks passed. Submit now precedes the sign-in link. The dedicated launcher
+uses no account route and skips the normal 2.8-second minimum.
+
+The [owner guide](owner-manual-testing.md) describes independent acceptance.
+No questions or score targets were added to the benchmark. The pooled local
+search is a separate interactive workload. It does not replay expected hits.
+The eight reviewed rows replace the older PMK 155 and Permendag 1 records
+as complete instrument snapshots to avoid transferring their status to other
+passages. Other rows retain the expanded ledger's limitations.
+
+Local verification passed 182 tests with two missing PDF capture skips,
+21 mocked production browser checks and three offline Chrome viewport checks.
+The production server returned 404 on the local-only POST path even with the
+launcher flag set. Production build traces excluded the owner worker and
+fixture modules. The first test invocation selected one file because the
+shell expanded the glob. Quoting the pattern restored recursive discovery.
+Live providers, hosted data, independent acceptance and deployment remain
+outside this verification.
