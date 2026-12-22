@@ -1,3 +1,4 @@
+import { addSupplement } from "./supplement";
 import { isolated } from "../expanded/local.mjs";
 import { adapter, seed, tables } from "../expanded/adapter";
 import { snapshot, reviewDate } from "../validation/review";
@@ -24,6 +25,7 @@ for (const [table, records] of Object.entries(snapshot)) {
     ...tables[table].filter((row) => !replaced.has(String(row.document_id ?? row.version_id ?? row.id))),
   ];
 }
+addSupplement(source);
 const reviewed = new Set(snapshot.regulation_chunks.map((row) => row.original_text));
 const meter = {
   rpc() {
