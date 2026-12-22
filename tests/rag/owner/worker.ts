@@ -35,7 +35,19 @@ process.on("SIGTERM", () => process.connected && process.disconnect());
 isolated(async (pg: Parameters<typeof seed>[0]) => {
   await seed(pg, source);
   if (!process.connected) return;
-  const db = adapter(pg, false, new Set(), false, source);
+  // The disposable cluster has a single client. Different tabs can search concurrently.
+  let idle = Promise.resolve();
+  const client: typeof pg = {
+    query(sql, values) {
+      const result = idle.then(() => pg.query(sql, values));
+      idle = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
+    },
+  };
+  const db = adapter(client, false, new Set(), false, source);
   process.on("message", async ({ id, input }: { id: number; input: unknown }) => {
     try {
       const parsed = askInput.safeParse(input);
