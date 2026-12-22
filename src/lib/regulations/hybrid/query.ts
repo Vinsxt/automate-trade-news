@@ -1,3 +1,4 @@
+import { topics } from "./topics";
 import { hasProduct, normalizeHs } from "../products";
 import { z } from "zod";
 import { jakartaDate, parseLegalDate } from "../validity/dates";
@@ -131,9 +132,11 @@ export function understandQuery(original: string) {
   const hsCode = /^(?:\d{2}){1,5}$/.test(hs) ? hs : null;
   const inferredDate = /\b(?:as of|pada tanggal|per tanggal)\s+(\d{4}-\d{2}-\d{2}|\d{1,2} [a-z]+ \d{4})\b/.exec(normalized)?.[1];
   const asOf = parseLegalDate(inferredDate);
-  const historical = !!asOf || /\b(?:historis|historical|formerly|sebelumnya)\b/.test(normalized);
-  const procedure = /\bpeb\b/.test(normalized) ? "PEB" : /\bska\b/.test(normalized) ? "SKA"
-    : /\bnpe\b/.test(normalized) ? "NPE" : null;
+  const plan = topics(normalized);
+  const priorExperience = /\bbelum pernah\b.{0,55}\b(?:ekspor|mengekspor|export)\s+sebelumnya\b/.test(normalized);
+  const historical = !!asOf || /\b(?:historis|historical|formerly)\b/.test(normalized) ||
+    (!priorExperience && /\bsebelumnya\b/.test(normalized));
+  const procedure = plan.procedures[0] ?? null;
   const termDefinition = /^apa itu (?:peb|npe|ska|lartas)(?: ekspor)?[?!.]*$/.test(normalized);
   const supportingDocuments = /^(?:dokumen pelengkap pabean (?:untuk )?peb|(?:which |what )?supporting documents for (?:the )?peb)[?!.]*$/.test(normalized);
   const commodity = /\b(kayu|timber|kopi|coffee|kakao|cocoa|batubara|coal|kratom|beras|rice|nikel|nickel|kelapa sawit|palm oil|rubber|karet)\b/.exec(normalized)?.[1] ?? null;
@@ -141,7 +144,7 @@ export function understandQuery(original: string) {
   const importRules = /\b(?:import (?:rules|requirements)|rules for importing|(?:aturan|ketentuan|persyaratan) impor)\b/.test(normalized);
   const foreignImportOnly = importRules && !/\b(?:ekspor|export|exporting)\b/.test(surface);
   const companyEligibility = /\b(?:perlu|harus|wajib) (?:memiliki|mendirikan) (?:perusahaan|badan usaha)\b.*\bekspor\b/.test(normalized);
-  const invoiceComparison = /\bperbedaan invoice dan packing list\b|\b(?:difference|different)\b.*\binvoice\b.*\bpacking list\b/.test(normalized);
+  const invoiceComparison = plan.comparison && plan.requested.includes("invoice") && plan.requested.includes("packing");
   const licensing = /\b(?:izin|perizinan|licen[cs]\w+|permits?|approvals?)\b/.test(normalized);
   const documents = /\b(?:dokumen|berkas|paperwork|forms?|documents?)\b/.test(normalized);
   const intent = historical ? "historical_lookup" : /\b(?:perubahan|mengubah|diubah|amended|amendments?|dicabut|repeal)\b/.test(normalized) ? "regulatory_changes"
@@ -152,16 +155,24 @@ export function understandQuery(original: string) {
   const words = (normalized.match(/[\p{L}]{2,}/gu) ?? []).filter((word) => !stop.has(word));
   const productDependent = /\b(?:requirements?|permits?|syarat|persyaratan|izin)\b/.test(normalized) &&
     /\b(?:depends?|tergantung|bergantung)\b/.test(normalized) && /\b(?:products?|produk|barang)\b/.test(normalized);
-  const generalExport = !law && !article && !hsRaw && !commodity && !destination && !importRules && !/\d/.test(normalized) &&
-    (productDependent || /\b(?:exports?|exporting|ekspor|mengekspor|pengeksporan)\b/.test(normalized)) &&
-    words.every((word) => overviewWords.has(word) || genericEvidenceWords.has(word))
-    ? licensing || productDependent ? "licensing" : documents ? "documents" : "procedure" : null;
-  const terms = [...new Set([...words.flatMap((word) => [word, ...(synonyms[word] ?? [])]), ...(procedure ? [procedure.toLowerCase()] : [])])].slice(0, 24);
+  const orientation = plan.beginner && !historical && !plan.requested.length && !companyEligibility &&
+    !plan.cost && !plan.timing && !licensing && !/\b(?:tidak|kecuali|tanpa|except|unless|without|not|bebas|dilarang|wajib|pajak|bea|duty|tax|restricted)\b/.test(normalized);
+  const generalScope = !law && !article && !hsRaw && !commodity && !destination && !importRules && !/\d/.test(normalized);
+  const simpleOverview = (productDependent || /\b(?:exports?|exporting|ekspor|mengekspor|pengeksporan)\b/.test(normalized)) &&
+    words.every((word) => overviewWords.has(word) || genericEvidenceWords.has(word));
+  const generalExport = !generalScope ? null : simpleOverview
+    ? licensing || productDependent ? "licensing" : documents ? "documents" : "procedure"
+    : orientation ? "procedure" : null;
+  const explainEntities = !!plan.requested.length && (plan.definition || plan.comparison || plan.requested.length > 1) &&
+    !law && !article && !hsRaw && !historical && !importRules && !companyEligibility;
+  const aliases = explainEntities ? plan.requested.flatMap(name => name === "checklist" ? ["dokumen pelengkap pabean"] :
+    name === "packing" ? ["packing list"] : [name.toLowerCase(), ...(synonyms[name.toLowerCase()] ?? [])]) : [];
+  const terms = [...new Set([...aliases, ...words.flatMap((word) => [word, ...(synonyms[word] ?? [])]), ...(procedure ? [procedure.toLowerCase()] : [])])].slice(0, 24);
   if (generalExport && !terms.includes("ekspor")) terms.unshift("ekspor");
   if (!terms.length && !law && !article && !hsCode && /\b(?:ekspor|export)\b/.test(normalized)) terms.push("ekspor", "export");
-  return { normalized, law, article, paragraph, documentList, explainProvision, commencement, hsCode, hsRaw, asOf, historical, procedure, termDefinition, supportingDocuments, commodity, destination, foreignImportOnly,
+  return { ...plan, explainEntities, normalized, law, article, paragraph, documentList, explainProvision, commencement, hsCode, hsRaw, asOf, historical, procedure, termDefinition, supportingDocuments, commodity, destination, foreignImportOnly,
     importRules, companyEligibility, invoiceComparison, generalExport, intent, terms,
     origin: /\b(?:origin:?|from|asal|dari)\s+indonesia\b|\bindonesia's\b/.test(normalized) ? "Indonesia" : null,
-    language: /\b(?:what|how|where|when|which|requirements|documents|licensing|export|from|historical)\b/.test(surface)
+    language: /\b(?:compare|never|exported|exporting|what|how|where|when|which|requirements|documents|licensing|export|from|historical)\b/.test(surface)
       ? "en" : /\b(?:apa|bagaimana|ekspor|izin|persyaratan|dokumen|pasal)\b/.test(surface) ? "id" : "und" };
 }

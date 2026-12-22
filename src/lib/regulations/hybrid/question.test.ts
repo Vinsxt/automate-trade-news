@@ -153,3 +153,29 @@ test("short passive requests retain a shipment and switching products drops obso
   assert.match(change.effective.query, /jepang/i);
   assert.doesNotMatch(change.effective.query, /kopi|090111|disangrai/i);
 });
+
+test("personal experience, ordered entities and costs are separate from legal history", () => {
+  for (const query of ["Saya belum pernah melakukan ekspor sebelumnya.", "Gmn caranya mulai export utk pemula?",
+    "How can I prepare before exporting?", "Saya ingin menjual barang ke luar negeri"]) {
+    const q = understandQuery(prepareQuestion(askInput.parse({ query })).effective.query);
+    assert.equal(q.historical, false);
+    assert.equal(q.generalExport, "procedure", query);
+  }
+  assert.equal(understandQuery("Apa aturan ekspor sebelumnya?").historical, true);
+  assert.deepEqual(understandQuery("N.P.E. vs PEB dan SKA").procedures, ["NPE", "PEB", "SKA"]);
+  assert.deepEqual(understandQuery("Certificate of Origin and export declaration").requested, ["SKA", "PEB"]);
+  assert.deepEqual(understandQuery("Packing list dan invoice").requested, ["packing", "invoice"]);
+  assert.deepEqual(understandQuery("PEB dan dokumen pelengkap pabean").requested, ["PEB", "checklist"]);
+  const fees = understandQuery("Biaya ekspor kopi berapa dan berapa hari?");
+  assert.ok(fees.cost && fees.timing && !fees.generalExport);
+});
+
+test("follow-ups carry quantities and correct the commodity without reusing its HS code", () => {
+  const previous = { query: "Dokumen dan perizinan ekspor kopi 500 kg belum disangrai ke Jepang", productHs: "090111" };
+  const follow = prepareQuestion(askInput.parse({ previous, query: "Dokumen apa saja?" }));
+  assert.match(follow.effective.query, /500 kg/);
+  const change = prepareQuestion(askInput.parse({ previous, query: "Saya ganti produknya menjadi bubuk kakao" }));
+  assert.match(change.effective.query, /dokumen dan perizinan.*jepang/i);
+  assert.doesNotMatch(change.effective.query, /kopi|disangrai|090111/i);
+  assert.equal(change.effective.productHs, "180500");
+});
