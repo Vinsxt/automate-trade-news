@@ -75,3 +75,12 @@ server. Replace PID with its process number.
 | Follow-up correctness | |
 | Problem severity (minor, major, blocking) | |
 | Additional notes, language and device | |
+
+## Batch E retest
+
+Paste the numeric URL directly in the address bar if a link is denied.
+The server rejects the localhost hostname and cross-site requests.
+Try your own wording for a first export, document functions in either order,
+a product correction and a cost estimate. Use **New research** between
+independent cases. Record your observations before reading the
+[internal replay and limitations](owner-feedback.md).
