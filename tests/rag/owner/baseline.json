@@ -1,0 +1,916 @@
+[
+  {
+    "question": "Saya belum pernah melakukan ekspor sebelumnya, apa saja yang harus saya persiapkan kalau ingin mulai ekspor barang dari Indonesia?",
+    "id": "01",
+    "normalized": "saya belum pernah melakukan ekspor sebelumnya, apa saja yang harus saya persiapkan kalau ingin mulai ekspor barang dari indonesia?",
+    "intent": "historical_lookup",
+    "lang": "id",
+    "p": null,
+    "terms": [
+      "belum",
+      "pernah",
+      "melakukan",
+      "sebelumnya",
+      "harus",
+      "persiapkan",
+      "kalau",
+      "ingin",
+      "mulai",
+      "barang"
+    ],
+    "mode": "historical",
+    "candidates": [
+      "Permendag 23/2022",
+      "Permendag 20/2023",
+      "8ce0423f-15119041-duties-11",
+      "8ce0423f-15119036-duties-19",
+      "8ce0423f-15119049-duties-10",
+      "1aae3973-15119020-duties-18",
+      "8ce0423f-15119031-duties-21",
+      "8ce0423f-15119037-duties-19",
+      "8ce0423f-15119036-duties-25",
+      "8ce0423f-15119032-duties-21",
+      "8ce0423f-15119020-duties-20",
+      "1aae3973-15119036-duties-23",
+      "1aae3973-15111000-duties-6",
+      "8ce0423f-15111000-duties-6",
+      "8ce0423f-15119042-duties-10",
+      "8ce0423f-15119039-duties-19",
+      "482f6059-18040000-inspection-504",
+      "482f6059-94036090-inspection-784",
+      "482f6059-18050000-inspection-505",
+      "482f6059-09011130-inspection-256",
+      "licence",
+      "482f6059-09011190-inspection-257",
+      "482f6059-09011120-inspection-255",
+      "482f6059-15111000-inspection-492"
+    ],
+    "ranked": [],
+    "language": "id",
+    "classification": "insufficient",
+    "answer": "Sumber yang tersedia belum cukup untuk menjawab pertanyaan ini.",
+    "sections": [],
+    "missing": [],
+    "selected": []
+  },
+  {
+    "question": "Apa itu PEB dan NPE? Apa perbedaan keduanya dan kapan saya membutuhkannya?",
+    "id": "02",
+    "normalized": "apa itu peb dan npe? apa perbedaan keduanya dan kapan saya membutuhkannya?",
+    "intent": "general_guidance",
+    "lang": "id",
+    "p": "PEB",
+    "terms": [
+      "itu",
+      "peb",
+      "pemberitahuan pabean ekspor",
+      "pemberitahuan ekspor barang",
+      "npe",
+      "nota pelayanan ekspor",
+      "perbedaan",
+      "keduanya",
+      "kapan",
+      "membutuhkannya"
+    ],
+    "mode": "current",
+    "candidates": [
+      "exception",
+      "accuracy",
+      "1b5a29ac-15119020-restrictions-2",
+      "1b5a29ac-15119036-restrictions-3",
+      "1b5a29ac-15119039-restrictions-5",
+      "filing",
+      "1b5a29ac-15119037-restrictions-4",
+      "agent",
+      "deadline",
+      "1b5a29ac-15111000-restrictions-1"
+    ],
+    "ranked": [],
+    "language": "id",
+    "classification": "insufficient",
+    "answer": "Sumber yang tersedia belum cukup untuk menjawab pertanyaan ini.",
+    "sections": [],
+    "missing": [],
+    "selected": []
+  },
+  {
+    "question": "Saya punya usaha kopi di Indonesia dan mau ekspor 500 kg biji kopi yang belum disangrai ke Jepang. Dokumen dan perizinan apa saja yang harus saya urus?",
+    "id": "03",
+    "normalized": "saya punya usaha kopi di indonesia dan mau ekspor 500 kg biji kopi yang belum disangrai ke jepang. dokumen dan perizinan apa saja yang harus saya urus?",
+    "intent": "commodity_requirements",
+    "lang": "id",
+    "p": null,
+    "terms": [
+      "punya",
+      "usaha",
+      "kopi",
+      "di",
+      "mau",
+      "kg",
+      "biji",
+      "belum",
+      "disangrai",
+      "ke",
+      "jepang",
+      "dokumen",
+      "documents",
+      "perizinan",
+      "izin",
+      "licensing",
+      "harus",
+      "urus"
+    ],
+    "mode": "current",
+    "candidates": [
+      "34fae785-09011110-restrictions-1",
+      "482f6059-09011130-inspection-256",
+      "482f6059-09011190-inspection-257",
+      "482f6059-09011120-inspection-255",
+      "list",
+      "8ce0423f-15119036-duties-25",
+      "34fae785-09011190-restrictions-2",
+      "deadline",
+      "482f6059-18040000-inspection-504",
+      "de630d8b-94036010-certification-383",
+      "482f6059-94036090-inspection-784",
+      "1b5a29ac-15119036-restrictions-3",
+      "482f6059-18050000-inspection-505",
+      "licence",
+      "1aae3973-15119036-duties-23",
+      "1871004b-40111000-certification-Pasal 2 ayat (2), (4), dan (6), PDF pp. 5–6",
+      "de630d8b-94036090-certification-384",
+      "482f6059-15111000-inspection-492",
+      "filing",
+      "Permendag 20/2023",
+      "8ce0423f-15119036-duties-19",
+      "standard",
+      "exception",
+      "accuracy",
+      "start",
+      "agent"
+    ],
+    "ranked": [
+      [
+        "482f6059-09011130-inspection-256",
+        false,
+        [
+          "status_unknown"
+        ]
+      ],
+      [
+        "482f6059-09011190-inspection-257",
+        false,
+        [
+          "status_unknown"
+        ]
+      ],
+      [
+        "482f6059-09011120-inspection-255",
+        false,
+        [
+          "status_unknown"
+        ]
+      ],
+      [
+        "filing",
+        true,
+        []
+      ],
+      [
+        "list",
+        true,
+        []
+      ],
+      [
+        "deadline",
+        true,
+        []
+      ],
+      [
+        "licence",
+        false,
+        [
+          "unresolved_relationship",
+          "status_unknown",
+          "transitional_rules_require_review"
+        ]
+      ],
+      [
+        "exception",
+        true,
+        []
+      ]
+    ],
+    "language": "id",
+    "classification": "partial",
+    "answer": "Kutipan resmi ini dapat menjadi rujukan awal. Konfirmasikan ketentuan untuk pengiriman Anda. Pencarian ini mencakup aturan ekspor Indonesia. Periksa ketentuan impor negara tujuan secara terpisah.",
+    "sections": [
+      {
+        "title": "Prosedur",
+        "evidenceIds": [
+          "S4"
+        ],
+        "content": "Mulai dengan Pemberitahuan Pabean Ekspor (PEB). Ketentuan ini mengarahkan pemberitahuan barang ke Kantor Pabean. Periksa pengecualian yang berlaku."
+      },
+      {
+        "title": "Dokumen yang diperlukan",
+        "evidenceIds": [
+          "S1"
+        ],
+        "content": "Siapkan invoice, packing list, dan bill of lading atau airway bill. Sertakan dokumen lain yang diwajibkan oleh aturan ekspor untuk barang Anda."
+      },
+      {
+        "title": "Perizinan",
+        "evidenceIds": [
+          "S2"
+        ],
+        "content": "Ketentuan ini mewajibkan perizinan berusaha di bidang ekspor untuk barang tertentu. Periksa produk dan pengecualian yang berlaku."
+      },
+      {
+        "title": "Dokumen yang diperlukan",
+        "evidenceIds": [
+          "S3"
+        ],
+        "content": "Lampiran karantina ekspor mencantumkan KT-1 atau KT-2 untuk pos tarif yang dirujuk. Konfirmasikan dokumen yang sesuai untuk pengiriman Anda."
+      }
+    ],
+    "missing": [
+      "Bukti perizinan yang terverifikasi untuk pengiriman ini."
+    ],
+    "selected": [
+      [
+        "S1",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "12",
+        "(4)",
+        true
+      ],
+      [
+        "S2",
+        "Permendag 23 Tahun 2023",
+        "2",
+        null,
+        false
+      ],
+      [
+        "S3",
+        "Perbarantin 5 Tahun 2025",
+        null,
+        null,
+        false
+      ],
+      [
+        "S4",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "2",
+        "(1)",
+        true
+      ]
+    ]
+  },
+  {
+    "question": "Kalau saya ganti produknya menjadi bubuk kakao, apakah persyaratannya tetap sama?",
+    "id": "04",
+    "normalized": "kalau saya ganti produknya menjadi bubuk kakao, apakah persyaratannya tetap sama?",
+    "intent": "commodity_requirements",
+    "lang": "und",
+    "p": null,
+    "terms": [
+      "kalau",
+      "ganti",
+      "produknya",
+      "menjadi",
+      "bubuk",
+      "kakao",
+      "persyaratannya",
+      "tetap",
+      "sama"
+    ],
+    "mode": "current",
+    "candidates": [
+      "482f6059-18050000-inspection-505",
+      "482f6059-18040000-inspection-504"
+    ],
+    "ranked": [
+      [
+        "482f6059-18050000-inspection-505",
+        false,
+        [
+          "status_unknown"
+        ]
+      ],
+      [
+        "filing",
+        true,
+        []
+      ],
+      [
+        "agent",
+        true,
+        []
+      ],
+      [
+        "exception",
+        true,
+        []
+      ],
+      [
+        "accuracy",
+        true,
+        []
+      ]
+    ],
+    "language": "id",
+    "classification": "requires_verification",
+    "answer": "Ketentuan dalam sumber ini perlu diverifikasi sebelum digunakan untuk pengiriman Anda.",
+    "sections": [
+      {
+        "title": "Peraturan terkait",
+        "evidenceIds": [
+          "S1",
+          "S2",
+          "S3",
+          "S4"
+        ]
+      }
+    ],
+    "missing": [],
+    "selected": [
+      [
+        "S1",
+        "Perbarantin 5 Tahun 2025",
+        null,
+        null,
+        false
+      ],
+      [
+        "S2",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "2",
+        "(1)",
+        true
+      ],
+      [
+        "S3",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "2",
+        "(8)",
+        true
+      ],
+      [
+        "S4",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "5",
+        null,
+        true
+      ]
+    ]
+  },
+  {
+    "question": "Berapa total biaya yang harus saya keluarkan untuk mengurus seluruh perizinan ekspor kopi dan berapa hari sampai semuanya selesai?",
+    "id": "05",
+    "normalized": "berapa total biaya yang harus saya keluarkan untuk mengurus seluruh perizinan ekspor kopi dan berapa hari sampai semuanya selesai?",
+    "intent": "commodity_requirements",
+    "lang": "id",
+    "p": null,
+    "terms": [
+      "berapa",
+      "total",
+      "biaya",
+      "harus",
+      "keluarkan",
+      "mengurus",
+      "seluruh",
+      "perizinan",
+      "izin",
+      "licensing",
+      "kopi",
+      "hari",
+      "sampai",
+      "semuanya",
+      "selesai"
+    ],
+    "mode": "current",
+    "candidates": [
+      "34fae785-09011110-restrictions-1",
+      "34fae785-09011190-restrictions-2",
+      "482f6059-09011130-inspection-256",
+      "482f6059-09011190-inspection-257",
+      "deadline",
+      "482f6059-09011120-inspection-255",
+      "licence",
+      "start",
+      "standard"
+    ],
+    "ranked": [],
+    "language": "id",
+    "classification": "insufficient",
+    "answer": "Sumber yang tersedia belum cukup untuk menjawab pertanyaan ini.",
+    "sections": [],
+    "missing": [
+      "Ketentuan khusus produk yang terverifikasi untuk pertanyaan ini."
+    ],
+    "selected": []
+  },
+  {
+    "question": "Apa itu PEB?",
+    "id": "A1",
+    "normalized": "apa itu peb?",
+    "intent": "general_guidance",
+    "lang": "id",
+    "p": "PEB",
+    "terms": [
+      "itu",
+      "peb",
+      "pemberitahuan pabean ekspor",
+      "pemberitahuan ekspor barang"
+    ],
+    "mode": "current",
+    "candidates": [
+      "exception",
+      "accuracy",
+      "1b5a29ac-15119020-restrictions-2",
+      "1b5a29ac-15119036-restrictions-3",
+      "1b5a29ac-15119039-restrictions-5",
+      "filing",
+      "1b5a29ac-15119037-restrictions-4",
+      "agent",
+      "deadline",
+      "1b5a29ac-15111000-restrictions-1"
+    ],
+    "ranked": [
+      [
+        "filing",
+        true,
+        []
+      ],
+      [
+        "agent",
+        true,
+        []
+      ],
+      [
+        "exception",
+        true,
+        []
+      ],
+      [
+        "accuracy",
+        true,
+        []
+      ],
+      [
+        "deadline",
+        true,
+        []
+      ]
+    ],
+    "language": "id",
+    "classification": "supported",
+    "answer": "Ketentuan resmi berikut menjawab pertanyaan Anda.",
+    "sections": [
+      {
+        "title": "Prosedur",
+        "evidenceIds": [
+          "S1"
+        ],
+        "content": "Mulai dengan Pemberitahuan Pabean Ekspor (PEB). Ketentuan ini mengarahkan pemberitahuan barang ke Kantor Pabean. Periksa pengecualian yang berlaku."
+      }
+    ],
+    "missing": [],
+    "selected": [
+      [
+        "S1",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "2",
+        "(1)",
+        true
+      ],
+      [
+        "S3",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "5",
+        null,
+        true
+      ]
+    ]
+  },
+  {
+    "question": "Apa itu NPE?",
+    "id": "A2",
+    "normalized": "apa itu npe?",
+    "intent": "general_guidance",
+    "lang": "id",
+    "p": "NPE",
+    "terms": [
+      "itu",
+      "npe",
+      "nota pelayanan ekspor"
+    ],
+    "mode": "current",
+    "candidates": [],
+    "ranked": [],
+    "language": "id",
+    "classification": "insufficient",
+    "answer": "Sumber yang tersedia belum cukup untuk menjawab pertanyaan ini.",
+    "sections": [],
+    "missing": [
+      "Prosedur untuk kiriman ini belum terverifikasi. Periksa status pemberitahuan ekspor dan pemberitahuan pemeriksaan atau pembatasan ke Bea Cukai."
+    ],
+    "selected": []
+  },
+  {
+    "question": "Apa perbedaan PEB dan NPE?",
+    "id": "A3",
+    "normalized": "apa perbedaan peb dan npe?",
+    "intent": "general_guidance",
+    "lang": "id",
+    "p": "PEB",
+    "terms": [
+      "perbedaan",
+      "peb",
+      "pemberitahuan pabean ekspor",
+      "pemberitahuan ekspor barang",
+      "npe",
+      "nota pelayanan ekspor"
+    ],
+    "mode": "current",
+    "candidates": [
+      "exception",
+      "accuracy",
+      "1b5a29ac-15119020-restrictions-2",
+      "1b5a29ac-15119036-restrictions-3",
+      "1b5a29ac-15119039-restrictions-5",
+      "filing",
+      "1b5a29ac-15119037-restrictions-4",
+      "agent",
+      "deadline",
+      "1b5a29ac-15111000-restrictions-1"
+    ],
+    "ranked": [],
+    "language": "id",
+    "classification": "insufficient",
+    "answer": "Sumber yang tersedia belum cukup untuk menjawab pertanyaan ini.",
+    "sections": [],
+    "missing": [],
+    "selected": []
+  },
+  {
+    "question": "Apa perbedaan NPE dan PEB?",
+    "id": "A4",
+    "normalized": "apa perbedaan npe dan peb?",
+    "intent": "general_guidance",
+    "lang": "id",
+    "p": "PEB",
+    "terms": [
+      "perbedaan",
+      "npe",
+      "nota pelayanan ekspor",
+      "peb",
+      "pemberitahuan pabean ekspor",
+      "pemberitahuan ekspor barang"
+    ],
+    "mode": "current",
+    "candidates": [
+      "exception",
+      "accuracy",
+      "1b5a29ac-15119020-restrictions-2",
+      "1b5a29ac-15119036-restrictions-3",
+      "1b5a29ac-15119039-restrictions-5",
+      "filing",
+      "1b5a29ac-15119037-restrictions-4",
+      "agent",
+      "deadline",
+      "1b5a29ac-15111000-restrictions-1"
+    ],
+    "ranked": [],
+    "language": "id",
+    "classification": "insufficient",
+    "answer": "Sumber yang tersedia belum cukup untuk menjawab pertanyaan ini.",
+    "sections": [],
+    "missing": [],
+    "selected": []
+  },
+  {
+    "question": "Dokumen apa saja yang diperlukan untuk ekspor?",
+    "id": "B1",
+    "normalized": "dokumen apa saja yang diperlukan untuk ekspor?",
+    "intent": "required_documents",
+    "lang": "id",
+    "p": null,
+    "terms": [
+      "ekspor",
+      "dokumen",
+      "documents",
+      "diperlukan"
+    ],
+    "mode": "current",
+    "candidates": [
+      "exception",
+      "482f6059-18040000-inspection-504",
+      "482f6059-94036090-inspection-784",
+      "482f6059-18050000-inspection-505",
+      "482f6059-09011130-inspection-256",
+      "482f6059-09011190-inspection-257",
+      "482f6059-09011120-inspection-255",
+      "482f6059-15111000-inspection-492",
+      "de630d8b-94036010-certification-383",
+      "list",
+      "de630d8b-94036090-certification-384",
+      "accuracy",
+      "licence",
+      "1b5a29ac-15119020-restrictions-2",
+      "8ce0423f-15119041-duties-11",
+      "1b5a29ac-15119036-restrictions-3",
+      "8ce0423f-15119036-duties-19",
+      "Permendag 23/2022",
+      "8ce0423f-15119049-duties-10",
+      "34fae785-09011190-restrictions-2",
+      "1aae3973-15119020-duties-18",
+      "1b5a29ac-15119039-restrictions-5",
+      "8ce0423f-15119031-duties-21",
+      "8ce0423f-15119037-duties-19",
+      "8ce0423f-15119036-duties-25",
+      "8ce0423f-15119032-duties-21",
+      "8ce0423f-15119020-duties-20",
+      "filing",
+      "1aae3973-15119036-duties-23",
+      "1aae3973-15111000-duties-6"
+    ],
+    "ranked": [
+      [
+        "filing",
+        true,
+        []
+      ],
+      [
+        "list",
+        true,
+        []
+      ],
+      [
+        "deadline",
+        true,
+        []
+      ],
+      [
+        "exception",
+        true,
+        []
+      ],
+      [
+        "accuracy",
+        true,
+        []
+      ],
+      [
+        "agent",
+        true,
+        []
+      ],
+      [
+        "482f6059-18040000-inspection-504",
+        false,
+        [
+          "status_unknown"
+        ]
+      ],
+      [
+        "482f6059-94036090-inspection-784",
+        false,
+        [
+          "status_unknown"
+        ]
+      ]
+    ],
+    "language": "id",
+    "classification": "supported",
+    "answer": "Ketentuan resmi berikut menjawab pertanyaan Anda.",
+    "sections": [
+      {
+        "title": "Prosedur",
+        "evidenceIds": [
+          "S1"
+        ],
+        "content": "Mulai dengan Pemberitahuan Pabean Ekspor (PEB). Ketentuan ini mengarahkan pemberitahuan barang ke Kantor Pabean. Periksa pengecualian yang berlaku."
+      },
+      {
+        "title": "Dokumen yang diperlukan",
+        "evidenceIds": [
+          "S2"
+        ],
+        "content": "Siapkan invoice, packing list, dan bill of lading atau airway bill. Sertakan dokumen lain yang diwajibkan oleh aturan ekspor untuk barang Anda."
+      }
+    ],
+    "missing": [],
+    "selected": [
+      [
+        "S1",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "2",
+        "(1)",
+        true
+      ],
+      [
+        "S2",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "12",
+        "(4)",
+        true
+      ],
+      [
+        "S4",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "5",
+        null,
+        true
+      ]
+    ]
+  },
+  {
+    "question": "Bagaimana cara memulai ekspor?",
+    "id": "B2",
+    "normalized": "bagaimana cara memulai ekspor?",
+    "intent": "general_guidance",
+    "lang": "id",
+    "p": null,
+    "terms": [
+      "ekspor",
+      "memulai"
+    ],
+    "mode": "current",
+    "candidates": [
+      "exception",
+      "accuracy",
+      "licence",
+      "482f6059-18040000-inspection-504",
+      "482f6059-94036090-inspection-784",
+      "482f6059-18050000-inspection-505",
+      "482f6059-09011130-inspection-256",
+      "482f6059-09011190-inspection-257",
+      "482f6059-09011120-inspection-255",
+      "482f6059-15111000-inspection-492",
+      "de630d8b-94036010-certification-383",
+      "1b5a29ac-15119020-restrictions-2",
+      "8ce0423f-15119041-duties-11",
+      "1b5a29ac-15119036-restrictions-3",
+      "8ce0423f-15119036-duties-19",
+      "Permendag 23/2022",
+      "8ce0423f-15119049-duties-10",
+      "34fae785-09011190-restrictions-2",
+      "1aae3973-15119020-duties-18",
+      "1b5a29ac-15119039-restrictions-5",
+      "8ce0423f-15119031-duties-21",
+      "8ce0423f-15119037-duties-19",
+      "8ce0423f-15119036-duties-25",
+      "8ce0423f-15119032-duties-21",
+      "list",
+      "8ce0423f-15119020-duties-20",
+      "filing",
+      "1aae3973-15119036-duties-23",
+      "1aae3973-15111000-duties-6",
+      "1b5a29ac-15119037-restrictions-4"
+    ],
+    "ranked": [
+      [
+        "filing",
+        true,
+        []
+      ],
+      [
+        "list",
+        true,
+        []
+      ],
+      [
+        "deadline",
+        true,
+        []
+      ],
+      [
+        "exception",
+        true,
+        []
+      ],
+      [
+        "accuracy",
+        true,
+        []
+      ],
+      [
+        "agent",
+        true,
+        []
+      ]
+    ],
+    "language": "id",
+    "classification": "partial",
+    "answer": "Kutipan resmi ini dapat menjadi rujukan awal. Konfirmasikan ketentuan untuk pengiriman Anda.",
+    "sections": [
+      {
+        "title": "Prosedur",
+        "evidenceIds": [
+          "S1"
+        ],
+        "content": "Mulai dengan Pemberitahuan Pabean Ekspor (PEB). Ketentuan ini mengarahkan pemberitahuan barang ke Kantor Pabean. Periksa pengecualian yang berlaku."
+      },
+      {
+        "title": "Dokumen yang diperlukan",
+        "evidenceIds": [
+          "S2"
+        ],
+        "content": "Siapkan invoice, packing list, dan bill of lading atau airway bill. Sertakan dokumen lain yang diwajibkan oleh aturan ekspor untuk barang Anda."
+      }
+    ],
+    "missing": [],
+    "selected": [
+      [
+        "S1",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "2",
+        "(1)",
+        true
+      ],
+      [
+        "S2",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "12",
+        "(4)",
+        true
+      ],
+      [
+        "S3",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "12",
+        "(5)",
+        true
+      ],
+      [
+        "S4",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "5",
+        null,
+        true
+      ],
+      [
+        "S5",
+        "PMK 155/PMK.04/2022 Tahun 2022",
+        "3",
+        "(1)",
+        true
+      ]
+    ]
+  },
+  {
+    "question": "Saya ingin menjadi eksportir, harus mulai dari mana?",
+    "id": "B3",
+    "normalized": "saya ingin menjadi eksportir, harus mulai dari mana?",
+    "intent": "general_guidance",
+    "lang": "und",
+    "p": null,
+    "terms": [
+      "ingin",
+      "menjadi",
+      "eksportir",
+      "harus",
+      "mulai",
+      "mana"
+    ],
+    "mode": "current",
+    "candidates": [
+      "deadline",
+      "482f6059-18040000-inspection-504",
+      "8ce0423f-15119041-duties-11",
+      "482f6059-94036090-inspection-784",
+      "8ce0423f-15119036-duties-19",
+      "482f6059-18050000-inspection-505",
+      "8ce0423f-15119049-duties-10",
+      "34fae785-09011190-restrictions-2",
+      "accuracy",
+      "482f6059-09011130-inspection-256",
+      "8ce0423f-15119031-duties-21",
+      "licence",
+      "482f6059-09011190-inspection-257",
+      "8ce0423f-15119037-duties-19",
+      "8ce0423f-15119036-duties-25",
+      "8ce0423f-15119032-duties-21",
+      "8ce0423f-15119020-duties-20",
+      "8ce0423f-15111000-duties-6",
+      "8ce0423f-15119042-duties-10",
+      "34fae785-09011110-restrictions-1",
+      "start",
+      "agent",
+      "8ce0423f-15119039-duties-19",
+      "482f6059-09011120-inspection-255",
+      "482f6059-15111000-inspection-492",
+      "standard"
+    ],
+    "ranked": [],
+    "language": "id",
+    "classification": "insufficient",
+    "answer": "Sumber yang tersedia belum cukup untuk menjawab pertanyaan ini.",
+    "sections": [],
+    "missing": [],
+    "selected": []
+  }
+]
