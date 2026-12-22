@@ -1,3 +1,4 @@
+import { orient } from "./orientation";
 import type { PublicProviderBudget } from "../../ai/public-limits";
 import { digest } from "../documents/chunk";
 import { ZodError } from "zod";
@@ -70,6 +71,7 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     const display = !chosen ? dutyDisplay(search, evidence, answerLanguage, limit) : undefined;
     const answer = answerFromEvidence(search, display?.items ?? evidence, chosen, generation, answerLanguage, contextualDocuments);
     const en = answerLanguage === "en";
+    if (!clarify && !chosen) orient(answer, understood, en, !!search.product);
     if (display?.incomplete) answer.missingInformation.push(en
       ? "Some related tariff lines did not fit. Specify the national code and packaging."
       : "Sebagian baris tarif terkait belum ditampilkan. Sebutkan kode nasional dan kemasan.");
@@ -114,7 +116,7 @@ export async function researchRegulation(input: AskInput, runtime: Extract<Retur
     }
   }
   timings.context = performance.now() - started;
-  if (!evidence.length || clarify || fallback.evidenceStatus === "conflicting" || !geminiEnabled ||
+  if (understood.explainEntities || !evidence.length || clarify || fallback.evidenceStatus === "conflicting" || !geminiEnabled ||
     fallback.evidenceStatus === "requires_verification" || fallback.missingInformation.length ||
     understood.importRules || understood.destination || understood.generalExport === "licensing" ||
     !questionRequirements(search.query).length || !evidence.some((item) => hasConcreteTakeaway(item.takeaway))) {

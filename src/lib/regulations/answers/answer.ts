@@ -331,7 +331,7 @@ export function answerFromEvidence(search: Search, evidence: Evidence, chosen?: 
   if (understood.companyEligibility && !evidence.length) missingInformation.push(lang === "en"
     ? "The available sources do not establish whether your export activity requires a company."
     : "Sumber yang tersedia belum menetapkan apakah kegiatan ekspor Anda memerlukan perusahaan.");
-  if (!conflict && understood.procedure === "NPE" && !evidence.length) {
+  if (!conflict && understood.procedure === "NPE" && !understood.timing && !understood.explainEntities && !evidence.length) {
     missingInformation.push(lang === "en"
       ? "No verified procedure is available for this shipment. Check the declaration status and any inspection or restriction notices with Customs."
       : "Prosedur untuk kiriman ini belum terverifikasi. Periksa status pemberitahuan ekspor dan pemberitahuan pemeriksaan atau pembatasan ke Bea Cukai.");

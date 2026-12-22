@@ -268,3 +268,22 @@ test("a direct response omits unrelated hits but retains exceptions and unresolv
   const answer = answerFromEvidence(search, items, selected, "direct");
   assert.deepEqual(answer.citations.map((c) => c.id), ["S1", "S2", "S4"]);
 });
+
+test("comparison keeps the available declaration without inferring the other procedure", async () => {
+  const { orient } = await import("./orientation");
+  const { understandQuery } = await import("../hybrid/query");
+  for (const query of ["PEB vs NPE", "NPE vs PEB"]) {
+    const search = { ...base, query, evidence: [paperwork[1]] };
+    const answer = answerFromEvidence(search, buildEvidence(search, 5000, 1));
+    orient(answer, understandQuery(query), false, false);
+    assert.equal(answer.evidenceStatus, "partial");
+    assert.match(answer.sections[0].title, /PEB/);
+    assert.match(answer.missingInformation.join(" "), /NPE/);
+    assert.deepEqual(answer.sections[0].evidenceIds, ["S1"]);
+    const conflict = { ...search, evidence: [{ ...paperwork[1], warnings: ["conflicting_official_metadata"] }] };
+    const blocked = answerFromEvidence(conflict, buildEvidence(conflict, 5000, 1));
+    orient(blocked, understandQuery(query), false, false);
+    assert.equal(blocked.evidenceStatus, "conflicting");
+    assert.ok(!blocked.sections.some(section => section.content));
+  }
+});
