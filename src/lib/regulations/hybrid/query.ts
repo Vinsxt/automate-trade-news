@@ -176,3 +176,25 @@ export function understandQuery(original: string) {
     language: /\b(?:compare|never|exported|exporting|what|how|where|when|which|requirements|documents|licensing|export|from|historical)\b/.test(surface)
       ? "en" : /\b(?:apa|bagaimana|ekspor|izin|persyaratan|dokumen|pasal)\b/.test(surface) ? "id" : "und" };
 }
+
+// A document mention alone does not describe its function. Match the relevant
+// portion independently, after normal source, scope and validity exclusions.
+export function describesEntity(name: ReturnType<typeof topics>["requested"][number], row: {
+  text: string; identifier: string | null; article: string | null; binding: boolean;
+}) {
+  const text = row.text.replace(/\s+/g, " ");
+  switch (name) {
+    case "PEB":
+      return row.binding && row.article === "2" && !!row.identifier?.startsWith("PMK 155/PMK.04/2022") &&
+        /wajib diberitahukan ke Kantor Pabean dengan menggunakan Pemberitahuan Pabean Ekspor/i.test(text);
+    case "NPE":
+      return row.binding && row.article === "1" && /^PER[ -]9\/BC\/2023\b/i.test(row.identifier ?? "") &&
+        /24\.\s*Nota Pelayanan Ekspor.*NPE adalah nota.*untuk melindungi pemasukan barang yang akan diekspor ke Kawasan Pabean dan\/atau pemuatannya ke sarana pengangkut/i.test(text);
+    case "checklist":
+      return row.binding && row.article === "12" && !!row.identifier?.startsWith("PMK 155/PMK.04/2022") &&
+        /invoice;.*packing list;.*bill of lading\/airway bill;.*dokumen pelengkap lainnya/i.test(text);
+    case "invoice":
+    case "packing": return !row.binding && explainsPaperwork(text);
+    case "SKA": return /\bsurat keterangan asal\b.*\b(?:adalah|merupakan)\b/i.test(text);
+  }
+}

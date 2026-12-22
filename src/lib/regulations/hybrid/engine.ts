@@ -7,7 +7,7 @@ import { loadRegulationValidity, validityOptions } from "../validity/retrieval";
 import { instrumentKey } from "../validity/relationships";
 import { hydrate, read } from "../vectors/store";
 import { productionNamespace } from "../vectors/pinecone";
-import { explainsPaperwork, supportsQuery, understandQuery, type SearchInput } from "./query";
+import { describesEntity, explainsPaperwork, supportsQuery, understandQuery, type SearchInput } from "./query";
 import { hasProvisionHeading, matchesParagraph } from "./reference";
 import { questionRequirements, type RetrievalHints } from "./question";
 
@@ -53,8 +53,9 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     /\b(?:ekspor|export(?:ing)?)\b/.test(query.normalized));
   const licensingOverview = overview === "licensing" || (requirements.length > 1 && requirements.includes("licensing") &&
     /\b(?:ekspor|export(?:ing)?)\b/.test(query.normalized));
+  const explain = query.explainEntities && !lookupHs && !query.commodity && !query.destination && !query.supportingDocuments;
   const generalProcedure = !query.commodity && !lookupHs && !query.destination &&
-    (query.procedure === "PEB" || overview !== null || query.invoiceComparison);
+    (query.procedures.includes("PEB") || overview !== null || query.invoiceComparison);
   const customsDocuments = requirements.includes("documents") || documentsOverview || query.intent === "required_documents" ||
     overview === "procedure" || query.invoiceComparison || /\bdokumen pelengkap pabean\b/.test(query.normalized);
   const options = validityOptions.parse({ mode: input.mode ?? (query.historical || input.asOf ? "historical" : "current"),
@@ -67,7 +68,7 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
   const summary = {
     query: input.query, normalizedQuery: query.normalized, intent: query.intent,
     understood: { language: query.language, commodity: query.commodity, hsCode: lookupHs ?? null, hsInput: query.hsRaw,
-      law: query.law, article: query.article, procedure: query.procedure, origin: query.origin, destination: query.destination },
+      law: query.law, article: query.article, procedure: query.procedure, procedures: query.procedures, entities: query.requested, origin: query.origin, destination: query.destination },
     appliedFilters: input.filters, mode: options.mode, asOf: options.asOf,
   };
   if (settings.timings) settings.timings.query_processing = (settings.timings.query_processing ?? 0) + performance.now() - processing;
@@ -197,10 +198,14 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     const generalEvidence = general.has(chunk.id);
     const comparisonGuide = query.invoiceComparison && doc.category !== "legislation" &&
       explainsPaperwork(chunk.original_text) && !validity.warnings.includes("guidance_cites_changed_law");
-    if (query.invoiceComparison && !comparisonGuide && (!generalEvidence || chunk.article !== "12")) return [];
+    const entityMatch = explain && query.requested.some(name => describesEntity(name, {
+      text: chunk.original_text, identifier, article: chunk.article, binding: doc.category === "legislation",
+    }));
+    if (explain && !entityMatch && !(query.procedures.includes("PEB") && generalEvidence && chunk.article === "5")) return [];
+    if (!explain && query.invoiceComparison && !comparisonGuide && (!generalEvidence || chunk.article !== "12")) return [];
     if (incompleteHs && !generalEvidence) return [];
     if (lookupHs && !productEvidence && !generalEvidence && (!exactHs || row)) return [];
-    if (!query.law && !query.article && !lookupHs && !comparisonGuide && !(generalEvidence && (overview || documentsOverview || licensingOverview ||
+    if (!explain && !query.law && !query.article && !lookupHs && !comparisonGuide && !(generalEvidence && (overview || documentsOverview || licensingOverview ||
         (query.supportingDocuments && chunk.article === "12" && /dokumen pelengkap pabean/i.test(chunk.original_text)))) &&
       !supportsQuery(query, chunk.cleaned_text ?? chunk.original_text)) return [];
     const title = doc.title.normalize("NFKC").toLowerCase();
@@ -249,6 +254,11 @@ export async function hybridSearch(input: SearchInput, db: Db, settings: {
     seen.add(key);
     return true;
   });
+  // Reserve one slot per requested concept before filling with other hits.
+  if (explain) {
+    const first = query.requested.flatMap(name => ranked.find(item => describesEntity(name, item)) ?? []);
+    ranked.splice(0, ranked.length, ...new Set([...first, ...ranked]));
+  }
   const firstGeneral = product && ranked.find((item) => item.applicability === "general_export");
   const slice = ranked.slice(0, input.limit);
   if (firstGeneral && input.limit > 1 && !slice.includes(firstGeneral)) slice[input.limit - 1] = firstGeneral;

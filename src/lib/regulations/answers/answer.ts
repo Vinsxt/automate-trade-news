@@ -157,7 +157,7 @@ export function buildEvidence(search: Search, budget: number, limit: number, ans
   // spending the remaining context budget on adjacent national lines.
   const leadingCode = dutyRows[0]?.productEvidence?.code;
   dutyRows.sort((a, b) => Number(b.productEvidence?.code === leadingCode) - Number(a.productEvidence?.code === leadingCode));
-  const rows = dutyRows.length ? dutyRows : priorities.length ? [...new Set([...priorities, ...search.evidence])] : general && search.evidence[0] !== general
+  const rows = query.explainEntities ? search.evidence : dutyRows.length ? dutyRows : priorities.length ? [...new Set([...priorities, ...search.evidence])] : general && search.evidence[0] !== general
     ? [...search.evidence.slice(0, 1), general, ...search.evidence.slice(1).filter((row) => row !== general)]
     : search.evidence;
   let remaining = budget;
